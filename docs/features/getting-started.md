@@ -6,7 +6,7 @@
 2. **Set Up Python** makes `.venv` in the project, installs pytest into it (the commands and their output are in the "Code Mentor" output channel), and sets `mentor.pythonPath` for the project to it. The same button appears when a recording finds no Python or no pytest.
 After the practice project opens, the window shows `test_cart.py` with the walkthrough beside it at its next step (**Set up Python**, or **Replay a test** if a `.venv` is already there).
 
-**Untrusted folders (Restricted Mode):** a folder opened for the first time is often untrusted. The add-on still loads there (walkthrough, panel, code lenses), but recording a test and Set Up Python run the project's code, so they first say why and offer **Trust Folder**.
+**Untrusted folders (Restricted Mode):** a folder opened for the first time is often untrusted. The add-on still loads there (walkthrough, panel, code lenses), but recording a test and Set Up Python run the project's code, so they first say why and offer **Trust Folder**, then carry on by themselves once the folder is trusted (checked over CDP: Set Up Python → Trust Folder → Trust made the `.venv` with no further click).
 
 3. Replay a test and predict. 4. The Mentor panel. 5. The Claude Code hook. 6. Copy a summary.
 
