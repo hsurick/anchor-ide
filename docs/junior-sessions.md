@@ -39,7 +39,9 @@ Ask them to think aloud. Don't help, except with the tool's keys.
 
 **Do in-code visuals help?** The vision asks this too. Once the main comparison has run, a variant: condition B with `mentor.inCodeVisuals` off for half the juniors (only the current line's values in the code; the panel unchanged).
 
-## The quiz (write one per project)
+## The quiz (one per project)
+
+Ready-made quizzes with answer keys, checked by running the code: [junior-quizzes.md](junior-quizzes.md). Their shape:
 
 Five questions, no tools, answered on paper:
 
