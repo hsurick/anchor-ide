@@ -380,6 +380,9 @@ import './contrib/folding/browser/folding.contribution.js';
 // Limit Indicator
 import './contrib/limitIndicator/browser/limitIndicator.contribution.js';
 
+// Code Mentor: in-code visuals for the built-in mentor extension
+import './contrib/mentor/browser/mentor.contribution.js';
+
 // Inlay Hint Accessibility
 import './contrib/inlayHints/browser/inlayHintsAccessibilty.js';
 

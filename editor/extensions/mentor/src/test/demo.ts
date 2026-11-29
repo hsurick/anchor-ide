@@ -14,6 +14,9 @@ export async function run(): Promise<void> {
 		const [verb, ...args] = part.split(/\s+/);
 		if (verb === 'record') {
 			await vscode.commands.executeCommand('mentor.record', vscode.Uri.file(path.join(root, args[0])), args[1]);
+		} else if (verb === 'set') {
+			const [section, ...key] = args[0].split('.');
+			await vscode.workspace.getConfiguration(section).update(key.join('.'), JSON.parse(args[1]), vscode.ConfigurationTarget.Global);
 		} else if (verb === 'wait') {
 			await new Promise(resolve => setTimeout(resolve, Number(args[0])));
 		} else {

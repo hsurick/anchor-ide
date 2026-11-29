@@ -192,3 +192,77 @@ export function isCorrect(predicted: string, actual: string): boolean {
 	}
 	return ['True', 'False', 'None'].includes(actual) && p.toLowerCase() === actual.toLowerCase();
 }
+
+/** A table to show between lines of code. Same shape as the editor core's `_mentor.setVisuals` blocks. */
+export interface Block {
+	afterLine: number;
+	title: string;
+	header: string[];
+	rows: string[][];
+	currentRow?: number;
+	more?: string;
+}
+
+/**
+ * For the call on screen: the latest loop it ran, as a table of the values at the start of each pass.
+ * The loop is found from the run itself: its first line is where the code last jumped back up to.
+ */
+export function loopBlock(steps: Step[], index: number, maxRows = 6): Block | undefined {
+	const frame = steps[index].frame;
+	const mine = steps.slice(0, index + 1).filter(s => s.frame === frame && s.event === 'line');
+	let header = -1;
+	let bottom = -1;
+	for (let i = mine.length - 1; i > 0 && header === -1; i--) {
+		if (mine[i].line < mine[i - 1].line) {
+			header = mine[i].line;
+			bottom = mine[i - 1].line;
+		}
+	}
+	if (header === -1) {
+		return undefined;
+	}
+	// Passes of this loop: every visit to its first line in the latest stretch of the run that stayed inside it
+	let start = mine.length - 1;
+	while (start > 0 && mine[start - 1].line >= header) {
+		start--;
+	}
+	const stretch = mine.slice(start);
+	const visits = stretch.filter(s => s.line === header);
+	// The loop's last line: the furthest line it jumped back up from
+	stretch.forEach((s, i) => {
+		if (stretch[i + 1]?.line === header && s.line > bottom) {
+			bottom = s.line;
+		}
+	});
+	const passes = visits.map(s => s.locals);
+	const changing = [...new Set(passes.flatMap(Object.keys))].filter(name => passes.some(pass => pass[name] !== passes[0][name]));
+	if (passes.length < 2 || changing.length === 0) {
+		return undefined;
+	}
+	const rows = passes.map((pass, i) => [String(i + 1), ...changing.map(name => pass[name] ?? '')]);
+	const shown = rows.slice(-maxRows);
+	const hidden = rows.length - shown.length;
+	return {
+		afterLine: bottom,
+		title: `Loop at line ${header}: values each time it reached line ${header}`,
+		header: ['pass', ...changing],
+		rows: shown,
+		currentRow: steps[index].line >= header && steps[index].line <= bottom ? shown.length - 1 : undefined,
+		more: hidden ? `… ${hidden} earlier pass${hidden === 1 ? '' : 'es'}` : undefined,
+	};
+}
+
+/** Where the call on screen came from: an arrow if the caller is in the same file, else a label above the function. */
+export function callVisuals(steps: Step[], index: number): { arrow?: { fromLine: number; toLine: number; label: string }; label?: Block } {
+	const step = steps[index];
+	if (!step.caller) {
+		return {};
+	}
+	const callsSoFar = new Set(steps.slice(0, index + 1).filter(s => s.func === step.func && s.def_line === step.def_line && s.file === step.file).map(s => s.frame)).size;
+	const which = `call ${callsSoFar} of ${step.func}()`;
+	if (step.caller.file === step.file) {
+		return { arrow: { fromLine: step.caller.line, toLine: step.def_line, label: which } };
+	}
+	const from = step.caller.file.split(/[\\/]/).pop();
+	return { label: { afterLine: step.def_line - 1, title: `↖ ${which}, from ${from} line ${step.caller.line}`, header: [], rows: [] } };
+}

@@ -20,7 +20,7 @@ Paths below are inside `editor/`.
   - `build/gulpfile.extensions.ts`: one line to compile `extensions/mentor/tsconfig.json`.
   - `build/gulpfile.vscode.ts`: drop `compileCopilotExtensionBuildTask` and `prepareCopilotRipgrepShimTask` so Copilot isn't packaged.
   - `scripts/code.sh`: `--disable-extension=GitHub.copilot-chat` when running from source.
-  - `src/vs/workbench/workbench.common.main.ts`: one import for `contrib/mentor`.
+  - `src/vs/workbench/workbench.common.main.ts`: one import for `contrib/mentor`. The contrib itself is `src/vs/workbench/contrib/mentor/browser/` (one TS file, one CSS file).
   - In the add-on, the default setting `"chat.disableAIFeatures": true` hides built-in AI.
   - `src/vs/workbench/browser/workbench.contribution.ts`: `workbench.secondarySideBar.defaultVisibility` defaults to `hidden` (added 2026-11-30). The add-on's `chat.disableAIFeatures` default arrives after a fresh profile's first window has already opened the Chat side bar.
 - **What needs the core:** blocks between lines (view zones) and arrows over code. The add-on can't do either. We exposed two internal commands, `_mentor.setVisuals` and `_mentor.clearVisuals`; in plain VS Code they don't exist and the add-on carries on without visuals. That keeps the add-on-only fallback alive.

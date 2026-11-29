@@ -40,7 +40,19 @@ Nothing below starts before 3.2.
 
 ## 4. Next, re-ordered after the gate
 
-Loop table · call arrows · offer after agent edit, AI off during checks · side panel · PR summary · AI explanation and tour · edit and record again · value history · past sessions · terminal test links
+Built ahead of the gate at Rick's request (decision 006). Unvalidated with juniors.
+
+| # | Step | Check | Status |
+|---|---|---|---|
+| 4.1 | Loop table and call arrows (core visuals) | Smoke test sees the editor draw them; screenshot | done |
+| 4.2 | Offer a session after an agent edit; AI off during checks | Smoke test | todo |
+| 4.3 | Side panel | Smoke test | todo |
+| 4.4 | PR summary | Smoke test | todo |
+| 4.5 | AI explanation and tour | Online smoke test | todo |
+| 4.6 | Edit and record again | Smoke test | todo |
+| 4.7 | Value history | Unit test | todo |
+| 4.8 | Past sessions | Smoke test | todo |
+| 4.9 | Terminal test links | Unit test | todo |
 
 ## Later
 

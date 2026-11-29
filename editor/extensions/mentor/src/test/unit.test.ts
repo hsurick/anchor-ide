@@ -2,7 +2,7 @@
 
 import * as assert from 'assert';
 import { test } from 'node:test';
-import { Step, findQuestions, inlineValues, isCorrect, testAt } from '../trace';
+import { Step, callVisuals, findQuestions, inlineValues, isCorrect, loopBlock, testAt } from '../trace';
 
 function step(line: number, locals: Record<string, string>, extra: Partial<Step> = {}): Step {
 	return { file: 'f.py', line, func: 'f', event: 'line', locals, frame: 1, depth: 0, def_line: 1, caller: null, ...extra };
@@ -60,4 +60,29 @@ test('a line that runs again without changing anything loses its old note', () =
 	const steps = [step(2, { a: '1' }), step(3, { a: '2' }), step(2, { a: '2' }), step(3, { a: '2' }), step(4, {})];
 	assert.deepStrictEqual(inlineValues(steps, 3), [{ line: 3, text: 'a = 2', current: true }]);
 	assert.deepStrictEqual(inlineValues(steps, 4)[0], { line: 3, text: '→ a deleted', current: false });
+});
+
+test('the loop table shows each pass of the latest loop', () => {
+	assert.deepStrictEqual(loopBlock(loop, 2), undefined); // no jump back yet
+	assert.deepStrictEqual(loopBlock(loop, 7), {
+		afterLine: 4,
+		title: 'Loop at line 3: values each time it reached line 3',
+		header: ['pass', 'total', 'x'],
+		rows: [['1', '0', ''], ['2', '1', '1'], ['3', '3', '2']],
+		currentRow: undefined,
+		more: undefined,
+	});
+	assert.deepStrictEqual(loopBlock(loop, 6)?.currentRow, 2);
+	assert.deepStrictEqual(loopBlock(loop, 6, 2)?.more, '… 1 earlier pass');
+});
+
+test('a call shows where it came from', () => {
+	const steps = [
+		step(5, {}, { file: 'a.py' }),
+		step(2, {}, { file: 'a.py', frame: 2, def_line: 1, func: 'add', caller: { file: 'a.py', line: 5 } }),
+		step(2, {}, { file: 'b.py', frame: 3, def_line: 1, func: 'mul', caller: { file: 'a.py', line: 6 } }),
+	];
+	assert.deepStrictEqual(callVisuals(steps, 0), {});
+	assert.deepStrictEqual(callVisuals(steps, 1), { arrow: { fromLine: 5, toLine: 1, label: 'call 1 of add()' } });
+	assert.deepStrictEqual(callVisuals(steps, 2).label?.title, '↖ call 1 of mul(), from a.py line 6');
 });

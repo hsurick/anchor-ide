@@ -1,0 +1,71 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Microsoft Corporation. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+/* Code Mentor: tables shown between lines of code during a replay */
+.monaco-editor .mentor-block {
+	color: var(--vscode-editorCodeLens-foreground);
+	white-space: nowrap;
+	overflow: hidden;
+}
+
+.monaco-editor .mentor-block .mentor-block-title {
+	font-style: italic;
+}
+
+.monaco-editor .mentor-block table {
+	border-collapse: collapse;
+}
+
+.monaco-editor .mentor-block th,
+.monaco-editor .mentor-block td {
+	border: 1px solid var(--vscode-editorWidget-border, var(--vscode-editorCodeLens-foreground));
+	padding: 0 8px;
+	text-align: left;
+	font-weight: normal;
+	max-width: 40ch;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.monaco-editor .mentor-block th {
+	font-weight: 600;
+}
+
+.monaco-editor .mentor-block tr.mentor-current td {
+	color: var(--vscode-editor-foreground);
+	background: var(--vscode-editor-stackFrameHighlightBackground);
+}
+
+.monaco-editor .mentor-block tr.mentor-more td {
+	font-style: italic;
+	border-style: dashed;
+}
+
+.monaco-editor .mentor-arrows {
+	position: absolute;
+	top: 0;
+	left: 0;
+	width: 100%;
+	height: 100%;
+	pointer-events: none;
+	z-index: 5;
+	overflow: hidden;
+}
+
+.monaco-editor .mentor-arrows path.mentor-arrow-line {
+	fill: none;
+	stroke: var(--vscode-editorInfo-foreground);
+	stroke-width: 1.5;
+	stroke-dasharray: 4 3;
+}
+
+.monaco-editor .mentor-arrows path.mentor-arrow-head {
+	fill: var(--vscode-editorInfo-foreground);
+}
+
+.monaco-editor .mentor-arrows text {
+	fill: var(--vscode-editorInfo-foreground);
+	font-size: 11px;
+}

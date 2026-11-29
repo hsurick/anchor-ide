@@ -7,7 +7,7 @@ import * as vscode from 'vscode';
 import * as path from 'path';
 import { recordTest, Recording } from './recorder';
 import { newRecord, saveRecord, SessionRecord } from './record';
-import { Question, Step, findQuestions, inlineValues, isCorrect, nextInFrame, stepOut, testAt, testSelectors } from './trace';
+import { Block, Question, Step, callVisuals, findQuestions, loopBlock, inlineValues, isCorrect, nextInFrame, stepOut, testAt, testSelectors } from './trace';
 
 interface Answer {
 	question: Question;
@@ -24,6 +24,8 @@ interface Session {
 	answers: Map<number, Answer>;
 	/** Where answers are saved; only sessions with questions have one. */
 	saved?: { file: string; record: SessionRecord };
+	/** What the last step asked the editor core to draw, and how many it drew (0 in plain VS Code). */
+	visuals: { blocks: number; arrows: number; drawn: number };
 }
 
 export function activate(context: vscode.ExtensionContext) {
@@ -105,6 +107,13 @@ export function activate(context: vscode.ExtensionContext) {
 		editor.setDecorations(askDeco, pending ? [{ range: new vscode.Range(line.range.end, line.range.end), renderOptions: { after: { contentText: `❓ ${askText(pending)}  (Alt+] to answer)` } } }] : []);
 		editor.selection = new vscode.Selection(line.range.start, line.range.start);
 		editor.revealRange(line.range, vscode.TextEditorRevealType.InCenterIfOutsideViewport);
+		// Tables between lines and arrows need the Code Mentor editor; in plain VS Code the command is missing
+		const loop = loopBlock(s.steps, s.index);
+		const call = callVisuals(s.steps, s.index);
+		const blocks = [loop, call.label].filter((b): b is Block => !!b);
+		const arrows = call.arrow ? [call.arrow] : [];
+		const drawn = await vscode.commands.executeCommand<number>('_mentor.setVisuals', editor.document.uri, { blocks, arrows }).then(n => n ?? 0, () => 0);
+		s.visuals = { blocks: blocks.length, arrows: arrows.length, drawn };
 		const score = s.questions.size ? ` · ${[...s.answers.values()].filter(a => a.correct).length}/${s.questions.size} predicted` : '';
 		status.text = `$(debug-step-over) ${s.index + 1}/${s.steps.length} · ${step.func}()${step.event === 'return' ? ' returning' : ''}${score}${pending ? ' · $(question) predict' : ''}`;
 		status.show();
@@ -117,6 +126,7 @@ export function activate(context: vscode.ExtensionContext) {
 		}
 		session = undefined;
 		clearDecorations();
+		await vscode.commands.executeCommand('_mentor.clearVisuals').then(undefined, () => undefined);
 		status.hide();
 		await vscode.commands.executeCommand('setContext', 'mentor.replaying', false);
 		if (s.answers.size) {
@@ -195,7 +205,7 @@ export function activate(context: vscode.ExtensionContext) {
 		const questions = findQuestions(recording.steps, max);
 		const files = [...new Set(recording.steps.map(step => step.file))];
 		const saved = questions.length ? await newRecord(recording.root, recording.nodeId, files, recording.steps.length, recording.failed, questions.length) : undefined;
-		session = { recording, steps: recording.steps, index: 0, questions: new Map(questions.map(q => [q.index, q])), answers: new Map(), saved };
+		session = { recording, steps: recording.steps, index: 0, questions: new Map(questions.map(q => [q.index, q])), answers: new Map(), saved, visuals: { blocks: 0, arrows: 0, drawn: 0 } };
 		await vscode.commands.executeCommand('setContext', 'mentor.replaying', true);
 		await show();
 	};
@@ -253,6 +263,7 @@ export function activate(context: vscode.ExtensionContext) {
 			pending: pendingQuestion(session)?.actual,
 			questions: session.questions.size,
 			recordFile: session.saved?.file,
+			visuals: session.visuals,
 			answers: [...session.answers.values()].map(a => ({ variable: a.question.variable, predicted: a.predicted, actual: a.question.actual, correct: a.correct })),
 		},
 	};
