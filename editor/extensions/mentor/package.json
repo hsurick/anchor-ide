@@ -362,5 +362,11 @@
   "scripts": {
     "compile": "gulp compile-extension:mentor",
     "watch": "gulp watch-extension:mentor"
+  },
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "Recording a test runs the project's own code, so it waits until you trust the folder. Everything else works."
+    }
   }
 }

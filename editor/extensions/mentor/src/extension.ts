@@ -9,7 +9,7 @@ import * as fs from 'fs';
 import { recordTest, Recording } from './recorder';
 import { EXCLUDE, setupAgentHook, testsFor, watchAgentEdits } from './agent';
 import { copySummary, postSummary } from './share';
-import { openSample, setupPython } from './setup';
+import { continuePractice, openSample, setupPython } from './setup';
 import { Provider, ask as askAi } from './ai';
 import { explainPrompt, givesAway, numberedSource, parseTour, tourPrompt } from './prompts';
 import { historyMarkdown, loadRecords, newRecord, saveRecord, SessionRecord, totals } from './record';
@@ -789,6 +789,7 @@ export function activate(context: vscode.ExtensionContext) {
 
 	void restoreAi(); // a previous window may have closed mid-check
 	updatePanel();
+	void continuePractice(context);
 	// The very first launch, with no folder open: show how to start
 	if (!context.globalState.get('mentor.welcomed') && !vscode.workspace.workspaceFolders?.length && !process.env.MENTOR_SMOKE_USER_DATA) {
 		void context.globalState.update('mentor.welcomed', true);

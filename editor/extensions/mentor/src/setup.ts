@@ -7,15 +7,21 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { execFile } from 'child_process';
+import { trusted } from './recorder';
 
 /** Copies the bundled sample to ~/Code Mentor Practice (unless it is there already) and opens it. `open: false` only copies (for tests). */
 export async function openSample(context: vscode.ExtensionContext, open = true): Promise<string> {
-	const target = path.join(os.homedir(), 'Code Mentor Practice');
+	// MENTOR_PRACTICE_DIR: for tests, so a real click on the walkthrough doesn't write into the home folder
+	const target = process.env.MENTOR_PRACTICE_DIR ?? path.join(os.homedir(), 'Code Mentor Practice');
 	if (!fs.existsSync(target)) {
 		fs.cpSync(context.asAbsolutePath('sample'), target, {
 			recursive: true,
 			filter: source => !/(__pycache__|\.mentor|\.venv|\.pytest_cache)$/.test(source),
 		});
+		// A marker, so the window that opens on it knows to show the next step
+		fs.mkdirSync(path.join(target, '.mentor'), { recursive: true });
+		fs.writeFileSync(path.join(target, '.mentor', 'practice'), 'Code Mentor practice project\n');
+		fs.writeFileSync(path.join(target, '.mentor', '.gitignore'), '*\n');
 	}
 	if (open) {
 		await vscode.commands.executeCommand('vscode.openFolder', vscode.Uri.file(target), { forceNewWindow: !!vscode.workspace.workspaceFolders?.length });
@@ -28,6 +34,9 @@ export async function setupPython(output: vscode.OutputChannel): Promise<boolean
 	const folder = vscode.workspace.workspaceFolders?.[0];
 	if (!folder) {
 		void vscode.window.showErrorMessage('Mentor: open a project folder first.');
+		return false;
+	}
+	if (!await trusted('Setting up Python installs pytest into this project')) {
 		return false;
 	}
 	const windows = process.platform === 'win32';
@@ -64,4 +73,16 @@ export async function setupPython(output: vscode.OutputChannel): Promise<boolean
 	await vscode.workspace.getConfiguration('mentor', folder).update('pythonPath', relative, vscode.ConfigurationTarget.WorkspaceFolder);
 	void vscode.window.showInformationMessage('Mentor: Python is ready. Click "Replay with Mentor" above a test.');
 	return true;
+}
+
+/** In a window opened on the practice project, the first time: the test file to start from, and the walkthrough's next step beside it. */
+export async function continuePractice(context: vscode.ExtensionContext): Promise<void> {
+	const root = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+	if (!root || !fs.existsSync(path.join(root, '.mentor', 'practice')) || context.workspaceState.get('mentor.practiceShown')) {
+		return;
+	}
+	await context.workspaceState.update('mentor.practiceShown', true);
+	await vscode.window.showTextDocument(vscode.Uri.file(path.join(root, 'test_cart.py')), { preview: false });
+	const step = fs.existsSync(path.join(root, '.venv')) ? 'replay' : 'python';
+	await vscode.commands.executeCommand('workbench.action.openWalkthrough', { category: 'codementor.mentor#start', step }, true);
 }

@@ -32,6 +32,9 @@ export async function recordTest(context: vscode.ExtensionContext, uri: vscode.U
 		void vscode.window.showErrorMessage('Mentor: the test file must be inside the open folder.');
 		return undefined;
 	}
+	if (!await trusted('Recording a test runs this project\'s code')) {
+		return undefined;
+	}
 	await vscode.workspace.saveAll(false); // record what is on screen, not the last save
 	// The recorder writes real paths (symlinks resolved, like /tmp -> /private/tmp), so the root must be one too
 	const root = fs.realpathSync(folder.uri.fsPath);
@@ -97,4 +100,16 @@ export function pythonPath(folder: vscode.WorkspaceFolder, testFile?: string): s
 	const venv = dirs.flatMap(dir => ['.venv', 'venv'].map(name => path.join(dir, name, bin))).find(candidate => fs.existsSync(candidate));
 	const chosen = own || (msPython && msPython !== 'python' ? msPython : '') || venv || (process.platform === 'win32' ? 'python' : 'python3');
 	return chosen.replace('${workspaceFolder}', folder.uri.fsPath);
+}
+
+/** Running the project's code needs a trusted folder. Asks for it if needed; true once trusted. */
+export async function trusted(why: string): Promise<boolean> {
+	if (vscode.workspace.isTrusted) {
+		return true;
+	}
+	const choice = await vscode.window.showWarningMessage(`Mentor: ${why}, so the folder must be trusted first.`, 'Trust Folder');
+	if (choice) {
+		await vscode.commands.executeCommand('workbench.trust.manage');
+	}
+	return vscode.workspace.isTrusted;
 }
