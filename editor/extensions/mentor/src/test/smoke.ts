@@ -167,6 +167,20 @@ export async function run(): Promise<void> {
 		fs.writeFileSync(calc, originalCalc);
 	}
 
+	// The practice project: copied into the home folder (a temporary one here) without caches or records
+	const realHome = process.env.HOME;
+	const fakeHome = fs.mkdtempSync(path.join(require('os').tmpdir(), 'mentor-home-'));
+	process.env.HOME = fakeHome;
+	try {
+		fs.mkdirSync(path.join(extension.extensionPath, 'sample', '__pycache__'), { recursive: true }); // must not be copied
+		const copied = await vscode.commands.executeCommand<string>('mentor.openSample', false);
+		result.practiceProject = fs.readdirSync(copied).sort();
+	} finally {
+		process.env.HOME = realHome;
+		fs.rmSync(fakeHome, { recursive: true, force: true });
+		fs.rmSync(path.join(extension.extensionPath, 'sample', '__pycache__'), { recursive: true, force: true });
+	}
+
 	// 4.5 AI, only when asked for: it uses the network and the person's subscription
 	if (process.env.MENTOR_SMOKE_ONLINE) {
 		const ai = vscode.workspace.getConfiguration('mentor.ai');
@@ -239,6 +253,7 @@ export async function run(): Promise<void> {
 			],
 		},
 		verdictShownInsideTheCall: true,
+		practiceProject: ['calc.py', 'cart.py', 'test_calc.py', 'test_cart.py'],
 		secondAttempt: { repeats: 0, jumpStoppedAtNextQuestion: true },
 		failureWaits: { errors: ['The reason shows once you have made your predictions: it can give answers away.'], timeline: undefined, total: 1 },
 		cart: { before: '10:cart_total:16', origin: '6:cart_total:15', unrun: [6] },

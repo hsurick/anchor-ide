@@ -8,8 +8,8 @@ import * as os from 'os';
 import * as path from 'path';
 import { execFile } from 'child_process';
 
-/** Copies the bundled sample to ~/Code Mentor Practice (unless it is there already) and opens it. */
-export async function openSample(context: vscode.ExtensionContext): Promise<void> {
+/** Copies the bundled sample to ~/Code Mentor Practice (unless it is there already) and opens it. `open: false` only copies (for tests). */
+export async function openSample(context: vscode.ExtensionContext, open = true): Promise<string> {
 	const target = path.join(os.homedir(), 'Code Mentor Practice');
 	if (!fs.existsSync(target)) {
 		fs.cpSync(context.asAbsolutePath('sample'), target, {
@@ -17,7 +17,10 @@ export async function openSample(context: vscode.ExtensionContext): Promise<void
 			filter: source => !/(__pycache__|\.mentor|\.venv|\.pytest_cache)$/.test(source),
 		});
 	}
-	await vscode.commands.executeCommand('vscode.openFolder', vscode.Uri.file(target), { forceNewWindow: !!vscode.workspace.workspaceFolders?.length });
+	if (open) {
+		await vscode.commands.executeCommand('vscode.openFolder', vscode.Uri.file(target), { forceNewWindow: !!vscode.workspace.workspaceFolders?.length });
+	}
+	return target;
 }
 
 /** Makes .venv with pytest in the project, shows what happened in an output channel, and makes Mentor use it. */

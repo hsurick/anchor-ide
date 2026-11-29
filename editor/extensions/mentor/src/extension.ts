@@ -742,7 +742,7 @@ export function activate(context: vscode.ExtensionContext) {
 	context.subscriptions.push(
 		vscode.window.registerTerminalLinkProvider(terminalLinks),
 		vscode.commands.registerCommand('mentor.history', showHistory),
-		vscode.commands.registerCommand('mentor.openSample', () => openSample(context)),
+		vscode.commands.registerCommand('mentor.openSample', (open?: unknown) => openSample(context, open !== false)),
 		vscode.commands.registerCommand('mentor.setupPython', () => setupPython(output)),
 		vscode.commands.registerCommand('mentor.replayRecord', replayRecord),
 		vscode.languages.registerHoverProvider({ language: 'python', scheme: 'file' }, hovers),
@@ -773,6 +773,11 @@ export function activate(context: vscode.ExtensionContext) {
 
 	void restoreAi(); // a previous window may have closed mid-check
 	updatePanel();
+	// The very first launch, with no folder open: show how to start
+	if (!context.globalState.get('mentor.welcomed') && !vscode.workspace.workspaceFolders?.length && !process.env.MENTOR_SMOKE_USER_DATA) {
+		void context.globalState.update('mentor.welcomed', true);
+		void vscode.commands.executeCommand('workbench.action.openWalkthrough', 'codementor.mentor#start', false);
+	}
 
 	// For tests: a read-only view of what the add-on is doing
 	return {
