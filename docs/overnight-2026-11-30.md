@@ -4,14 +4,20 @@ Rick asked for an unattended overnight build: as much done and polished as possi
 
 ## Try it
 
-```
-cd editor
-./scripts/code.sh extensions/mentor/sample
-```
+1. Open the packaged app with a fresh profile, so you see what a new user sees (your profile from the first build skips the first-run steps):
 
-Set `mentor.pythonPath` to `extensions/mentor/.venv/bin/python` for the sample (or use **Mentor: Set Up Python for This Project**). Click **Replay with Mentor** above a test.
+   ```
+   "VSCode-darwin-arm64/Code Mentor.app/Contents/MacOS/Code Mentor" --user-data-dir=/tmp/cm-try
+   ```
 
-Or open the packaged app: `VSCode-darwin-arm64/Code Mentor.app` (built from this branch; see "Packaged app" below for which commit).
+2. The **Get Started with Code Mentor** walkthrough opens. Click **Open the Practice Project** (it copies the samples to `~/Code Mentor Practice`), then **Set Up Python** (makes a `.venv` there with pytest).
+3. Open `test_cart.py` and click **Replay with Mentor** above a test. Step with `Alt+]`, predict when a line ends with ❓, and watch the Mentor panel (graduation cap).
+
+From source instead: `cd editor && ./scripts/code.sh`, then the same steps. Avoid **Set Up Python** on the in-repo `extensions/mentor/sample` folder: it would write a `.venv` into the repo.
+
+## Packaged app
+
+`VSCode-darwin-arm64/Code Mentor.app` was built from commit COMMIT_PLACEHOLDER and passed the smoke test in packaged mode (`MENTOR_APP=… test.sh`) and the first-run check. Unsigned: it opens on this Mac only.
 
 ## What's built
 
