@@ -7,7 +7,7 @@ import * as vscode from 'vscode';
 import * as path from 'path';
 import * as fs from 'fs';
 import { recordTest, Recording } from './recorder';
-import { setupAgentHook, testsFor, watchAgentEdits } from './agent';
+import { EXCLUDE, setupAgentHook, testsFor, watchAgentEdits } from './agent';
 import { copySummary, postSummary } from './share';
 import { Provider, ask as askAi } from './ai';
 import { explainPrompt, numberedSource, parseTour, tourPrompt } from './prompts';
@@ -544,8 +544,8 @@ export function activate(context: vscode.ExtensionContext) {
 		provideHover: (document, position) => {
 			const s = session;
 			const range = document.getWordRangeAtPosition(position, /[A-Za-z_]\w*/);
-			if (!s || !range || s.steps[s.index].file !== document.uri.fsPath) {
-				return undefined;
+			if (!s || !range || s.steps[s.index].file !== document.uri.fsPath || document.lineAt(position.line).text.slice(0, range.start.character).includes('#')) {
+				return undefined; // shortcut: a '#' inside a string earlier on the line also counts as a comment
 			}
 			const name = document.getText(range);
 			const history = valueHistory(s.steps, s.index).find(h => h.name === name);
@@ -589,7 +589,12 @@ export function activate(context: vscode.ExtensionContext) {
 			({ startIndex: t.start, length: t.length, tooltip: 'Replay this test with Mentor', file: t.file, selector: t.selector })),
 		handleTerminalLink: async link => {
 			const folders = vscode.workspace.workspaceFolders ?? [];
-			const file = path.isAbsolute(link.file) ? link.file : folders.map(f => path.join(f.uri.fsPath, link.file)).find(candidate => fs.existsSync(candidate));
+			let file = path.isAbsolute(link.file) ? link.file : folders.map(f => path.join(f.uri.fsPath, link.file)).find(candidate => fs.existsSync(candidate));
+			if (!file) {
+				// pytest prints paths relative to where it ran, which may be a subfolder
+				const suffix = link.file.split(/[\\/]/).join(path.sep);
+				file = (await vscode.workspace.findFiles(`**/${path.basename(link.file)}`, EXCLUDE, 50)).map(u => u.fsPath).find(f => f.endsWith(path.sep + suffix));
+			}
 			if (!file || !fs.existsSync(file)) {
 				void vscode.window.showErrorMessage(`Mentor: cannot find ${link.file} in the open folder.`);
 				return;
