@@ -10,5 +10,5 @@ if [ -n "${MENTOR_APP:-}" ]; then CODE=("$MENTOR_APP/Contents/MacOS/Code Mentor"
 sleep 3
 node "$E/tools/demo-video.mjs" 9340 $T/frames
 pkill -f "user-data-dir=$T"; sleep 2; pkill -9 -f "user-data-dir=$T"
-OUT=${1:-$PWD/../docs/evidence/demo.mp4}
+OUT=${1:-$PWD/../docs/evidence/2026-11-30/demo.mp4}
 ffmpeg -y -loglevel error -framerate 5 -i $T/frames/frame%04d.jpg -vf "scale=1440:-2,format=yuv420p" -c:v libx264 -crf 28 "$OUT" && ls -la "$OUT"

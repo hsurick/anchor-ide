@@ -24,7 +24,7 @@ From source instead: `cd editor && ./scripts/code.sh`, then the same steps. Avoi
 
 ## Packaged app
 
-`VSCode-darwin-arm64/Code Mentor.app` was built from commit `f2941724` and passed `editor/extensions/mentor/tools/release-check.sh`: packaged contents, the smoke test in the app, the first-run check, the real-UI check, and the first window on a fresh profile. Unsigned: it opens on this Mac only.
+`VSCode-darwin-arm64/Code Mentor.app` was built from commit `218d7e0d` (the last code change; later commits are docs only) and passed `editor/extensions/mentor/tools/release-check.sh`: packaged contents, the smoke test in the app, the first-run check, the real-UI check, and the first window on a fresh profile. Unsigned: it opens on this Mac only.
 
 ## What's built
 

@@ -62,4 +62,4 @@ Exit code 0 means it passed.
 
 ## Demo clip
 
-`extensions/mentor/tools/demo-video.sh` (with `MENTOR_APP=…` for the packaged app) drives a prediction session on the calculator sample and writes `docs/evidence/demo.mp4` with `ffmpeg`. Pass another path as its argument to write elsewhere.
+`extensions/mentor/tools/demo-video.sh` (with `MENTOR_APP=…` for the packaged app) drives a prediction session on the calculator sample and writes `docs/evidence/2026-11-30/demo.mp4` with `ffmpeg`. Pass another path as its argument to write elsewhere.
