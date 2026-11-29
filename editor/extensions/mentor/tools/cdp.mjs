@@ -25,6 +25,12 @@ for (const [action, ...args] of script) {
 		console.log('clickText', args[1], JSON.stringify(box));
 		if (box) await click(box.x, box.y);
 	}
+	else if (action === 'hoverClickMeta') {
+		const { x, y } = await evaluate(args[0]);
+		await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, modifiers: 4 });
+		await new Promise(r => setTimeout(r, 800));
+		for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1, modifiers: 4 });
+	}
 	else if (action === 'wait') await new Promise(r => setTimeout(r, args[0]));
 	else if (action === 'shot') { const r = await send('Page.captureScreenshot', { format: 'png' }); fs.writeFileSync(args[0], Buffer.from(r.result.data, 'base64')); console.log('shot', args[0]); }
 }

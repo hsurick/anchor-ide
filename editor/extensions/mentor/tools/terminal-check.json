@@ -1,0 +1,62 @@
+[
+ [
+  "wait",
+  6000
+ ],
+ [
+  "key",
+  "`",
+  "Backquote",
+  192,
+  2
+ ],
+ [
+  "wait",
+  3000
+ ],
+ [
+  "type",
+  "EXTENSION/.venv/bin/python -m pytest -q -p no:cacheprovider test_cart.py"
+ ],
+ [
+  "key",
+  "Enter",
+  "Enter",
+  13
+ ],
+ [
+  "wait",
+  6000
+ ],
+ [
+  "log",
+  "[...document.querySelectorAll('.xterm-rows > div')].map(e => e.textContent).filter(t => t.includes('FAILED')).join(' | ')",
+  "terminal line"
+ ],
+ [
+  "eval",
+  "(() => { const row = [...document.querySelectorAll('.xterm-rows > div')].find(e => e.textContent.includes('FAILED')); const r = row.getBoundingClientRect(); const chars = row.textContent; const at = chars.indexOf('test_cart.py::'); const w = r.width / chars.length; window.__linkPoint = { x: r.x + (at + 5) * w, y: r.y + r.height / 2 }; return window.__linkPoint; })()"
+ ],
+ [
+  "log",
+  "window.__linkPoint",
+  "link point"
+ ],
+ [
+  "hoverClickMeta",
+  "window.__linkPoint"
+ ],
+ [
+  "wait",
+  6000
+ ],
+ [
+  "log",
+  "[...document.querySelectorAll('.statusbar-item')].map(e => e.textContent).filter(t => t.includes('Step') || t.includes('/')).join(' | ')",
+  "status after clicking the link"
+ ],
+ [
+  "shot",
+  "/tmp/cmui/terminal-check.png"
+ ]
+]

@@ -51,7 +51,7 @@ From about 2:40 the work turned from features to checking, on the advisor's advi
 - **Realistic code.** Four projects in agent style (a `src/` layout with `conftest` fixtures, `parametrize`, classes and inheritance, generators, recursion, `asyncio`, dataclasses, `try/except`, comprehensions, closures, `tmp_path` and `monkeypatch`, a broken `__repr__`, a run past the step limit) were recorded headless and their questions read. Fixed from that: objects' attributes (`self.items`) are recorded so changes show and get asked; memory addresses dropped; `yield` asked as "yield next"; the step limit is announced; questions come from the test before its fixtures; exceptions jumping to `except` make "which line runs next?" questions; no questions about functions, `with`/`def` bookkeeping, machine-specific paths, or a variable copied from another; `3.14` counts for `3.141592653589793` but floating-point noise stays strict.
 - **First launch.** The packaged app's first window on a fresh profile showed a "Welcome to VS Code, sign in to use GitHub Copilot" modal. Fixed with one more upstream default (built-in AI hidden in the core); the first window is now the Welcome page, and the Code Mentor walkthrough opens by itself.
 - **Speed.** At 20,000 steps (the recorder's limit), working out what to show for one step takes about 20 ms.
-- **The real UI.** Driven over CDP with real clicks and keys: the code lens, Alt+], the prediction box, the panel's Next button and answer box. This found two bugs, both fixed: the status bar showed the run's length while predictions waited, and answering in the panel while the top box was open could later be overwritten.
+- **The real UI.** Driven over CDP with real clicks and keys: the code lens, Alt+], the prediction box, the panel's Next button and answer box, and Cmd+click on a failing test's name in pytest's terminal output (`editor/extensions/mentor/tools/`). This found two bugs, both fixed: the status bar showed the run's length while predictions waited, and answering in the panel while the top box was open could later be overwritten.
 - **First run, end to end.** In the packaged app: Set Up Python with macOS's own Python 3.9, then a full session on the practice project. Passed (`docs/dev.md`, "First-run check").
 - **Question snapshot.** Four agent-style projects live in `editor/extensions/mentor/test-projects`; `test.sh` compares the questions picked for their 22 tests with a saved snapshot, so changes to the picker show up as a diff to read.
 - **No flakiness.** `test.sh` passed 15 runs in a row.
@@ -73,7 +73,7 @@ Applied: at most two questions per line, none inside lambdas or comprehensions, 
 ## Not done, or not verified
 
 - Nothing has been tried by a person, and section 3 (juniors) hasn't happened. Decision 006 records building past that gate.
-- Clicking a terminal link, the hook-setup dialog and posting to a pull request were not exercised (dialogs can't be driven in test mode; posting would really post).
+- The hook-setup dialog and posting to a pull request were not exercised (dialogs can't be driven in test mode; posting would really post). Clicking a test name in the terminal was, over CDP.
 - Windows and Linux were not run.
 - Finding a `.venv` next to the test in a monorepo (`repo/backend/.venv`) is covered by the smoke test, with a stand-in venv.
 
