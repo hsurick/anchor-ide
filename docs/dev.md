@@ -44,3 +44,14 @@ extensions/mentor/test.sh
 ```
 
 Runs the recorder's tests, compiles the add-on, then opens a throwaway editor window that runs `extensions/mentor/src/test/smoke.ts` against a copy of `extensions/mentor/sample` and closes (about 15 seconds). It prints `smoke test passed` on success. `MENTOR_SMOKE_ONLINE=1` also asks Claude for a hint, an explanation and a tour (uses your subscription). `MENTOR_APP="$PWD/../VSCode-darwin-arm64/Code Mentor.app"` runs the smoke test in the packaged app after a Mac build. The recorder tests need the add-on's own Python: `uv venv --python 3.12 extensions/mentor/.venv && uv pip install --python extensions/mentor/.venv/bin/python pytest`.
+
+## First-run check
+
+What a new user does first, in the packaged app with nothing preset: Set Up Python with the system `python3`, then replay a test on the practice project and answer every prediction. About a minute; needs the network for pip. From `editor/`, after a Mac build:
+
+```
+A="$PWD/../VSCode-darwin-arm64/Code Mentor.app"; T=/tmp/cmfr; rm -rf $T; mkdir -p $T; cp -R extensions/mentor/sample $T/practice
+"$A/Contents/MacOS/Code Mentor" --extensionDevelopmentPath="$A/Contents/Resources/app/extensions/mentor" --extensionTestsPath="$PWD/extensions/mentor/out/test/firstrun.js" --user-data-dir=$T/ud --extensions-dir=$T/ed --disable-workspace-trust $T/practice; echo $?
+```
+
+Exit code 0 means it passed.
