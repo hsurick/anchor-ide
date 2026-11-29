@@ -297,3 +297,36 @@ export function callStack(steps: Step[], index: number): { frame: number; func: 
 	}
 	return stack.filter(Boolean); // a depth can be missing when the call came through library code
 }
+
+/** One plain sentence on how a new recording differs from the previous one, judged by what each call returned or raised. */
+export function compareRuns(before: Step[], after: Step[]): string {
+	const ends = (steps: Step[]) => steps.filter(s => s.event === 'return').map(s => ({ func: s.func, value: s.raised ? `raises ${s.raised}` : `returns ${s.locals.return}` }));
+	const was = ends(before);
+	const now = ends(after);
+	const i = now.findIndex((r, n) => !was[n] || was[n].func !== r.func || was[n].value !== r.value);
+	if (i === -1) {
+		if (was.length !== now.length) {
+			return `The run now ends earlier: ${now.length} calls finished, where ${was.length} did before.`;
+		}
+		return before.length === after.length ? 'Same results as before your edit.' : `Same results as before, but the run took ${after.length} steps instead of ${before.length}.`;
+	}
+	const old = was[i];
+	if (old && old.func === now[i].func) {
+		return `${now[i].func}() now ${now[i].value} (it ${old.value.replace(/^returns/, 'returned').replace(/^raises/, 'raised')} before).`;
+	}
+	return `The run now takes a different path: ${now[i].func}() ${now[i].value}, where before ${old ? `${old.func}() ${old.value}` : 'the run had already ended'}.`;
+}
+
+/** Where to stand in a new recording to stay near the same place: the same occurrence of the same file and line, else the closest. */
+export function matchingStep(before: Step[], at: number, after: Step[]): number {
+	const target = before[at];
+	const occurrence = before.slice(0, at + 1).filter(s => s.file === target.file && s.line === target.line && s.event === target.event).length;
+	let seen = 0;
+	for (let i = 0; i < after.length; i++) {
+		const s = after[i];
+		if (s.file === target.file && s.line === target.line && s.event === target.event && ++seen === occurrence) {
+			return i;
+		}
+	}
+	return Math.min(at, after.length - 1);
+}

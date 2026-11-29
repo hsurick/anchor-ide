@@ -3,7 +3,7 @@
 import * as assert from 'assert';
 import { test } from 'node:test';
 import { explainPrompt, parseTour, redact } from '../prompts';
-import { Step, callStack, callVisuals, changes, findQuestions, inlineValues, isCorrect, loopBlock, testAt } from '../trace';
+import { Step, callStack, callVisuals, changes, compareRuns, matchingStep, findQuestions, inlineValues, isCorrect, loopBlock, testAt } from '../trace';
 
 function step(line: number, locals: Record<string, string>, extra: Partial<Step> = {}): Step {
 	return { file: 'f.py', line, func: 'f', event: 'line', locals, frame: 1, depth: 0, def_line: 1, caller: null, ...extra };
@@ -108,4 +108,12 @@ test('AI prompts hide secrets and never ask the model to give a pending answer a
 	assert.ok(hint.includes('Do NOT state or compute the answer'));
 	assert.ok(!explainPrompt(step(4, {}), '', undefined, undefined).includes('Do NOT'));
 	assert.deepStrictEqual([...parseTour('1: Starts.\n- 3) Loops.\nnoise\n3: duplicate')], [[1, 'Starts.'], [3, 'Loops.']]);
+});
+
+test('a new recording is compared with the old one', () => {
+	const ret = (func: string, value: string, extra: Partial<Step> = {}) => step(9, { return: value }, { event: 'return', func, ...extra });
+	assert.deepStrictEqual(compareRuns([ret('add', '1'), ret('t', 'None')], [ret('add', '2'), ret('t', 'None')]), 'add() now returns 2 (it returned 1 before).');
+	assert.deepStrictEqual(compareRuns([ret('add', '1')], [step(9, {}, { event: 'return', func: 'add', raised: 'ValueError: x' })]), 'add() now raises ValueError: x (it returned 1 before).');
+	assert.deepStrictEqual(compareRuns([ret('add', '1')], [ret('add', '1')]), 'Same results as before your edit.');
+	assert.deepStrictEqual(matchingStep(loop, 4, [loop[0], ...loop]), 5);
 });

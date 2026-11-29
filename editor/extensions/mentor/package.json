@@ -87,6 +87,12 @@
         "title": "Narrate This Run with AI",
         "category": "Mentor",
         "enablement": "mentor.replaying"
+      },
+      {
+        "command": "mentor.recordAgain",
+        "title": "Record Again and Compare",
+        "category": "Mentor",
+        "icon": "$(refresh)"
       }
     ],
     "menus": {
@@ -115,6 +121,11 @@
           "command": "mentor.stop",
           "when": "mentor.replaying",
           "group": "navigation@5"
+        },
+        {
+          "command": "mentor.recordAgain",
+          "when": "mentor.replaying",
+          "group": "navigation@6"
         }
       ],
       "explorer/context": [

@@ -12,7 +12,7 @@ import { Provider, ask as askAi } from './ai';
 import { explainPrompt, numberedSource, parseTour, tourPrompt } from './prompts';
 import { newRecord, saveRecord, SessionRecord } from './record';
 import { MentorPanel, PanelState } from './panel';
-import { Block, Question, Step, callStack, callVisuals, changes, findQuestions, loopBlock, inlineValues, isCorrect, nextInFrame, stepOut, testAt, testSelectors } from './trace';
+import { Block, Question, Step, callStack, callVisuals, changes, compareRuns, matchingStep, findQuestions, loopBlock, inlineValues, isCorrect, nextInFrame, stepOut, testAt, testSelectors } from './trace';
 
 interface Answer {
 	question: Question;
@@ -29,6 +29,10 @@ interface Session {
 	answers: Map<number, Answer>;
 	/** Where answers are saved; only sessions with questions have one. */
 	saved?: { file: string; record: SessionRecord };
+	/** After "Record Again": how this run differs from the one before the edit. */
+	comparison?: string;
+	/** Offered "Record Again" already after a save in this session. */
+	offeredAgain?: boolean;
 	/** AI text per step index: tour sentences, explanations and hints. */
 	narration: Map<number, string>;
 	/** What the last step asked the editor core to draw, and how many it drew (0 in plain VS Code). */
@@ -45,6 +49,7 @@ const AI_RESTORE_KEY = 'mentor.aiRestore';
 
 export function activate(context: vscode.ExtensionContext) {
 	let session: Session | undefined;
+	let lastSession: Session | undefined;
 	let lastAgentEdits: string[] = [];
 	const panel = new MentorPanel(context.extensionUri, index => void goTo(index));
 	let panelState: PanelState = {};
@@ -82,6 +87,7 @@ export function activate(context: vscode.ExtensionContext) {
 			// A tour sentence could give the answer away, so it waits until the prediction is made
 			narration: pending && !/^(Hint|Why): /.test(s.narration.get(s.index) ?? '') ? undefined : s.narration.get(s.index),
 			canExplain: aiProvider() !== 'off',
+			comparison: s.comparison,
 			stack: callStack(s.steps, s.index).map(c => ({ func: c.func, file: path.basename(c.file), line: c.line, index: c.index })),
 		};
 		panel.update(panelState);
@@ -208,6 +214,7 @@ export function activate(context: vscode.ExtensionContext) {
 			return;
 		}
 		session = undefined;
+		lastSession = s;
 		clearDecorations();
 		await vscode.commands.executeCommand('_mentor.clearVisuals').then(undefined, () => undefined);
 		status.hide();
@@ -286,13 +293,14 @@ export function activate(context: vscode.ExtensionContext) {
 	const over = () => session && goTo(orNext(nextInFrame(session.steps, session.index), session));
 	const out = () => session && goTo(orNext(stepOut(session.steps, session.index), session));
 
-	const start = async (uri: vscode.Uri, selector: string) => {
+	// `replayOnly` records without asking for predictions (used after an edit, when the person already knows the answers)
+	const start = async (uri: vscode.Uri, selector: string, replayOnly = false) => {
 		await stop();
 		const recording = await recordTest(context, uri, selector);
 		if (!recording) {
 			return;
 		}
-		const max = vscode.workspace.getConfiguration('mentor', uri).get<number>('questionsPerSession', 5);
+		const max = replayOnly ? 0 : vscode.workspace.getConfiguration('mentor', uri).get<number>('questionsPerSession', 5);
 		const questions = findQuestions(recording.steps, max);
 		const files = [...new Set(recording.steps.map(step => step.file))];
 		const saved = questions.length ? await newRecord(recording.root, recording.nodeId, files, recording.steps.length, recording.failed, questions.length) : undefined;
@@ -303,6 +311,35 @@ export function activate(context: vscode.ExtensionContext) {
 		await vscode.commands.executeCommand('setContext', 'mentor.replaying', true);
 		panel.reveal();
 		await show();
+	};
+
+	const recordAgain = async () => {
+		const previous = session ?? lastSession;
+		if (!previous) {
+			void vscode.window.showErrorMessage('Mentor: replay a test first, then edit the code and run this.');
+			return;
+		}
+		const at = previous.index;
+		await start(previous.recording.uri, previous.recording.selector, true);
+		const s = session;
+		if (!s || s.recording === previous.recording) {
+			return; // the recording failed and has already said why
+		}
+		s.comparison = compareRuns(previous.steps, s.steps);
+		s.index = matchingStep(previous.steps, at, s.steps);
+		await show();
+		void vscode.window.showInformationMessage(`Mentor: ${s.comparison}`);
+	};
+
+	// Editing a recorded file mid-replay: offer once to record again and compare
+	const onSave = (document: vscode.TextDocument) => {
+		const s = session;
+		if (!s || s.offeredAgain || !s.steps.some(step => step.file === document.uri.fsPath)) {
+			return;
+		}
+		s.offeredAgain = true;
+		void vscode.window.showInformationMessage(`Mentor: ${path.basename(document.uri.fsPath)} changed since this run was recorded. Record again and compare?`, 'Record Again')
+			.then(choice => choice ? recordAgain() : undefined);
 	};
 
 	const recordAtCursor = async (uri?: unknown, selector?: unknown) => {
@@ -470,6 +507,8 @@ export function activate(context: vscode.ExtensionContext) {
 
 	context.subscriptions.push(
 		vscode.commands.registerCommand('mentor.explain', explain),
+		vscode.commands.registerCommand('mentor.recordAgain', recordAgain),
+		vscode.workspace.onDidSaveTextDocument(onSave),
 		vscode.commands.registerCommand('mentor.tour', tour),
 		vscode.window.registerWebviewViewProvider(MentorPanel.viewId, panel),
 		watchAgentEdits(files => void offerAfterAgentEdit(files)),
@@ -509,6 +548,7 @@ export function activate(context: vscode.ExtensionContext) {
 			aiOff: session.saved?.record.aiSuggestionsOff,
 			firstFunc: session.steps[0].func,
 			narrated: session.narration.size,
+			comparison: session.comparison,
 			answers: [...session.answers.values()].map(a => ({ variable: a.question.variable, predicted: a.predicted, actual: a.question.actual, correct: a.correct })),
 		},
 	};

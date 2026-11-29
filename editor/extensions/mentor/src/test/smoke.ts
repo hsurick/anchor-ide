@@ -100,6 +100,20 @@ export async function run(): Promise<void> {
 	result.agent = { noticed: api.lastAgentEdits().map((f: string) => path.basename(f)), sessionStartsIn: api.state()?.firstFunc };
 	await vscode.commands.executeCommand('mentor.stop');
 
+	// 4.6 Edit the code and record again: the comparison, and the replay stays at the same place
+	await vscode.workspace.getConfiguration('mentor').update('questionsPerSession', 0, vscode.ConfigurationTarget.Global);
+	const originalCalc = fs.readFileSync(calc, 'utf8');
+	try {
+		await vscode.commands.executeCommand('mentor.record', testFile, 'test_running_total');
+		await run('mentor.next', 'mentor.next', 'mentor.next', 'mentor.next'); // inside the first add()
+		fs.writeFileSync(calc, originalCalc.replace('return a + b', 'return a + b + 1'));
+		await vscode.commands.executeCommand('mentor.recordAgain');
+		result.recordAgain = { comparison: api.state()?.comparison, at: at(), panel: api.panel().comparison };
+		await vscode.commands.executeCommand('mentor.stop');
+	} finally {
+		fs.writeFileSync(calc, originalCalc);
+	}
+
 	// 4.5 AI, only when asked for: it uses the network and the person's subscription
 	if (process.env.MENTOR_SMOKE_ONLINE) {
 		const ai = vscode.workspace.getConfiguration('mentor.ai');
@@ -160,6 +174,7 @@ export async function run(): Promise<void> {
 			],
 		},
 		verdictShownInsideTheCall: true,
+		recordAgain: { comparison: 'add() now returns 2 (it returned 1 before).', at: '4:add:2', panel: 'add() now returns 2 (it returned 1 before).' },
 		aiOff: { during: { record: true, setting: false }, after: undefined },
 		agent: { noticed: ['calc.py'], sessionStartsIn: 'test_running_total' },
 		...(process.env.MENTOR_SMOKE_ONLINE ? { online: { hint: true, hintKeepsTheAnswer: true, why: true, whyKeepsTheFuture: true, tourAddedMoments: true } } : {}),
