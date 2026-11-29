@@ -14,7 +14,7 @@ import { Provider, ask as askAi } from './ai';
 import { explainPrompt, givesAway, numberedSource, parseTour, tourPrompt } from './prompts';
 import { historyMarkdown, loadRecords, newRecord, saveRecord, SessionRecord, totals } from './record';
 import { MentorPanel, PanelState } from './panel';
-import { Block, NEXT_LINE, Question, Step, callName, callStack, callVisuals, changes, compareRuns, failureStep, matchingStep, pytestErrors, testsInTerminalLine, unrunLines, valueHistory, valueOrigin, findQuestions, loopBlock, inlineValues, isCorrect, nextInFrame, stepOut, testAt, testSelectors } from './trace';
+import { Block, NEXT_LINE, Question, Step, callName, callStack, callVisuals, changes, compareRuns, failureStep, matchingStep, pytestErrors, testsInTerminalLine, uninformative, unrunLines, valueHistory, valueOrigin, findQuestions, loopBlock, inlineValues, isCorrect, nextInFrame, stepOut, testAt, testSelectors } from './trace';
 
 interface Answer {
 	question: Question;
@@ -108,7 +108,7 @@ export function activate(context: vscode.ExtensionContext) {
 			verdict: justAnswered ? { correct: justAnswered.correct, text: verdictText(justAnswered), index: justAnswered.question.index } : undefined,
 			values: step.event === 'return' && !step.raised
 				? [{ name: 'returns', value: step.locals.return }]
-				: Object.entries(step.locals).filter(([name]) => name !== 'return').map(([name, value]) => ({ name, value })),
+				: Object.entries(step.locals).filter(([name, value]) => name !== 'return' && !uninformative(name, value)).map(([name, value]) => ({ name, value })),
 			changes: changes(s.steps, s.index),
 			history: valueHistory(s.steps, s.index).filter(h => h.values.length > 1).map(h => ({ name: h.name, values: h.values.slice(-8) })),
 			// A tour sentence could give the answer away, so it waits until the prediction is made

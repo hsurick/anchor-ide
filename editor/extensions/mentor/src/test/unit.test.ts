@@ -3,7 +3,7 @@
 import * as assert from 'assert';
 import { test } from 'node:test';
 import { explainPrompt, givesAway, parseTour, redact } from '../prompts';
-import { NEXT_LINE, Step, branchKindOf, callName, callStack, callVisuals, changes, compareRuns, matchingStep, testsInTerminalLine, unrunLines, valueHistory, valueOrigin, findQuestions, inlineValues, isCorrect, loopBlock, testAt } from '../trace';
+import { NEXT_LINE, Step, branchKindOf, callName, callStack, describeValues, callVisuals, changes, compareRuns, matchingStep, testsInTerminalLine, unrunLines, valueHistory, valueOrigin, findQuestions, inlineValues, isCorrect, loopBlock, testAt } from '../trace';
 
 function step(line: number, locals: Record<string, string>, extra: Partial<Step> = {}): Step {
 	return { file: 'f.py', line, func: 'f', event: 'line', locals, frame: 1, depth: 0, def_line: 1, caller: null, ...extra };
@@ -222,4 +222,9 @@ test('no questions about functions, def lines, or a copied variable', () => {
 		step(4, { value: '4', 'self.value': '4', tick: '<function make_counter.<locals>.tick>', return: '<function make_counter.<locals>.tick>' }, { event: 'return' }),
 	];
 	assert.deepStrictEqual(findQuestions(steps, 5, source), []);
+});
+
+test('self is left out of the values when it only names its type', () => {
+	assert.strictEqual(describeValues(step(3, { self: '<cart.Stock object>', 'self.items': '{}', n: '2' })), 'self.items = {}, n = 2');
+	assert.strictEqual(describeValues(step(3, { self: 'Order(id=1)' })), 'self = Order(id=1)');
 });

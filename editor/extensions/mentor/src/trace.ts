@@ -89,7 +89,7 @@ export function describeValues(step: Step): string {
 	if (step.event === 'return') {
 		return step.raised ? `raised ${step.raised.split('\n')[0]}` : `${step.yielded ? 'yields' : 'returns'} ${step.locals.return}`;
 	}
-	const values = Object.entries(step.locals).map(([name, value]) => `${name} = ${value}`);
+	const values = Object.entries(step.locals).filter(([name, value]) => !uninformative(name, value)).map(([name, value]) => `${name} = ${value}`);
 	return values.join(', ') || '(no variables yet)';
 }
 
@@ -556,4 +556,9 @@ export function branchKindOf(text: string | undefined): 'if' | 'loop' | undefine
 export function callName(func: string): string {
 	const special: Record<string, string> = { '<genexpr>': 'a generator expression', '<listcomp>': 'a list comprehension', '<dictcomp>': 'a dict comprehension', '<setcomp>': 'a set comprehension', '<lambda>': 'a lambda' };
 	return special[func] ?? `${func}()`;
+}
+
+/** `self = <Stock object>` says nothing: its attributes (`self.items`) are shown instead. */
+export function uninformative(name: string, value: string): boolean {
+	return name === 'self' && /^<[^<>']* object>$/.test(value);
 }
