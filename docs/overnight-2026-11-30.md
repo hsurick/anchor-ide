@@ -88,9 +88,8 @@ Applied: at most two questions per line, none inside lambdas or comprehensions, 
 
 ## Open questions about the look
 
-Codex, shown screenshots and the demo's frames as a first-time junior ([codex-visual-ux.md](evidence/2026-11-30/codex-visual-ux.md)), found two cheap things, now fixed (a shorter answer-box hint; a finished test says "test passed", not "returns None"), and some design calls left for you:
-- Too much at once: arrows, call labels, values on several lines, the highlight and the panel all compete. Maybe only the current line's change in the code, the rest in the panel, with the visuals switchable.
-- The floating-point failing test needs a nudge towards *why* (that's what Why? and Explain are for, but nothing points there).
+Codex, shown screenshots and the demo's frames as a first-time junior ([codex-visual-ux.md](evidence/2026-11-30/codex-visual-ux.md)), found three things now fixed (a shorter answer-box hint; a finished test says "test passed", not "returns None"; **Explain the Failure** on a failing test, which for the sample explains float precision and names `pytest.approx` without writing the fix), and some design calls left for you:
+- Too much at once: arrows, call labels, values on several lines, the highlight and the panel all compete. `mentor.inCodeVisuals: false` now leaves only the current line in the code, so the junior sessions can test which helps.
 - The walkthrough layout (VS Code's own) leaves the explanation far from the step.
 
 ## Not done, or not verified
