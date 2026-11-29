@@ -6,6 +6,7 @@
 import * as vscode from 'vscode';
 import * as path from 'path';
 import { recordTest, Recording } from './recorder';
+import { newRecord, saveRecord, SessionRecord } from './record';
 import { Question, Step, findQuestions, inlineValues, isCorrect, nextInFrame, stepOut, testAt, testSelectors } from './trace';
 
 interface Answer {
@@ -21,6 +22,8 @@ interface Session {
 	index: number;
 	questions: Map<number, Question>;
 	answers: Map<number, Answer>;
+	/** Where answers are saved; only sessions with questions have one. */
+	saved?: { file: string; record: SessionRecord };
 }
 
 export function activate(context: vscode.ExtensionContext) {
@@ -118,7 +121,10 @@ export function activate(context: vscode.ExtensionContext) {
 		await vscode.commands.executeCommand('setContext', 'mentor.replaying', false);
 		if (s.answers.size) {
 			const answers = [...s.answers.values()];
-			void vscode.window.showInformationMessage(`Mentor: you predicted ${answers.filter(a => a.correct).length} of ${answers.length} values right in ${s.recording.selector}.`);
+			const saved = s.saved?.file;
+			// Not awaited: the message stays up until dismissed and must not hold up the next command
+			void vscode.window.showInformationMessage(`Mentor: you predicted ${answers.filter(a => a.correct).length} of ${answers.length} values right in ${s.recording.selector}.`, ...(saved ? ['Show Record'] : []))
+				.then(choice => choice && saved ? vscode.window.showTextDocument(vscode.Uri.file(saved)) : undefined);
 		}
 	};
 
@@ -135,6 +141,17 @@ export function activate(context: vscode.ExtensionContext) {
 		}
 		const skipped = predicted.trim() === '';
 		s.answers.set(q.index, { question: q, predicted: predicted.trim(), skipped, correct: !skipped && isCorrect(predicted, q.actual) });
+		if (s.saved) {
+			const root = s.recording.root;
+			try {
+				saveRecord(s.saved.file, s.saved.record, [...s.answers.values()].map(a => ({
+					file: path.relative(root, a.question.file).split(path.sep).join('/'), line: a.question.line, variable: a.question.variable,
+					predicted: a.predicted, actual: a.question.actual, correct: a.correct, skipped: a.skipped,
+				})));
+			} catch (err) {
+				void vscode.window.showErrorMessage(`Mentor: could not save your answers to ${s.saved.file}: ${err instanceof Error ? err.message : err}`);
+			}
+		}
 		return true;
 	};
 
@@ -176,7 +193,9 @@ export function activate(context: vscode.ExtensionContext) {
 		}
 		const max = vscode.workspace.getConfiguration('mentor', uri).get<number>('questionsPerSession', 5);
 		const questions = findQuestions(recording.steps, max);
-		session = { recording, steps: recording.steps, index: 0, questions: new Map(questions.map(q => [q.index, q])), answers: new Map() };
+		const files = [...new Set(recording.steps.map(step => step.file))];
+		const saved = questions.length ? await newRecord(recording.root, recording.nodeId, files, recording.steps.length, recording.failed, questions.length) : undefined;
+		session = { recording, steps: recording.steps, index: 0, questions: new Map(questions.map(q => [q.index, q])), answers: new Map(), saved };
 		await vscode.commands.executeCommand('setContext', 'mentor.replaying', true);
 		await show();
 	};
@@ -233,6 +252,7 @@ export function activate(context: vscode.ExtensionContext) {
 			inline: inlineValues(session.steps, session.index).map(v => `${v.line}: ${v.text}`),
 			pending: pendingQuestion(session)?.actual,
 			questions: session.questions.size,
+			recordFile: session.saved?.file,
 			answers: [...session.answers.values()].map(a => ({ variable: a.question.variable, predicted: a.predicted, actual: a.question.actual, correct: a.correct })),
 		},
 	};

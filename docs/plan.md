@@ -27,7 +27,7 @@
 | 2.2 | Replay with highlights, step forward and back | Smoke test steps through the sample | done |
 | 2.3 | Values beside the code | Smoke test sees `total = 6` on the right line | done |
 | 2.4 | Predict before reveal | Smoke test answers right and wrong | done |
-| 2.5 | Save the answers | Record file matches the session | todo |
+| 2.5 | Save the answers | Record file matches the session | done |
 
 ## 3. Gate: test with juniors
 

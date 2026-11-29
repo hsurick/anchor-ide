@@ -61,7 +61,16 @@ export async function run(): Promise<void> {
 		await vscode.commands.executeCommand('mentor.next', pending === undefined ? undefined : wrongOnce ? pending : (wrongOnce = true, '999'));
 	}
 	result.predict = { outJumpsStopAtQuestions, questions: api.state().questions, answers: api.state().answers };
+	const recordFile: string = api.state().recordFile;
 	await vscode.commands.executeCommand('mentor.stop');
+
+	// 2.5 The saved record matches the session, and keeps itself out of git
+	const saved = JSON.parse(fs.readFileSync(recordFile, 'utf8'));
+	result.saved = {
+		test: saved.test, questions: saved.questions, answered: saved.answered, correct: saved.correct, skipped: saved.skipped,
+		firstAnswer: saved.answers[0], codeFiles: Object.keys(saved.code).sort(), testFailed: saved.testFailed,
+		gitIgnored: fs.readFileSync(path.join(root, '.mentor', '.gitignore'), 'utf8').includes('*'),
+	};
 
 	assert.deepStrictEqual(result, {
 		appName: 'Code Mentor',
@@ -91,6 +100,11 @@ export async function run(): Promise<void> {
 				{ variable: 'return', predicted: '1', actual: '1', correct: true },
 				{ variable: 'return', predicted: '6', actual: '6', correct: true },
 			],
+		},
+		saved: {
+			test: 'test_calc.py::test_running_total', questions: 5, answered: 5, correct: 4, skipped: 0,
+			firstAnswer: { file: 'calc.py', line: 6, variable: 'total', predicted: '999', actual: '0', correct: false, skipped: false },
+			codeFiles: ['calc.py', 'test_calc.py'], testFailed: false, gitIgnored: true,
 		},
 	});
 }
