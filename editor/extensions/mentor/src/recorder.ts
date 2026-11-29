@@ -91,7 +91,8 @@ export function pythonPath(folder: vscode.WorkspaceFolder, testFile?: string): s
 	const msPython = vscode.workspace.getConfiguration('python', folder).get<string>('defaultInterpreterPath');
 	const bin = process.platform === 'win32' ? path.join('Scripts', 'python.exe') : path.join('bin', 'python');
 	const dirs: string[] = [];
-	for (let dir = testFile ? path.dirname(testFile) : folder.uri.fsPath; dir.startsWith(folder.uri.fsPath); dir = path.dirname(dir)) {
+	const inside = (dir: string) => !path.relative(folder.uri.fsPath, dir).startsWith('..') && !path.isAbsolute(path.relative(folder.uri.fsPath, dir));
+	for (let dir = testFile ? path.dirname(testFile) : folder.uri.fsPath; inside(dir); dir = path.dirname(dir)) {
 		dirs.push(dir);
 		if (dir === folder.uri.fsPath || dir === path.dirname(dir)) {
 			break;

@@ -138,6 +138,7 @@ test('pytest test names in terminal output become links', () => {
 	// a parametrized test records all its cases, so the [case] part is part of the link but not the selector
 	assert.deepStrictEqual(testsInTerminalLine('test_x.py::test_y[1-2] PASSED').map(t => t.selector), ['test_y']);
 	assert.deepStrictEqual(testsInTerminalLine('nothing here.py'), []);
+	assert.deepStrictEqual(testsInTerminalLine('FAILED C:\\work\\tests\\test_x.py::test_y - assert 1').map(t => t.file), ['C:\\work\\tests\\test_x.py']);
 	assert.deepStrictEqual(testsInTerminalLine('tests/test_café.py::test_añadir PASSED').map(t => t.file + ' ' + t.selector), ['tests/test_café.py test_añadir']);
 });
 

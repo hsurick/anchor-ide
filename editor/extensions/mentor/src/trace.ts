@@ -477,7 +477,7 @@ export function valueHistory(steps: Step[], index: number): { name: string; valu
 
 /** pytest test names in a line of terminal output, such as `FAILED tests/test_calc.py::TestAdd::test_add - assert ...`. */
 export function testsInTerminalLine(line: string): { start: number; length: number; file: string; selector: string }[] {
-	return [...line.matchAll(/(?<file>[\p{L}\p{N}_./\\-]+\.py)::(?<selector>[\p{L}\p{N}_]+(?:::[\p{L}\p{N}_]+)*)(?:\[[^\]\s]*\])?/gu)]
+	return [...line.matchAll(/(?<file>(?:[A-Za-z]:)?[\p{L}\p{N}_./\\-]+\.py)::(?<selector>[\p{L}\p{N}_]+(?:::[\p{L}\p{N}_]+)*)(?:\[[^\]\s]*\])?/gu)]
 		.map(m => ({ start: m.index, length: m[0].length, file: m.groups!.file, selector: m.groups!.selector }));
 }
 

@@ -505,7 +505,7 @@ export function activate(context: vscode.ExtensionContext) {
 	const onSave = (document: vscode.TextDocument) => {
 		const s = session;
 		const file = realPath(document.uri.fsPath);
-		if (!s || s.offeredAgain || !s.steps.some(step => step.file === file)) {
+		if (!s || s.offeredAgain || !s.steps.some(step => samePath(step.file, file))) {
 			return;
 		}
 		s.offeredAgain = true;
@@ -709,7 +709,7 @@ export function activate(context: vscode.ExtensionContext) {
 		provideHover: (document, position) => {
 			const s = session;
 			const range = document.getWordRangeAtPosition(position, /[A-Za-z_]\w*/);
-			if (!s || !range || s.steps[s.index].file !== realPath(document.uri.fsPath) || document.lineAt(position.line).text.slice(0, range.start.character).includes('#')) {
+			if (!s || !range || !samePath(s.steps[s.index].file, realPath(document.uri.fsPath)) || document.lineAt(position.line).text.slice(0, range.start.character).includes('#')) {
 				return undefined; // shortcut: a '#' inside a string earlier on the line also counts as a comment
 			}
 			const name = document.getText(range);
@@ -840,6 +840,11 @@ export function activate(context: vscode.ExtensionContext) {
 			answers: [...session.answers.values()].map(a => ({ variable: a.question.variable, predicted: a.predicted, actual: a.question.actual, correct: a.correct })),
 		},
 	};
+}
+
+/** Windows paths ignore case: C:\\Work and c:\\work are the same folder. */
+function samePath(a: string, b: string): boolean {
+	return process.platform === 'win32' ? path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase() : a === b;
 }
 
 /** The path with symlinks resolved, as the recorder writes them. */

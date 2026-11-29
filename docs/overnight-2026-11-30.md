@@ -97,7 +97,7 @@ Codex, shown screenshots and the demo's frames as a first-time junior ([codex-vi
 
 - Nothing has been tried by a person, and section 3 (juniors) hasn't happened. Decision 006 records building past that gate.
 - The hook-setup dialog and posting to a pull request were not exercised (dialogs can't be driven in test mode; posting would really post). Clicking a test name in the terminal was, over CDP.
-- Windows and Linux were not run.
+- Windows and Linux were not run. A Codex read-through for Windows found and fixed drive letters in terminal links and case-insensitive path comparisons; still open: the hook command's quoting under PowerShell, `Alt+]`/`Alt+[` on non-US keyboard layouts (the panel buttons work everywhere), and the test scripts assume a Unix venv layout.
 - Finding a `.venv` next to the test in a monorepo (`repo/backend/.venv`) is covered by the smoke test, with a stand-in venv.
 
 ## Decisions made on the way
