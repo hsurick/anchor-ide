@@ -7,7 +7,7 @@
 
 **AI off during checks:** while a session has predictions, the editor's inline AI suggestions and AI chat are switched off (user settings), then switched back when the session stops. If the window closes mid-check, they're restored on the next start. The record says whether it worked (`aiSuggestionsOff`): a workspace setting that keeps AI on makes it false. Setting: `mentor.aiOffDuringChecks`.
 
-**How to check:** `extensions/mentor/test.sh`: the recorder tests run the hook on good and bad input; the smoke test runs the hook, waits for the add-on to notice, starts a session for the file, and checks the AI settings during and after predictions.
+**How to check:** checked by hand on 2026-11-30 with real Claude Code: in a temp project with the hook entry, `claude -p` made one edit with its Edit tool and the hook wrote the line to `.mentor/agent-edits.jsonl` and created `.mentor/.gitignore`. Automated: `extensions/mentor/test.sh`: the recorder tests run the hook on good and bad input; the smoke test runs the hook, waits for the add-on to notice, starts a session for the file, and checks the AI settings during and after predictions.
 
 **Where the code is:** `editor/extensions/mentor/tracer/agent_edit_hook.py`, `src/agent.ts`, and AI-off in `src/extension.ts`.
 
