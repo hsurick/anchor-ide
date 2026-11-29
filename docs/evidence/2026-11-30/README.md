@@ -2,6 +2,7 @@
 
 - `codex-leak-audit.md`: Codex's audit of every way to see an answer before predicting it. All seven findings were fixed (commit "Close the leaks Codex's audit found…").
 - `codex-question-fairness.md`: Codex judging the picked questions as a mentor. Three rules were applied; the rest are in the summary's "Open questions about questions".
+- `demo.mp4`: a 38-second prediction session in the packaged app, driven over CDP (`tools/demo-video.sh`).
 - Screenshots, all taken over CDP of the editor window only, on throwaway profiles:
   - `first-launch.png`: the packaged app's first window on a fresh profile.
   - `replay-panel-predict.png`: a replay driven through the real UI (code lens click, Alt+], typed answers, panel buttons): a wrong prediction marked inline and in the panel.

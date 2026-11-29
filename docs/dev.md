@@ -59,3 +59,7 @@ Exit code 0 means it passed.
 ## Real-UI check
 
 `extensions/mentor/tools/ui-check.sh` drives a source build through its real UI over CDP (keys, clicks, typing): opens `test_calc.py` with Cmd+P, clicks the code lens, presses Alt+], answers in the prediction box, clicks the panel's Next button and answers in the panel's own box. It prints the status bar at each point and saves `/tmp/cmui/ui-check.png`. With `extensions/mentor/tools/terminal-check.json` as its argument it instead runs pytest in the terminal and Cmd+clicks the failing test's name; `arrival-check.json` types an answer as soon as a question appears; `no-pytest-check.json` (with `MENTOR_UI_PYTHON` set to a Python without pytest) checks the Set Up Python offer. The panel clicks use coordinates, so they assume the default window size on a Retina screen. It's a check to read, not a pass/fail test.
+
+## Demo clip
+
+`extensions/mentor/tools/demo-video.sh` (with `MENTOR_APP=…` for the packaged app) drives a prediction session on the calculator sample and writes `docs/evidence/demo.mp4` with `ffmpeg`. Pass another path as its argument to write elsewhere.

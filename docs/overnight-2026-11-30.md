@@ -38,6 +38,8 @@ Plan sections 1, 2 and 4 are done, each with its check passing; section 5 lists 
 
 ## Screenshots
 
+**[A 38-second clip of a prediction session](evidence/2026-11-30/demo.mp4)** in the packaged app: replay from the code lens, step with Alt+], answer each prediction as its box appears (the first one wrong on purpose), loop table, final score. Made with `editor/extensions/mentor/tools/demo-video.sh`.
+
 ![A replay driven through the real UI: a wrong prediction marked inline and in the panel](evidence/2026-11-30/replay-panel-predict.png)
 
 More in [evidence/2026-11-30](evidence/2026-11-30/README.md): the first launch, loop table, call arrow, object state, a failing test.
