@@ -52,7 +52,7 @@ test('answers are compared the forgiving way', () => {
 	const pairs: [string, string, boolean][] = [
 		['6', '6', true], [' 6.0 ', '6', true], ['hi', "'hi'", true], ['"hi"', "'hi'", true], ['true', 'True', true],
 		['[1,2]', '[1, 2]', true], ["{'a':1}", "{'a': 1}", true], ["'a b'", "'ab'", false], ['7', '6', false], ['', '0', false],
-		['none', 'None', true], ['0x10', '16', false], ['9007199254740992', '9007199254740993', false], ['-12', '-12', true], ['6', '6.0', true],
+		['none', 'None', true], ['0x10', '16', false], ['3.14', '3.141592653589793', true], ['3.1', '3.141592653589793', false], ['3.15', '3.141592653589793', false], ['0.3', '0.30000000000000004', false], ['0.30', '0.30000000000000004', false], ['2.5', '2.75', false], ['9007199254740992', '9007199254740993', false], ['-12', '-12', true], ['6', '6.0', true],
 	];
 	assert.deepStrictEqual(pairs.map(([p, a]) => isCorrect(p, a)), pairs.map(([, , ok]) => ok));
 });
@@ -211,4 +211,15 @@ test('a raise caught in the same function makes a which-line-next question', () 
 	const lines = (_file: string, line: number) => source[line - 1];
 	const steps = [step(2, { x: '1' }), step(3, { x: '1' }), step(4, { x: '1' }), step(5, { x: '1' }), step(5, { x: '1', return: '0' }, { event: 'return' })];
 	assert.deepStrictEqual(findQuestions(steps, 3, lines).filter(q => q.variable === NEXT_LINE).map(q => `${q.line}->${q.actual}`), ['3->4']);
+});
+
+test('no questions about functions, def lines, or a copied variable', () => {
+	const source = (_file: string, line: number) => ({ 1: '    self.value = value', 2: '    def tick():', 4: '    return tick' } as Record<number, string>)[line];
+	const steps = [
+		step(1, { value: '4' }),
+		step(2, { value: '4', 'self.value': '4' }),
+		step(4, { value: '4', 'self.value': '4', tick: '<function make_counter.<locals>.tick>' }),
+		step(4, { value: '4', 'self.value': '4', tick: '<function make_counter.<locals>.tick>', return: '<function make_counter.<locals>.tick>' }, { event: 'return' }),
+	];
+	assert.deepStrictEqual(findQuestions(steps, 5, source), []);
 });

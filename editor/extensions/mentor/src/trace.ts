@@ -139,7 +139,7 @@ export const NEXT_LINE = 'next line';
 /** Values that make unfair questions: cut short, or printed with a memory address. */
 function guessable(value: string): boolean {
 	// Also machine-specific paths, like a pytest tmp_path: nobody can predict /private/var/folders/...
-	return !/…|\.\.\.|<.* at 0x[0-9a-f]+>|<[^<>]* object>|<repr failed|['"](\/(private|var|tmp|Users|home)\/|[A-Za-z]:\\)/.test(value);
+	return !/…|\.\.\.|<.* at 0x[0-9a-f]+>|<[^']*\b(object|function|bound method|instance|generator|coroutine|module|class)\b[^']*>|<repr failed|['"](\/(private|var|tmp|Users|home)\/|[A-Za-z]:\\)/.test(value);
 }
 
 /**
@@ -172,7 +172,9 @@ function collectQuestions(steps: Step[], sourceLine?: (file: string, line: numbe
 		const text = sourceLine?.(step.file, step.line);
 		const kind = branchKindOf(text);
 		// Any other jump: an exception caught by `except`, `continue`, `break`. Needs the source to know the next line.
-		const expected = !kind && text !== undefined && sourceLine ? nextCodeLine(step.file, step.line, sourceLine) : -1;
+		// A def or class line skips its own body: that's not a jump worth asking about
+		const definition = /^(async\s+def|def|class)\s/.test(text?.trim() ?? '');
+		const expected = !kind && !definition && text !== undefined && sourceLine ? nextCodeLine(step.file, step.line, sourceLine) : -1;
 		// Going back up to a loop's first line is just the next pass, not a surprise; leaving a `with` block
 		// passes through its `with` line again, which is Python bookkeeping nobody should be quizzed on
 		const afterText = sourceLine?.(after.file, after.line)?.trim() ?? '';
@@ -185,7 +187,7 @@ function collectQuestions(steps: Step[], sourceLine?: (file: string, line: numbe
 		const names = new Set([...Object.keys(step.locals), ...Object.keys(after.locals)]);
 		const changed = [...names].filter(name => after.locals[name] !== step.locals[name]); // a deleted name counts as a change
 		// A function that returns nothing makes a pointless question
-		if (changed.length === 1 && changed[0] in after.locals && guessable(after.locals[changed[0]]) && !(changed[0] === 'return' && after.locals.return === 'None') && !copiesALiteral(text, after.locals[changed[0]])) {
+		if (changed.length === 1 && changed[0] in after.locals && guessable(after.locals[changed[0]]) && !(changed[0] === 'return' && after.locals.return === 'None') && !copiesALiteral(text, after.locals[changed[0]], step.locals)) {
 			candidates.push({ index, file: step.file, line: step.line, func: step.func, frame: step.frame, variable: changed[0], actual: after.locals[changed[0]], yields: after.yielded });
 		}
 	});
@@ -260,10 +262,14 @@ function pickValues(candidates: Question[], max: number, attempt: number): Quest
 	return [...fresh, ...repeats].sort((a, b) => a.index - b.index);
 }
 
-/** `total = 0`: the answer is written on the line, so asking for it tests nothing. */
-function copiesALiteral(text: string | undefined, actual: string): boolean {
+/** `total = 0` or `self.value = value`: the answer is on the line or already on screen, so asking tests nothing. */
+function copiesALiteral(text: string | undefined, actual: string, before: Record<string, string>): boolean {
 	const m = /^\s*[A-Za-z_][\w.]*\s*=\s*(?<value>[^=].*?)\s*(#.*)?$/.exec(text ?? '');
-	return !!m && isCorrect(m.groups!.value, actual);
+	if (!m) {
+		return false;
+	}
+	const value = m.groups!.value;
+	return isCorrect(value, actual) || (/^[A-Za-z_][\w.]*$/.test(value) && before[value] === actual);
 }
 
 /** Forgiving comparison: `6` matches `6.0`, `hi` matches `'hi'`, `true` matches `True`, `[1,2]` matches `[1, 2]`. */
@@ -284,8 +290,18 @@ export function isCorrect(predicted: string, actual: string): boolean {
 		return BigInt(p) === BigInt(actual.trim()); // exact: Python ints can be bigger than a JavaScript number holds
 	}
 	const decimal = /^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i;
-	if (decimal.test(p) && decimal.test(actual.trim()) && Number(p) === Number(actual)) {
-		return true;
+	if (decimal.test(p) && decimal.test(actual.trim())) {
+		if (Number(p) === Number(actual)) {
+			return true;
+		}
+		// 3.14 for 3.141592653589793: right to the digits typed, when Python prints a long float
+		const typed = /\.(\d+)$/.exec(p)?.[1].length ?? 0;
+		const long = (/\.(\d+)/.exec(actual)?.[1].length ?? 0) >= 6;
+		// ...but not for floating-point noise like 0.30000000000000004, where the noise is the lesson
+		const noise = Math.abs(Number(actual) - Number(Number(actual).toFixed(typed))) < 1e-9;
+		if (long && typed >= 2 && !noise && Math.abs(Number(p) - Number(actual)) < 0.5 * 10 ** -typed) {
+			return true;
+		}
 	}
 	// Spacing doesn't matter outside strings: [1,2] is [1, 2]. Single and double quotes are the same in Python.
 	const squash = (text: string) => text.replace(/"/g, '\'').replace(/\s+(?=(?:[^']*'[^']*')*[^']*$)/g, '');

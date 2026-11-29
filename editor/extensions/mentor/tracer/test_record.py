@@ -143,3 +143,4 @@ def test_box():
         put = [s for s in steps if s["func"] == "put"]
         assert [s["locals"]["self.items"] for s in put] == ["[]", "[7]", "[7]"], env
         assert put[0]["locals"]["self"] == "<test_x.Box object>", env
+        assert [s["locals"]["return"] for s in steps if s["func"] == "test_box" and s["event"] == "return"] == ["None"]

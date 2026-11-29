@@ -24,7 +24,7 @@ _repr.maxlevel, _repr.maxlist, _repr.maxtuple, _repr.maxset, _repr.maxdict = 3, 
 _repr.maxstring, _repr.maxother, _repr.maxlong = MAX_REPR, MAX_REPR, 60
 
 
-_ADDRESS = re.compile(r" (object )?at 0x[0-9a-fA-F]+>")
+_ADDRESS = re.compile(r" at 0x[0-9a-fA-F]+>")
 
 
 def safe_repr(value):
@@ -33,7 +33,7 @@ def safe_repr(value):
     except Exception as e:  # user objects can have broken __repr__
         text = f"<repr failed: {type(e).__name__}>"
     # Memory addresses change every run and mean nothing to a reader: "<Stock object at 0x10a>" becomes "<Stock object>"
-    text = _ADDRESS.sub(" object>", text)
+    text = _ADDRESS.sub(">", text)
     return text if len(text) <= MAX_REPR else text[: MAX_REPR - 1] + "…"
 
 
