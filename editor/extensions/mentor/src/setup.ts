@@ -6,6 +6,7 @@ import * as vscode from 'vscode';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import { execFile } from 'child_process';
 
 /** Copies the bundled sample to ~/Code Mentor Practice (unless it is there already) and opens it. */
 export async function openSample(context: vscode.ExtensionContext): Promise<void> {
@@ -19,17 +20,43 @@ export async function openSample(context: vscode.ExtensionContext): Promise<void
 	await vscode.commands.executeCommand('vscode.openFolder', vscode.Uri.file(target), { forceNewWindow: !!vscode.workspace.workspaceFolders?.length });
 }
 
-/** Makes .venv with pytest in the project, in a terminal the person can watch. */
-export async function setupPython(): Promise<void> {
+/** Makes .venv with pytest in the project, shows what happened in an output channel, and makes Mentor use it. */
+export async function setupPython(output: vscode.OutputChannel): Promise<boolean> {
 	const folder = vscode.workspace.workspaceFolders?.[0];
 	if (!folder) {
 		void vscode.window.showErrorMessage('Mentor: open a project folder first.');
-		return;
+		return false;
 	}
 	const windows = process.platform === 'win32';
-	const venvPython = windows ? '.venv\\Scripts\\python.exe' : '.venv/bin/python';
-	const terminal = vscode.window.createTerminal({ name: 'Mentor: Python setup', cwd: folder.uri });
-	terminal.show();
-	const create = fs.existsSync(path.join(folder.uri.fsPath, venvPython)) ? '' : `${windows ? 'python' : 'python3'} -m venv .venv && `;
-	terminal.sendText(`${create}${venvPython} -m pip install --quiet pytest && echo "Python is ready for Code Mentor."`);
+	const venvPython = path.join(folder.uri.fsPath, '.venv', windows ? 'Scripts' : 'bin', windows ? 'python.exe' : 'python');
+	const run = (command: string, args: string[]) => new Promise<void>((resolve, reject) => {
+		output.appendLine(`$ ${command} ${args.join(' ')}`);
+		const child = execFile(command, args, { cwd: folder.uri.fsPath, timeout: 300_000 }, (err, stdout, stderr) => {
+			output.append(stdout + stderr);
+			if (err) {
+				reject(new Error((stderr || err.message).trim().split('\n').pop()));
+			} else {
+				resolve();
+			}
+		});
+		child.stdin?.end();
+	});
+	try {
+		await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: 'Mentor: setting up Python with pytest…' }, async () => {
+			if (!fs.existsSync(venvPython)) {
+				await run(windows ? 'python' : 'python3', ['-m', 'venv', '.venv']);
+			}
+			await run(venvPython, ['-m', 'pip', 'install', '--quiet', '--disable-pip-version-check', 'pytest']);
+		});
+	} catch (err) {
+		const choice = await vscode.window.showErrorMessage(`Mentor: Python setup failed. ${err instanceof Error ? err.message : err}`, 'Show Output');
+		if (choice) {
+			output.show();
+		}
+		return false;
+	}
+	// Recording prefers a configured interpreter, so point Mentor at the new one for this project
+	await vscode.workspace.getConfiguration('mentor', folder).update('pythonPath', venvPython, vscode.ConfigurationTarget.WorkspaceFolder);
+	void vscode.window.showInformationMessage('Mentor: Python is ready. Click "Replay with Mentor" above a test.');
+	return true;
 }

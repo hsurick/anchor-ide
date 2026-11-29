@@ -57,6 +57,8 @@ export function activate(context: vscode.ExtensionContext) {
 	let session: Session | undefined;
 	let lastSession: Session | undefined;
 	let lastAgentEdits: string[] = [];
+	const output = vscode.window.createOutputChannel('Code Mentor');
+	context.subscriptions.push(output);
 	const panel = new MentorPanel(context.extensionUri, index => void goTo(index));
 	let panelState: PanelState = {};
 
@@ -671,7 +673,7 @@ export function activate(context: vscode.ExtensionContext) {
 		vscode.window.registerTerminalLinkProvider(terminalLinks),
 		vscode.commands.registerCommand('mentor.history', showHistory),
 		vscode.commands.registerCommand('mentor.openSample', () => openSample(context)),
-		vscode.commands.registerCommand('mentor.setupPython', setupPython),
+		vscode.commands.registerCommand('mentor.setupPython', () => setupPython(output)),
 		vscode.commands.registerCommand('mentor.replayRecord', replayRecord),
 		vscode.languages.registerHoverProvider({ language: 'python', scheme: 'file' }, hovers),
 		vscode.commands.registerCommand('mentor.explain', explain),

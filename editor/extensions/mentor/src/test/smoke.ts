@@ -150,16 +150,22 @@ export async function run(): Promise<void> {
 		await ai.update('model', process.env.MENTOR_SMOKE_MODEL ?? 'haiku', vscode.ConfigurationTarget.Global);
 		await vscode.workspace.getConfiguration('mentor').update('questionsPerSession', 5, vscode.ConfigurationTarget.Global);
 		await vscode.commands.executeCommand('mentor.record', testFile, 'test_running_total');
-		await vscode.commands.executeCommand('mentor.next'); // to the first question
+		for (let i = 0; i < 20 && api.state().pending === undefined; i++) {
+			await vscode.commands.executeCommand('mentor.next'); // to the first question
+		}
 		await vscode.commands.executeCommand('mentor.explain');
 		const hint = String(api.panel().narration ?? '');
 		await vscode.commands.executeCommand('mentor.next', '999'); // wrong on purpose
 		await vscode.commands.executeCommand('mentor.explain', api.panel().verdict.index); // the panel's "Why?" button
 		const why = String(api.panel().narration ?? '');
 		await vscode.commands.executeCommand('mentor.tour');
-		result.online = { hint: hint.startsWith('Hint: '), hintKeepsTheAnswer: !/total\s*(=|is|becomes|will be)\s*0\b/i.test(hint), why: why.startsWith('Why: ') && /999|0/.test(why), whyKeepsTheFuture: !/(?<!line )\b6\b/i.test(why), tourAddedMoments: api.state().narrated > 2 };
+		(result as { online: Record<string, unknown> }).online = { hint: hint.startsWith('Hint: '), hintKeepsTheAnswer: !/total\s*(=|is|becomes|will be)\s*0\b/i.test(hint), why: why.startsWith('Why: ') && /999|0/.test(why), whyKeepsTheFuture: !/(?<!line )\b6\b/i.test(why), tourAddedMoments: api.state().narrated > 2 };
 		console.log('mentor smoke online:', JSON.stringify({ hint, why }));
 		await vscode.commands.executeCommand('mentor.stop');
+		// Python setup: a .venv with pytest in the project, used from then on
+		const ready = await vscode.commands.executeCommand<boolean>('mentor.setupPython');
+		const python = vscode.workspace.getConfiguration('mentor', vscode.workspace.workspaceFolders![0].uri).inspect<string>('pythonPath')?.workspaceFolderValue;
+		(result as { online: Record<string, unknown> }).online.setupPython = { ready, usesVenv: python === path.join(root, '.venv', 'bin', 'python') };
 	}
 
 	console.log('mentor smoke result:', JSON.stringify(result)); // to update the expectations below
@@ -218,7 +224,7 @@ export async function run(): Promise<void> {
 		recordAgain: { comparison: 'add() now returns 2 (it returned 1 before).', at: '4:add:2', panel: 'add() now returns 2 (it returned 1 before).' },
 		aiOff: { during: { record: true, setting: false }, after: undefined },
 		agent: { noticed: ['calc.py'], sessionStartsIn: 'test_running_total' },
-		...(process.env.MENTOR_SMOKE_ONLINE ? { online: { hint: true, hintKeepsTheAnswer: true, why: true, whyKeepsTheFuture: true, tourAddedMoments: true } } : {}),
+		...(process.env.MENTOR_SMOKE_ONLINE ? { online: { hint: true, hintKeepsTheAnswer: true, why: true, whyKeepsTheFuture: true, tourAddedMoments: true, setupPython: { ready: true, usesVenv: true } } } : {}),
 		saved: {
 			test: 'test_calc.py::test_running_total', questions: 5, answered: 5, correct: 4, skipped: 0,
 			firstAnswer: { file: 'calc.py', line: 7, variable: 'x', predicted: '999', actual: '1', correct: false, skipped: false },
