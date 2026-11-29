@@ -1,6 +1,6 @@
 # Pull request summary
 
-**What the user sees:** when a session with predictions stops, the message offers **Copy for Pull Request**. The commands **Mentor: Copy Session Summary for Pull Request** and **Mentor: Post Session Summary to Pull Request** pick a saved session (newest first). Copy puts Markdown on the clipboard; Post asks first, then comments on the current branch's pull request with the GitHub CLI (`gh`), under the person's own account, and offers to open it.
+**What the user sees:** when a session with predictions stops, the message offers **Copy for Pull Request**. The commands **Mentor: Copy Session Summary for Pull Request** and **Mentor: Post Session Summary to Pull Request** pick a saved session (newest first). Copy puts Markdown on the clipboard; Post shows the exact text and asks first (every value in it becomes public), then comments on the current branch's pull request with the GitHub CLI (`gh`), under the person's own account, and offers to open it.
 
 The summary says which test, commit, date and person; "Predicted 4 of 5 correctly before seeing them, with editor AI suggestions switched off. Answers were checked against a recording of the test run, not by AI."; a note when it was a later attempt, the person had already watched the run, or used AI hints, explanations or a tour; a table of each question (line, value, prediction, actual, ✅/❌); and short fingerprints of the code checked.
 

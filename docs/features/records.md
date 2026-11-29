@@ -10,4 +10,6 @@ A record holds the attempt number (the first session on this test by this person
 
 **Where the code is:** `editor/extensions/mentor/src/record.ts`; saved from `ask()` in `src/extension.ts`.
 
+**Safety:** if `.mentor` or `.mentor/records` is a link to somewhere else (a hostile clone could do that), records are not saved and the error says why.
+
 **Known gap:** the record is a plain file and can be edited by hand. Code fingerprints are taken right after the run, so an edit made during a long run is fingerprinted as edited.

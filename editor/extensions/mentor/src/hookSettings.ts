@@ -21,3 +21,8 @@ export function withMentorHook(settings: ClaudeSettings, command: string): Claud
 	hooks.PostToolUse = [...others, { matcher: HOOK_MATCHER, hooks: [{ type: 'command', command }] }];
 	return { ...settings, hooks };
 }
+
+/** Quotes a path for the shell Claude Code runs hooks in, so a quote or `$` in it can't run anything. */
+export function shellQuote(file: string, windows = process.platform === 'win32'): string {
+	return windows ? `"${file}"` : `'${file.replace(/'/g, `'\\''`)}'`;
+}

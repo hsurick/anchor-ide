@@ -74,6 +74,12 @@ export function saveRecord(file: string, record: SessionRecord, answers: Recorde
 	record.correct = answers.filter(a => a.correct).length;
 	record.skipped = answers.filter(a => a.skipped).length;
 	const folder = path.dirname(file);
+	// A cloned project could make .mentor a link elsewhere: records are only written into the project itself
+	for (const dir of [path.dirname(folder), folder]) {
+		if (fs.existsSync(dir) && fs.lstatSync(dir).isSymbolicLink()) {
+			throw new Error(`${dir} is a link to somewhere else, so records are not saved there`);
+		}
+	}
 	fs.mkdirSync(folder, { recursive: true });
 	// Records are private by default: the folder tells git to ignore it, unless the person removes this file
 	const ignore = path.join(folder, '.gitignore');

@@ -15,6 +15,8 @@ try:
     project = os.environ.get("CLAUDE_PROJECT_DIR") or event.get("cwd") or os.getcwd()
     if edited:
         folder = os.path.join(project, ".mentor")
+        if os.path.islink(folder):
+            raise RuntimeError(".mentor is a link to somewhere else")  # never write outside the project
         os.makedirs(folder, exist_ok=True)
         ignore = os.path.join(folder, ".gitignore")
         if not os.path.exists(ignore):

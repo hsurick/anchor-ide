@@ -48,9 +48,10 @@ export async function postSummary(file?: unknown): Promise<void> {
 	if (!picked) {
 		return;
 	}
+	const markdown = recordMarkdown(picked.record);
 	const choice = await vscode.window.showWarningMessage('Post this session summary as a comment on the pull request for the current branch?', {
 		modal: true,
-		detail: 'It is posted on GitHub under your account, with the "gh" command-line tool. Everyone who can see the pull request can read it.',
+		detail: `It is posted on GitHub under your account, with the "gh" command-line tool. Everyone who can see the pull request can read it, including every value below.\n\n${markdown.length > 1500 ? markdown.slice(0, 1500) + '\n…' : markdown}`,
 	}, 'Post');
 	if (!choice) {
 		return;
@@ -67,6 +68,6 @@ export async function postSummary(file?: unknown): Promise<void> {
 			}
 			resolve();
 		});
-		child.stdin?.end(recordMarkdown(picked.record));
+		child.stdin?.end(markdown);
 	}));
 }

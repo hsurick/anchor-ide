@@ -11,4 +11,6 @@
 
 **Where the code is:** `editor/extensions/mentor/tracer/agent_edit_hook.py`, `src/agent.ts`, and AI-off in `src/extension.ts`.
 
+**Safety:** a cloned project can't redirect the hook or the edit log elsewhere: a `.claude` folder, settings file or `.mentor` folder that is a link is refused, and the hook's path is shell-quoted.
+
 **Known gaps:** only Claude Code (Codex has no edit hooks). AI-off changes user settings only: a workspace setting wins, and it can't stop an agent in a terminal. The hook setup's confirmation dialog isn't covered by the smoke test (test mode refuses dialogs).

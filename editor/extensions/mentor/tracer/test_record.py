@@ -144,3 +144,14 @@ def test_box():
         assert [s["locals"]["self.items"] for s in put] == ["[]", "[7]", "[7]"], env
         assert put[0]["locals"]["self"] == "<test_x.Box object>", env
         assert [s["locals"]["return"] for s in steps if s["func"] == "test_box" and s["event"] == "return"] == ["None"]
+
+
+def test_agent_edit_hook_never_writes_through_a_linked_mentor_folder(tmp_path):
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    project = tmp_path / "project"
+    project.mkdir()
+    (project / ".mentor").symlink_to(elsewhere)
+    event = {"tool_name": "Edit", "tool_input": {"file_path": "a.py"}, "cwd": str(project)}
+    done = subprocess.run([sys.executable, HERE / "agent_edit_hook.py"], input=json.dumps(event), text=True, cwd=project)
+    assert done.returncode == 0 and list(elsewhere.iterdir()) == []

@@ -8,7 +8,7 @@ import * as vscode from 'vscode';
 import * as fs from 'fs';
 import * as path from 'path';
 import { testSelectors } from './trace';
-import { ClaudeSettings, withMentorHook } from './hookSettings';
+import { ClaudeSettings, shellQuote, withMentorHook } from './hookSettings';
 
 export const EXCLUDE = '**/{.venv,venv,node_modules,site-packages,.git,.mentor}/**';
 
@@ -20,8 +20,13 @@ export async function setupAgentHook(context: vscode.ExtensionContext): Promise<
 		return false;
 	}
 	const file = path.join(folder.uri.fsPath, '.claude', 'settings.local.json');
+	// A cloned project could make .claude a link to ~/.claude: never write through a link
+	if (isLink(path.dirname(file)) || isLink(file)) {
+		void vscode.window.showErrorMessage('Mentor: this project\'s .claude folder or settings file is a link to somewhere else, so the hook was not added. Add it by hand if you trust it.');
+		return false;
+	}
 	const python = process.platform === 'win32' ? 'python' : 'python3';
-	const command = `${python} "${context.asAbsolutePath(path.join('tracer', 'agent_edit_hook.py'))}"`;
+	const command = `${python} ${shellQuote(context.asAbsolutePath(path.join('tracer', 'agent_edit_hook.py')))}`;
 	let settings: ClaudeSettings = {};
 	if (fs.existsSync(file)) {
 		try {
@@ -118,4 +123,12 @@ export async function testsFor(edited: string): Promise<(vscode.QuickPickItem & 
 		}
 	}
 	return found;
+}
+
+function isLink(file: string): boolean {
+	try {
+		return fs.lstatSync(file).isSymbolicLink();
+	} catch {
+		return false;
+	}
 }
