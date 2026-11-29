@@ -44,7 +44,7 @@
 		if (!s || !s.test) { idle(s); return; }
 		const parts = [];
 		parts.push(el('div', { class: 'position', text: s.test }));
-		parts.push(el('div', { class: 'muted', text: `Step ${s.index + 1} of ${s.total} · ${s.func}() · ${s.file}:${s.line}${s.event === 'return' ? ' · returning' : ''}${s.failed ? ' · the test failed' : ''}` }));
+		parts.push(el('div', { class: 'muted', text: `Step ${s.index + 1} of ${s.total} · ${s.func}() · ${s.file}:${s.line}${s.event === 'return' ? ' · returning' : ''}` }));
 		const slider = el('input', { type: 'range', min: '0', max: String(s.total - 1), value: String(s.index), 'aria-label': 'Step' });
 		slider.addEventListener('change', () => send('goto', { index: Number(slider.value) }));
 		parts.push(slider);
@@ -54,6 +54,12 @@
 			button('Over', 'mentor.over', 'Next line in this call (Alt+\\)'),
 			button('Out', 'mentor.out', 'Finish this call (Alt+Shift+\\)'),
 			button('Stop', 'mentor.stop', 'Stop (Esc)')));
+		if (s.failure) {
+			parts.push(el('div', { class: 'failure' },
+				el('div', { class: 'q', text: 'This test failed' }),
+				...s.failure.errors.map(line => el('div', { class: 'mono', text: line })),
+				s.failure.at >= 0 && s.index !== s.failure.at ? el('div', { class: 'controls' }, button('Jump to the Failure', 'mentor.toFailure')) : undefined));
+		}
 		if (s.score) {
 			parts.push(el('div', { class: 'score muted', text: s.score }));
 		}

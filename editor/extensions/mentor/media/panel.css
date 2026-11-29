@@ -27,3 +27,6 @@ td.arrow { width: 1.5em; color: var(--vscode-descriptionForeground); }
 .idle p { margin: 6px 0; }
 .history .past { color: var(--vscode-descriptionForeground); }
 .history .now { font-weight: 600; }
+.failure { border-left: 3px solid var(--vscode-errorForeground); background: var(--vscode-inputValidation-errorBackground); padding: 6px 10px; margin: 10px 0; }
+.failure .q { font-weight: 600; margin-bottom: 4px; }
+.failure .mono { white-space: pre-wrap; overflow-wrap: anywhere; }

@@ -85,7 +85,7 @@ export function stepOut(steps: Step[], index: number): number {
 /** One line for a step's values, e.g. `total = 3, x = 2`, or what a return step gave back. */
 export function describeValues(step: Step): string {
 	if (step.event === 'return') {
-		return step.raised ? `raised ${step.raised}` : `returns ${step.locals.return}`;
+		return step.raised ? `raised ${step.raised.split('\n')[0]}` : `returns ${step.locals.return}`;
 	}
 	const values = Object.entries(step.locals).map(([name, value]) => `${name} = ${value}`);
 	return values.join(', ') || '(no variables yet)';
@@ -358,4 +358,14 @@ export function valueHistory(steps: Step[], index: number): { name: string; valu
 export function testsInTerminalLine(line: string): { start: number; length: number; file: string; selector: string }[] {
 	return [...line.matchAll(/(?<file>[\w./\\-]+\.py)::(?<selector>\w+(?:::\w+)*)(?:\[[^\]\s]*\])?/g)]
 		.map(m => ({ start: m.index, length: m[0].length, file: m.groups!.file, selector: m.groups!.selector }));
+}
+
+/** Where a failing run went wrong: the first call that ended in an exception (the innermost, since calls unwind inside out). */
+export function failureStep(steps: Step[]): number {
+	return steps.findIndex(s => !!s.raised);
+}
+
+/** pytest's explanation of a failure: its `E   ` lines. */
+export function pytestErrors(output: string): string[] {
+	return output.split('\n').filter(line => /^E\s/.test(line)).map(line => line.slice(1).trim()).filter(Boolean).slice(0, 8);
 }

@@ -69,11 +69,8 @@ export async function recordTest(context: vscode.ExtensionContext, uri: vscode.U
 		}
 		return undefined;
 	}
+	// A failing test is still worth replaying: it shows how the code got to the failure
 	const failed = !!result.err;
-	if (failed) {
-		// A failing test is still worth replaying: it shows how the code got to the failure
-		void vscode.window.showWarningMessage(`Mentor: ${selector} failed. Replaying what ran up to the failure.`);
-	}
 	return { root, nodeId, uri, selector, steps, failed, output: result.output };
 }
 

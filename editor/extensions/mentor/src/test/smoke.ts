@@ -93,6 +93,14 @@ export async function run(): Promise<void> {
 		gitIgnored: fs.readFileSync(path.join(root, '.mentor', 'records', '.gitignore'), 'utf8').includes('*'),
 	};
 
+	// A failing test: pytest's explanation, and the jump to where it raised
+	await vscode.workspace.getConfiguration('mentor').update('questionsPerSession', 0, vscode.ConfigurationTarget.Global);
+	await vscode.commands.executeCommand('mentor.record', vscode.Uri.file(path.join(root, 'test_cart.py')), 'test_three_pens_cost_thirty_cents');
+	const failure = api.panel().failure;
+	await vscode.commands.executeCommand('mentor.toFailure');
+	result.failingTest = { errors: failure?.errors.slice(0, 1), at: at(), inline: api.state()?.inline.at(-1) };
+	await vscode.commands.executeCommand('mentor.stop');
+
 	// 4.8 Past sessions: the idle panel and the report
 	const idle = api.panel();
 	result.pastSessions = { summary: idle.summary, recent: idle.recent?.map((r: { test: string; score: string }) => `${r.test} ${r.score}`) };
@@ -188,6 +196,11 @@ export async function run(): Promise<void> {
 			],
 		},
 		verdictShownInsideTheCall: true,
+		failingTest: {
+			errors: ['AssertionError: assert 0.30000000000000004 == 0.3'],
+			at: '9:test_three_pens_cost_thirty_cents:22r',
+			inline: '22: ↩ raised AssertionError: assert 0.30000000000000004 == 0.3',
+		},
 		pastSessions: { summary: '1 session, 4 of 5 predictions right.', recent: ['test_calc.py::test_running_total 4 of 5'] },
 		recordAgain: { comparison: 'add() now returns 2 (it returned 1 before).', at: '4:add:2', panel: 'add() now returns 2 (it returned 1 before).' },
 		aiOff: { during: { record: true, setting: false }, after: undefined },

@@ -98,6 +98,12 @@
         "command": "mentor.history",
         "title": "Show Past Sessions",
         "category": "Mentor"
+      },
+      {
+        "command": "mentor.toFailure",
+        "title": "Jump to the Failure",
+        "category": "Mentor",
+        "enablement": "mentor.replaying"
       }
     ],
     "menus": {

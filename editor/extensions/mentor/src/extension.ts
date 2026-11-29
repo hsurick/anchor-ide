@@ -13,7 +13,7 @@ import { Provider, ask as askAi } from './ai';
 import { explainPrompt, numberedSource, parseTour, tourPrompt } from './prompts';
 import { historyMarkdown, loadRecords, newRecord, saveRecord, SessionRecord, totals } from './record';
 import { MentorPanel, PanelState } from './panel';
-import { Block, Question, Step, callStack, callVisuals, changes, compareRuns, matchingStep, testsInTerminalLine, valueHistory, findQuestions, loopBlock, inlineValues, isCorrect, nextInFrame, stepOut, testAt, testSelectors } from './trace';
+import { Block, Question, Step, callStack, callVisuals, changes, compareRuns, failureStep, matchingStep, pytestErrors, testsInTerminalLine, valueHistory, findQuestions, loopBlock, inlineValues, isCorrect, nextInFrame, stepOut, testAt, testSelectors } from './trace';
 
 interface Answer {
 	question: Question;
@@ -85,12 +85,13 @@ export function activate(context: vscode.ExtensionContext) {
 			line: step.line,
 			event: step.event,
 			failed: s.recording.failed,
+			failure: s.recording.failed ? { errors: pytestErrors(s.recording.output), at: failureStep(s.steps) } : undefined,
 			score: s.questions.size ? `Predictions: ${answers.filter(a => a.correct).length} right of ${answers.length} answered · ${s.questions.size} in this run` : '',
 			question: pending ? askText(pending) : undefined,
 			verdict: justAnswered ? { correct: justAnswered.correct, text: verdictText(justAnswered), index: justAnswered.question.index } : undefined,
-			values: step.event === 'return'
-				? [{ name: step.raised ? 'raised' : 'returns', value: step.raised ?? step.locals.return }]
-				: Object.entries(step.locals).map(([name, value]) => ({ name, value })),
+			values: step.event === 'return' && !step.raised
+				? [{ name: 'returns', value: step.locals.return }]
+				: Object.entries(step.locals).filter(([name]) => name !== 'return').map(([name, value]) => ({ name, value })),
 			changes: changes(s.steps, s.index),
 			history: valueHistory(s.steps, s.index).filter(h => h.values.length > 1).map(h => ({ name: h.name, values: h.values.slice(-8) })),
 			// A tour sentence could give the answer away, so it waits until the prediction is made
@@ -145,6 +146,11 @@ export function activate(context: vscode.ExtensionContext) {
 	const trailDeco = vscode.window.createTextEditorDecorationType({
 		after: { color: new vscode.ThemeColor('editorCodeLens.foreground'), margin: '0 0 0 2em', fontStyle: 'italic' },
 	});
+	const errorDeco = vscode.window.createTextEditorDecorationType({
+		after: { color: new vscode.ThemeColor('errorForeground'), margin: '0 0 0 2em', fontStyle: 'italic' },
+		backgroundColor: new vscode.ThemeColor('inputValidation.errorBackground'),
+		isWholeLine: true,
+	});
 	const rightDeco = vscode.window.createTextEditorDecorationType({
 		after: { color: new vscode.ThemeColor('testing.iconPassed'), margin: '0 0 0 2em' },
 	});
@@ -165,6 +171,7 @@ export function activate(context: vscode.ExtensionContext) {
 			editor.setDecorations(valueDeco, []);
 			editor.setDecorations(trailDeco, []);
 			editor.setDecorations(rightDeco, []);
+			editor.setDecorations(errorDeco, []);
 			editor.setDecorations(wrongDeco, []);
 			editor.setDecorations(askDeco, []);
 		}
@@ -196,7 +203,8 @@ export function activate(context: vscode.ExtensionContext) {
 			}
 		}
 		const verdictsOn = (correct: boolean) => [...verdicts].filter(([, a]) => a.correct === correct).map(([line, a]) => at({ line, text: verdictText(a) }));
-		editor.setDecorations(valueDeco, values.filter(v => v.current).map(at));
+		editor.setDecorations(valueDeco, step.raised ? [] : values.filter(v => v.current).map(at));
+		editor.setDecorations(errorDeco, step.raised ? values.filter(v => v.current).map(at) : []);
 		editor.setDecorations(trailDeco, values.filter(v => !v.current && !verdicts.has(v.line)).map(at));
 		editor.setDecorations(rightDeco, verdictsOn(true));
 		editor.setDecorations(wrongDeco, verdictsOn(false));
@@ -320,6 +328,22 @@ export function activate(context: vscode.ExtensionContext) {
 		await vscode.commands.executeCommand('setContext', 'mentor.replaying', true);
 		panel.reveal();
 		await show();
+		if (recording.failed && !replayOnly) {
+			const why = pytestErrors(recording.output)[0];
+			void vscode.window.showWarningMessage(`Mentor: ${selector} failed${why ? `: ${why}` : ''}. Step through to see how it got there.`, ...(failureStep(recording.steps) >= 0 ? ['Jump to the Failure'] : []))
+				.then(choice => choice ? toFailure() : undefined);
+		}
+	};
+
+	// Moving forward still stops at unanswered questions on the way
+	const toFailure = async () => {
+		const s = session;
+		const at = s ? failureStep(s.steps) : -1;
+		if (!s || at === -1) {
+			void vscode.window.showInformationMessage('Mentor: nothing raised an exception in this run.');
+			return;
+		}
+		await goTo(at);
 	};
 
 	const recordAgain = async () => {
@@ -581,6 +605,7 @@ export function activate(context: vscode.ExtensionContext) {
 		vscode.languages.registerHoverProvider({ language: 'python', scheme: 'file' }, hovers),
 		vscode.commands.registerCommand('mentor.explain', explain),
 		vscode.commands.registerCommand('mentor.recordAgain', recordAgain),
+		vscode.commands.registerCommand('mentor.toFailure', toFailure),
 		vscode.workspace.onDidSaveTextDocument(onSave),
 		vscode.commands.registerCommand('mentor.tour', tour),
 		vscode.window.registerWebviewViewProvider(MentorPanel.viewId, panel),
@@ -590,7 +615,7 @@ export function activate(context: vscode.ExtensionContext) {
 		vscode.commands.registerCommand('mentor.setupAgentHook', () => setupAgentHook(context)),
 		vscode.commands.registerCommand('mentor.sessionForFile', sessionForFile),
 		{ dispose: () => void restoreAi() },
-		lineDeco, valueDeco, trailDeco, rightDeco, wrongDeco, askDeco, status,
+		lineDeco, valueDeco, trailDeco, rightDeco, wrongDeco, askDeco, errorDeco, status,
 		vscode.languages.registerCodeLensProvider({ language: 'python', scheme: 'file' }, lenses),
 		vscode.commands.registerCommand('mentor.record', recordAtCursor),
 		vscode.commands.registerCommand('mentor.next', next),
@@ -623,6 +648,7 @@ export function activate(context: vscode.ExtensionContext) {
 			firstFunc: session.steps[0].func,
 			narrated: session.narration.size,
 			comparison: session.comparison,
+			failed: session.recording.failed,
 			answers: [...session.answers.values()].map(a => ({ variable: a.question.variable, predicted: a.predicted, actual: a.question.actual, correct: a.correct })),
 		},
 	};
