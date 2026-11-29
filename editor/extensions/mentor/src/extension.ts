@@ -628,7 +628,7 @@ export function activate(context: vscode.ExtensionContext) {
 		const text = await runAi(isPending ? 'Mentor: asking for a hint…' : 'Mentor: asking for an explanation…', prompt);
 		if (text && session === s) {
 			countHelp(s, isPending ? 'hints' : 'explanations');
-			if (isPending && givesAway(text, pending.actual)) {
+			if (isPending && givesAway(text, pending.actual, fs.readFileSync(step.file, 'utf8').split('\n')[step.line - 1] ?? '')) {
 				s.narration.set(s.index, 'Hint: the AI\'s hint gave the answer away, so it is not shown. Try Explain after you answer.');
 				panel.reveal();
 				updatePanel();

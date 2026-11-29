@@ -14,4 +14,6 @@ Commands: **Mentor: Explain This Step with AI**, **Mentor: Narrate This Run with
 
 **Where the code is:** `editor/extensions/mentor/src/ai.ts` (runs the CLI), `src/prompts.ts` (what is sent), `explain` and `tour` in `src/extension.ts`.
 
+**Measured 2026-11-30:** 12 hints from Claude Haiku on three real questions: none stated the answer outright on the first two; the check withheld 2 of 4 on a `tries += 1` question because the hint quoted the code `+= 1`. Quoted code from the line itself no longer counts; a second run withheld 1 of 12.
+
 **Known gaps:** the "don't reveal" rule is an instruction to the model, not a guarantee. Claude runs with every tool off; Codex has no such switch, so it runs in its read-only sandbox, which can still read files on the machine. The consent dialog says so when Codex is chosen.

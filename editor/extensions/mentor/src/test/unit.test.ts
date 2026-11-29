@@ -197,7 +197,9 @@ test('a hint that states the answer is caught', () => {
 		givesAway('Look at line 6 and the loop.', '6.5'),
 		givesAway("It will be 'apple', the first name.", "'apple'"),
 		givesAway('Think about how 16 relates to the input.', '6'),
-	], [true, false, true, false]);
+		givesAway('Ask what `+= 1` does to `tries`.', '1', '        tries += 1'),
+		givesAway('So `tries` becomes 1.', '1', '        tries += 1'),
+	], [true, false, true, false, false, true]);
 });
 
 test('an exception jumping into except makes a which-line-next question', () => {
