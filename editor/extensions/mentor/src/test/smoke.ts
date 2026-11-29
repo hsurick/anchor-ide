@@ -171,7 +171,7 @@ export async function run(): Promise<void> {
 		// Python setup: a .venv with pytest in the project, used from then on
 		const ready = await vscode.commands.executeCommand<boolean>('mentor.setupPython');
 		const python = vscode.workspace.getConfiguration('mentor', vscode.workspace.workspaceFolders![0].uri).inspect<string>('pythonPath')?.workspaceFolderValue;
-		(result as { online: Record<string, unknown> }).online.setupPython = { ready, usesVenv: python === path.join(root, '.venv', 'bin', 'python') };
+		(result as { online: Record<string, unknown> }).online.setupPython = { ready, usesVenv: python === (process.platform === 'win32' ? '${workspaceFolder}\\.venv\\Scripts\\python.exe' : '${workspaceFolder}/.venv/bin/python') };
 	}
 
 	console.log('mentor smoke result:', JSON.stringify(result)); // to update the expectations below

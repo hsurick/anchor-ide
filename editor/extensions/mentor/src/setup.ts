@@ -34,7 +34,7 @@ export async function setupPython(output: vscode.OutputChannel): Promise<boolean
 		const child = execFile(command, args, { cwd: folder.uri.fsPath, timeout: 300_000 }, (err, stdout, stderr) => {
 			output.append(stdout + stderr);
 			if (err) {
-				reject(new Error((stderr || err.message).trim().split('\n').pop()));
+				reject(new Error((stderr || err.message).split('\n').map(l => l.trim()).filter(Boolean).pop()));
 			} else {
 				resolve();
 			}
@@ -56,7 +56,9 @@ export async function setupPython(output: vscode.OutputChannel): Promise<boolean
 		return false;
 	}
 	// Recording prefers a configured interpreter, so point Mentor at the new one for this project
-	await vscode.workspace.getConfiguration('mentor', folder).update('pythonPath', venvPython, vscode.ConfigurationTarget.WorkspaceFolder);
+	// Relative to the project, so it still works when the folder moves or a teammate opens it
+	const relative = ['${workspaceFolder}', '.venv', windows ? 'Scripts' : 'bin', windows ? 'python.exe' : 'python'].join(windows ? '\\' : '/');
+	await vscode.workspace.getConfiguration('mentor', folder).update('pythonPath', relative, vscode.ConfigurationTarget.WorkspaceFolder);
 	void vscode.window.showInformationMessage('Mentor: Python is ready. Click "Replay with Mentor" above a test.');
 	return true;
 }
