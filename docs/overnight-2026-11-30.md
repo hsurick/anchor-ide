@@ -74,6 +74,10 @@ Codex, asked to judge the picked questions as a mentor, raised things worth deci
 
 Applied: at most two questions per line, none inside lambdas or comprehensions, and "the line that runs next (maybe not the next line in the file)" for control-flow questions.
 
+## Next: the juniors
+
+[junior-sessions.md](junior-sessions.md) is a guide for plan step 3.1 using the tool as it is now: two agent-style projects from `test-projects/`, one with predictions and one with a plain explanation, a five-question quiz after each, alternating the order between juniors.
+
 ## Not done, or not verified
 
 - Nothing has been tried by a person, and section 3 (juniors) hasn't happened. Decision 006 records building past that gate.

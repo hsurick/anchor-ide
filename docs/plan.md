@@ -33,7 +33,7 @@
 
 | # | Step | Check | Status |
 |---|---|---|---|
-| 3.1 | Sessions with 3+ juniors on code an agent wrote for them | Notes in `research.md` | todo |
+| 3.1 | Sessions with 3+ juniors on code an agent wrote for them ([guide](junior-sessions.md)) | Notes in `research.md` | todo |
 | 3.2 | Decide what to keep, change or drop | A file in `decisions/` | todo |
 
 Nothing below starts before 3.2.
