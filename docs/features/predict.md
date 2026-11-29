@@ -1,6 +1,6 @@
 # Predict before reveal
 
-**What the user sees:** when a replay reaches a line worth asking about, the line ends with a yellow question, for example `❓ What will total be after line 8 runs? (Alt+] to answer)`, and the status bar says "predict". Going forward asks for a prediction in a box at the top; an empty answer skips, Esc stays on the line to keep looking. Once past the line, it shows `✓ total = 1` in green or `✗ you said 999: total = 0` in red. Stopping says how many were right.
+**What the user sees:** when a replay reaches a line worth asking about, the line ends with a yellow question, for example `❓ What will total be after line 8 runs? (Alt+] to answer)`, and the status bar says "predict". Going forward asks for a prediction in a box at the top (or type it into the question card in the Mentor panel and press Enter); an empty answer skips, Esc stays on the line to keep looking. Once past the line, it shows `✓ total = 1` in green or `✗ you said 999: total = 0` in red. Stopping says how many were right.
 
 Moving forward never skips past an unanswered question: "next line in this call" and "finish this call" stop at the question first.
 

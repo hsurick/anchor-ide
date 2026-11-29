@@ -31,8 +31,9 @@ export async function recordTest(context: vscode.ExtensionContext, uri: vscode.U
 		return undefined;
 	}
 	await vscode.workspace.saveAll(false); // record what is on screen, not the last save
-	const root = folder.uri.fsPath;
-	const nodeId = `${path.relative(root, uri.fsPath).split(path.sep).join('/')}::${selector}`;
+	// The recorder writes real paths (symlinks resolved, like /tmp -> /private/tmp), so the root must be one too
+	const root = fs.realpathSync(folder.uri.fsPath);
+	const nodeId = `${path.relative(root, fs.realpathSync(uri.fsPath)).split(path.sep).join('/')}::${selector}`;
 	const out = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'mentor-')), 'trace.jsonl');
 	const tracer = context.asAbsolutePath(path.join('tracer', 'record.py'));
 	const python = pythonPath(folder);

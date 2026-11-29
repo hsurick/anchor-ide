@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Runs the add-on's tests: the recorder's (pytest) and the smoke test inside a real editor window.
-# Usage, from editor/: extensions/mentor/test.sh   (MENTOR_SMOKE_ONLINE=1 also calls your AI tool)
+# Usage, from editor/: extensions/mentor/test.sh   (MENTOR_SMOKE_ONLINE=1 also calls your AI tool; MENTOR_APP=... tests a packaged app)
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 E=$PWD/extensions/mentor
@@ -9,7 +9,9 @@ out=$(pnpm exec gulp compile-extension:mentor 2>&1) || { echo "$out" | grep -E "
 node --test "$E/out/test/"*.test.js
 # Short paths: a long --user-data-dir fails with a socket error
 T=$PWD/.build/mt; rm -rf "$T"
+# MENTOR_APP=<path to Code Mentor.app> runs the smoke test in a packaged app instead of the source build
+if [ -n "${MENTOR_APP:-}" ]; then CODE=("$MENTOR_APP/Contents/MacOS/Code Mentor"); export MENTOR_SMOKE_PYTHON="$E/.venv/bin/python"; else CODE=(./scripts/code.sh); fi
 SAMPLE=$T/sample; mkdir -p "$T"; cp -R "$E/sample" "$SAMPLE" 2>/dev/null || mkdir -p "$SAMPLE"
-./scripts/code.sh --extensionDevelopmentPath="$E" --extensionTestsPath="$E/out/test/smoke.js" \
+"${CODE[@]}" --extensionDevelopmentPath="$E" --extensionTestsPath="$E/out/test/smoke.js" \
 	--user-data-dir="$T/ud" --extensions-dir="$T/ed" --disable-workspace-trust "$SAMPLE" "$@" > "$T/log.txt" 2>&1 || { grep -A30 -E "AssertionError|Error:" "$T/log.txt" | grep -v "^\[" | head -60; echo "smoke test FAILED, full log: $T/log.txt"; exit 1; }
 echo "smoke test passed"

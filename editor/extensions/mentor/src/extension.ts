@@ -93,6 +93,7 @@ export function activate(context: vscode.ExtensionContext) {
 			failure: s.recording.failed ? { errors: pytestErrors(s.recording.output), at: failureStep(s.steps) } : undefined,
 			score: s.questions.size ? `Predictions: ${answers.filter(a => a.correct).length} right of ${answers.length} answered · ${s.questions.size} in this run` : '',
 			question: pending ? askText(pending) : undefined,
+			questionHint: pending?.variable === NEXT_LINE ? 'A line number' : 'As Python would print it',
 			verdict: justAnswered ? { correct: justAnswered.correct, text: verdictText(justAnswered), index: justAnswered.question.index } : undefined,
 			values: step.event === 'return' && !step.raised
 				? [{ name: 'returns', value: step.locals.return }]
@@ -424,7 +425,8 @@ export function activate(context: vscode.ExtensionContext) {
 	// Editing a recorded file mid-replay: offer once to record again and compare
 	const onSave = (document: vscode.TextDocument) => {
 		const s = session;
-		if (!s || s.offeredAgain || !s.steps.some(step => step.file === document.uri.fsPath)) {
+		const file = realPath(document.uri.fsPath);
+		if (!s || s.offeredAgain || !s.steps.some(step => step.file === file)) {
 			return;
 		}
 		s.offeredAgain = true;
@@ -601,7 +603,7 @@ export function activate(context: vscode.ExtensionContext) {
 		provideHover: (document, position) => {
 			const s = session;
 			const range = document.getWordRangeAtPosition(position, /[A-Za-z_]\w*/);
-			if (!s || !range || s.steps[s.index].file !== document.uri.fsPath || document.lineAt(position.line).text.slice(0, range.start.character).includes('#')) {
+			if (!s || !range || s.steps[s.index].file !== realPath(document.uri.fsPath) || document.lineAt(position.line).text.slice(0, range.start.character).includes('#')) {
 				return undefined; // shortcut: a '#' inside a string earlier on the line also counts as a comment
 			}
 			const name = document.getText(range);
@@ -724,6 +726,15 @@ export function activate(context: vscode.ExtensionContext) {
 			answers: [...session.answers.values()].map(a => ({ variable: a.question.variable, predicted: a.predicted, actual: a.question.actual, correct: a.correct })),
 		},
 	};
+}
+
+/** The path with symlinks resolved, as the recorder writes them. */
+function realPath(file: string): string {
+	try {
+		return fs.realpathSync(file);
+	} catch {
+		return file;
+	}
 }
 
 /** The deepest call in each of up to 300 equal slices of the run. */

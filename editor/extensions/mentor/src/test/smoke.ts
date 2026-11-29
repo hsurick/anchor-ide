@@ -12,7 +12,7 @@ export async function run(): Promise<void> {
 	assert.ok(extension, 'the mentor add-on is not built in');
 	const api = await extension.activate();
 	const root = vscode.workspace.workspaceFolders![0].uri.fsPath;
-	await vscode.workspace.getConfiguration('mentor').update('pythonPath', path.join(extension.extensionPath, '.venv', 'bin', 'python'), vscode.ConfigurationTarget.Global);
+	await vscode.workspace.getConfiguration('mentor').update('pythonPath', process.env.MENTOR_SMOKE_PYTHON ?? path.join(extension.extensionPath, '.venv', 'bin', 'python'), vscode.ConfigurationTarget.Global);
 	const at = () => {
 		const s = api.state();
 		return s && `${s.index}:${s.func}:${s.line}${s.event === 'return' ? 'r' : ''}`;

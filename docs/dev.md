@@ -43,4 +43,4 @@ Then fix conflicts and run the checks in `plan.md`.
 extensions/mentor/test.sh
 ```
 
-Runs the recorder's tests, compiles the add-on, then opens a throwaway editor window that runs `extensions/mentor/src/test/smoke.ts` against a copy of `extensions/mentor/sample` and closes (about 15 seconds). It prints `smoke test passed` on success. The recorder tests need the add-on's own Python: `uv venv --python 3.12 extensions/mentor/.venv && uv pip install --python extensions/mentor/.venv/bin/python pytest`.
+Runs the recorder's tests, compiles the add-on, then opens a throwaway editor window that runs `extensions/mentor/src/test/smoke.ts` against a copy of `extensions/mentor/sample` and closes (about 15 seconds). It prints `smoke test passed` on success. `MENTOR_SMOKE_ONLINE=1` also asks Claude for a hint, an explanation and a tour (uses your subscription). `MENTOR_APP="$PWD/../VSCode-darwin-arm64/Code Mentor.app"` runs the smoke test in the packaged app after a Mac build. The recorder tests need the add-on's own Python: `uv venv --python 3.12 extensions/mentor/.venv && uv pip install --python extensions/mentor/.venv/bin/python pytest`.
