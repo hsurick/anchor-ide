@@ -118,12 +118,13 @@
 				}
 			});
 			parts.push(el('div', { class: 'question' },
-				el('div', { class: 'q', text: s.question }),
+				el('div', { class: 'q', role: 'status', text: s.question }),
 				input,
 				el('div', { class: 'controls' }, el('button', { class: 'primary', onclick: submit }, document.createTextNode('Check')), el('button', { title: 'Skip this question and see the answer', onclick: () => send('command', { command: 'mentor.next', args: [''] }) }, document.createTextNode('Skip')))));
 		}
 		if (s.verdict) {
-			parts.push(el('div', { class: s.verdict.correct ? 'right' : 'wrong', text: s.verdict.text }));
+			// role=status: screen readers announce the verdict without moving focus
+			parts.push(el('div', { class: s.verdict.correct ? 'right' : 'wrong', role: 'status', text: s.verdict.sentence }));
 		}
 		if (s.canExplain) {
 			parts.push(el('div', { class: 'controls' },

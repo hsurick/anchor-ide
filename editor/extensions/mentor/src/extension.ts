@@ -105,7 +105,7 @@ export function activate(context: vscode.ExtensionContext) {
 			score: s.questions.size ? `Predictions: ${answers.filter(a => a.correct).length} right of ${answers.length} answered · ${s.questions.size} in this run` : '',
 			question: pending ? askText(pending) : undefined,
 			questionHint: pending?.variable === NEXT_LINE ? 'The line that runs next (maybe not the next line in the file)' : 'As Python would print it',
-			verdict: justAnswered ? { correct: justAnswered.correct, text: verdictText(justAnswered), index: justAnswered.question.index } : undefined,
+			verdict: justAnswered ? { correct: justAnswered.correct, text: verdictText(justAnswered), sentence: verdictSentence(justAnswered), index: justAnswered.question.index } : undefined,
 			values: step.event === 'return' && !step.raised
 				? [{ name: 'returns', value: step.locals.return }]
 				: Object.entries(step.locals).filter(([name, value]) => name !== 'return' && !uninformative(name, value)).map(([name, value]) => ({ name, value })),
@@ -853,6 +853,12 @@ function verdictText(a: Answer): string {
 /** Predictions still to make in this session. */
 function unanswered(s: Session): boolean {
 	return [...s.questions.keys()].some(i => !s.answers.has(i));
+}
+
+/** The verdict as a sentence, for the panel and screen readers: "Not quite. You said 5; x = 1." */
+function verdictSentence(a: Answer): string {
+	const truth = verdictText({ ...a, correct: true }).replace(/^✓ /, '');
+	return a.correct ? `Right: ${truth}.` : a.skipped ? `Skipped. ${truth[0].toUpperCase()}${truth.slice(1)}.` : `Not quite. You said ${a.predicted}; ${truth}.`;
 }
 
 function pendingQuestion(s: Session): Question | undefined {
