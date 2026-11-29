@@ -49,7 +49,8 @@ function code() {
 	fi
 
 	# Launch Code
-	exec "$CODE" . $DISABLE_TEST_EXTENSION "$@"
+	# Code Mentor: the Copilot extension is not shipped, so keep it off when running from source too
+	exec "$CODE" . $DISABLE_TEST_EXTENSION --disable-extension=GitHub.copilot-chat "$@"
 }
 
 function code-wsl()
