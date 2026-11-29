@@ -149,7 +149,8 @@ function guessable(value: string): boolean {
 export function findQuestions(steps: Step[], max: number, sourceLine?: (file: string, line: number) => string | undefined, attempt = 1, testFunc?: string, seen?: (q: Question) => boolean): Question[] {
 	// Fixtures run before the test: ask about the test's own run when it has enough to ask about
 	const testStart = testFunc ? Math.max(0, steps.findIndex(s => s.func === testFunc)) : 0;
-	const all = collectQuestions(steps, sourceLine).map(list => list.filter(q => !seen?.(q)));
+	// Lambdas and comprehensions share a line with other code, so a question about them is hard to place
+	const all = collectQuestions(steps, sourceLine).map(list => list.filter(q => !seen?.(q) && !q.func.startsWith('<')));
 	const own = all.map(list => list.filter(q => q.index >= testStart));
 	const [candidates, branches] = own[0].length + own[1].length >= Math.min(2, max) ? own : all;
 	return pick(candidates, branches, max, attempt);
@@ -252,7 +253,10 @@ function pickValues(candidates: Question[], max: number, attempt: number): Quest
 	if (fresh.length >= max) {
 		return spread(fresh, max, attempt);
 	}
-	const repeats = spread(candidates.filter(q => !fresh.includes(q)), max - fresh.length, attempt);
+	// Repeats: a line's second run at most, so recursion doesn't ask the same line five times
+	const secondRuns = new Set<string>();
+	const pool = candidates.filter(q => !fresh.includes(q) && !secondRuns.has(`${q.file}:${q.line}`) && !!secondRuns.add(`${q.file}:${q.line}`));
+	const repeats = spread(pool, max - fresh.length, attempt);
 	return [...fresh, ...repeats].sort((a, b) => a.index - b.index);
 }
 

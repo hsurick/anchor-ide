@@ -40,6 +40,15 @@ From about 2:40 the work turned from features to checking, on the advisor's advi
 - **Real Claude Code.** The edit hook was run with `claude -p` making a real edit: it works.
 - **Bugs found by testing:** two checks in a row left inline AI suggestions switched off (settings read back stale values; fixed); project paths through a symlink broke records (fixed); `test.sh` ran stale code when the add-on didn't compile (fixed).
 
+## Open questions about questions
+
+Codex, asked to judge the picked questions as a mentor, raised things worth deciding with juniors rather than overnight:
+- Questions can depend on state set up out of sight in a fixture (`conftest.py`). The replay does show fixture steps, but nothing points them out.
+- Exact float reprs (`0.30000000000000004`) are fair only when floating point is the lesson.
+- Some answers follow directly from a lookup or join; whether those teach anything is a judgement call.
+
+Applied: at most two questions per line, none inside lambdas or comprehensions, and "the line that runs next (maybe not the next line in the file)" for control-flow questions.
+
 ## Not done, or not verified
 
 - Nothing has been tried by a person, and section 3 (juniors) hasn't happened. Decision 006 records building past that gate.

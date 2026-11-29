@@ -104,7 +104,7 @@ export function activate(context: vscode.ExtensionContext) {
 				: { errors: pytestErrors(s.recording.output), at: failureStep(s.steps) }) : undefined,
 			score: s.questions.size ? `Predictions: ${answers.filter(a => a.correct).length} right of ${answers.length} answered · ${s.questions.size} in this run` : '',
 			question: pending ? askText(pending) : undefined,
-			questionHint: pending?.variable === NEXT_LINE ? 'A line number' : 'As Python would print it',
+			questionHint: pending?.variable === NEXT_LINE ? 'The line that runs next (maybe not the next line in the file)' : 'As Python would print it',
 			verdict: justAnswered ? { correct: justAnswered.correct, text: verdictText(justAnswered), index: justAnswered.question.index } : undefined,
 			values: step.event === 'return' && !step.raised
 				? [{ name: 'returns', value: step.locals.return }]
@@ -315,7 +315,7 @@ export function activate(context: vscode.ExtensionContext) {
 	const ask = async (s: Session, q: Question, given?: unknown): Promise<boolean> => {
 		const predicted = typeof given === 'string' ? given : await vscode.window.showInputBox({
 			title: `Predict (${s.answers.size + 1} of ${s.questions.size})`,
-			prompt: q.variable === NEXT_LINE ? `${askText(q)} Answer with a line number.` : `${askText(q)} Answer as Python would print it.`,
+			prompt: q.variable === NEXT_LINE ? `${askText(q)} Answer with the number of the line that runs next: it may not be the next line in the file.` : `${askText(q)} Answer as Python would print it.`,
 			placeHolder: 'Your prediction. Leave empty and press Enter to skip; Esc to keep looking.',
 			ignoreFocusOut: true,
 		});
