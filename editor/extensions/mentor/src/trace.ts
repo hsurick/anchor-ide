@@ -266,3 +266,32 @@ export function callVisuals(steps: Step[], index: number): { arrow?: { fromLine:
 	const from = step.caller.file.split(/[\\/]/).pop();
 	return { label: { afterLine: step.def_line - 1, title: `↖ ${which}, from ${from} line ${step.caller.line}`, header: [], rows: [] } };
 }
+
+/** What running the previous line in this call changed, so the person can see cause and effect. */
+export function changes(steps: Step[], index: number): { name: string; before: string; after: string }[] {
+	const step = steps[index];
+	let previous: Step | undefined;
+	for (let j = index - 1; j >= 0 && !previous; j--) {
+		if (steps[j].frame === step.frame) {
+			previous = steps[j];
+		}
+	}
+	if (!previous) {
+		return [];
+	}
+	const names = [...new Set([...Object.keys(previous.locals), ...Object.keys(step.locals)])];
+	return names
+		.filter(name => step.locals[name] !== previous.locals[name])
+		.map(name => ({ name, before: previous.locals[name] ?? '(not set)', after: step.locals[name] ?? '(deleted)' }));
+}
+
+/** The calls in progress at `index`, outermost first, each with the line it is on (or called from). */
+export function callStack(steps: Step[], index: number): { frame: number; func: string; file: string; line: number; index: number }[] {
+	const stack: { frame: number; func: string; file: string; line: number; index: number }[] = [];
+	for (let i = 0; i <= index; i++) {
+		const s = steps[i];
+		stack.length = Math.min(stack.length, s.depth);
+		stack[s.depth] = { frame: s.frame, func: s.func, file: s.file, line: s.line, index: i };
+	}
+	return stack.filter(Boolean); // a depth can be missing when the call came through library code
+}

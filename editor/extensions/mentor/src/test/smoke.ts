@@ -48,11 +48,13 @@ export async function run(): Promise<void> {
 		out: await run('mentor.out'),
 		back: await run('mentor.prev'),
 		valuesAtTheLastLoopCheck: (await run('mentor.prev', 'mentor.prev'), api.state().inline),
+		panelAtTheLastLoopCheck: (({ index, total, values, changes, stack }) => ({ index, total, values, changes, stack }))(api.panel()),
 		visualsAtTheLastLoopCheck: api.state().visuals,
 		visualsInsideAdd: (await run('mentor.prev', 'mentor.prev'), api.state().visuals),
 		visualsInTheTest: (await run('mentor.out', 'mentor.out'), api.state().visuals),
 		pastTheEnd: await run('mentor.next', 'mentor.next', 'mentor.next'),
 		stopped: await run('mentor.stop'),
+		panelWhenStopped: api.panel(),
 	};
 
 	// 2.4 Predict before reveal: every question answered, the first one wrong on purpose
@@ -106,11 +108,18 @@ export async function run(): Promise<void> {
 			out: '17:test_running_total:5r',
 			back: '16:running_total:9r',
 			valuesAtTheLastLoopCheck: ['6: → total = 0', '8: → total = 6', '7: xs = [1, 2, 3], total = 6, x = 3'],
+			panelAtTheLastLoopCheck: {
+				index: 14, total: 18,
+				values: [{ name: 'xs', value: '[1, 2, 3]' }, { name: 'total', value: '6' }, { name: 'x', value: '3' }],
+				changes: [{ name: 'total', before: '3', after: '6' }],
+				stack: [{ func: 'test_running_total', file: 'test_calc.py', line: 5, index: 0 }, { func: 'running_total', file: 'calc.py', line: 7, index: 14 }],
+			},
 			visualsAtTheLastLoopCheck: { blocks: 2, arrows: 0, drawn: 2 }, // loop table, and "called from test_calc.py"
 			visualsInsideAdd: { blocks: 0, arrows: 1, drawn: 1 }, // arrow from the call in running_total
 			visualsInTheTest: { blocks: 0, arrows: 0, drawn: 0 },
 			pastTheEnd: '17:test_running_total:5r',
 			stopped: undefined,
+			panelWhenStopped: {},
 		},
 		predict: {
 			outJumpsStopAtQuestions: '1:running_total:6',

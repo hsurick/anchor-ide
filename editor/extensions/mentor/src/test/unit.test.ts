@@ -2,7 +2,7 @@
 
 import * as assert from 'assert';
 import { test } from 'node:test';
-import { Step, callVisuals, findQuestions, inlineValues, isCorrect, loopBlock, testAt } from '../trace';
+import { Step, callStack, callVisuals, changes, findQuestions, inlineValues, isCorrect, loopBlock, testAt } from '../trace';
 
 function step(line: number, locals: Record<string, string>, extra: Partial<Step> = {}): Step {
 	return { file: 'f.py', line, func: 'f', event: 'line', locals, frame: 1, depth: 0, def_line: 1, caller: null, ...extra };
@@ -85,4 +85,17 @@ test('a call shows where it came from', () => {
 	assert.deepStrictEqual(callVisuals(steps, 0), {});
 	assert.deepStrictEqual(callVisuals(steps, 1), { arrow: { fromLine: 5, toLine: 1, label: 'call 1 of add()' } });
 	assert.deepStrictEqual(callVisuals(steps, 2).label?.title, '↖ call 1 of mul(), from a.py line 6');
+});
+
+test('the panel shows what the last line changed and the calls in progress', () => {
+	assert.deepStrictEqual(changes(loop, 6), [{ name: 'total', before: '1', after: '3' }, { name: 'x', before: '2', after: '2' }].filter(c => c.before !== c.after));
+	assert.deepStrictEqual(changes(loop, 0), []);
+	const steps = [
+		step(5, {}, { func: 'test', depth: 0, frame: 1 }),
+		step(8, {}, { func: 'outer', depth: 1, frame: 2 }),
+		step(2, {}, { func: 'inner', depth: 2, frame: 3 }),
+		step(9, {}, { func: 'outer', depth: 1, frame: 2 }),
+	];
+	assert.deepStrictEqual(callStack(steps, 2).map(c => `${c.func}:${c.line}`), ['test:5', 'outer:8', 'inner:2']);
+	assert.deepStrictEqual(callStack(steps, 3).map(c => `${c.func}:${c.line}`), ['test:5', 'outer:9']);
 });

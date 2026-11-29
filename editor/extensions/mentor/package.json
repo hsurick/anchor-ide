@@ -162,6 +162,24 @@
     },
     "configurationDefaults": {
       "chat.disableAIFeatures": true
+    },
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "mentor",
+          "title": "Mentor",
+          "icon": "media/mentor.svg"
+        }
+      ]
+    },
+    "views": {
+      "mentor": [
+        {
+          "type": "webview",
+          "id": "mentor.panel",
+          "name": "Replay"
+        }
+      ]
     }
   },
   "scripts": {

@@ -8,7 +8,8 @@ import * as path from 'path';
 import { recordTest, Recording } from './recorder';
 import { setupAgentHook, testsFor, watchAgentEdits } from './agent';
 import { newRecord, saveRecord, SessionRecord } from './record';
-import { Block, Question, Step, callVisuals, findQuestions, loopBlock, inlineValues, isCorrect, nextInFrame, stepOut, testAt, testSelectors } from './trace';
+import { MentorPanel, PanelState } from './panel';
+import { Block, Question, Step, callStack, callVisuals, changes, findQuestions, loopBlock, inlineValues, isCorrect, nextInFrame, stepOut, testAt, testSelectors } from './trace';
 
 interface Answer {
 	question: Question;
@@ -40,6 +41,47 @@ const AI_RESTORE_KEY = 'mentor.aiRestore';
 export function activate(context: vscode.ExtensionContext) {
 	let session: Session | undefined;
 	let lastAgentEdits: string[] = [];
+	const panel = new MentorPanel(context.extensionUri, index => void goTo(index));
+	let panelState: PanelState = {};
+
+	const updatePanel = () => {
+		const s = session;
+		if (!s) {
+			panelState = {};
+			panel.update(panelState);
+			return;
+		}
+		const step = s.steps[s.index];
+		const answers = [...s.answers.values()];
+		const pending = pendingQuestion(s);
+		// The prediction made on the line just run, if any: shown once, right after answering
+		let previous = -1;
+		for (let j = s.index - 1; j >= 0 && previous === -1; j--) {
+			if (s.steps[j].frame === step.frame) {
+				previous = j;
+			}
+		}
+		const justAnswered = s.answers.get(previous);
+		panelState = {
+			test: s.recording.nodeId,
+			index: s.index,
+			total: s.steps.length,
+			func: step.func,
+			file: path.basename(step.file),
+			line: step.line,
+			event: step.event,
+			failed: s.recording.failed,
+			score: s.questions.size ? `Predictions: ${answers.filter(a => a.correct).length} right of ${answers.length} answered · ${s.questions.size} in this run` : '',
+			question: pending ? askText(pending) : undefined,
+			verdict: justAnswered ? { correct: justAnswered.correct, text: verdictText(justAnswered) } : undefined,
+			values: step.event === 'return'
+				? [{ name: step.raised ? 'raised' : 'returns', value: step.raised ?? step.locals.return }]
+				: Object.entries(step.locals).map(([name, value]) => ({ name, value })),
+			changes: changes(s.steps, s.index),
+			stack: callStack(s.steps, s.index).map(c => ({ func: c.func, file: path.basename(c.file), line: c.line, index: c.index })),
+		};
+		panel.update(panelState);
+	};
 
 	const restoreAi = async () => {
 		const saved = context.globalState.get<Record<string, boolean | undefined>>(AI_RESTORE_KEY);
@@ -131,10 +173,6 @@ export function activate(context: vscode.ExtensionContext) {
 				verdicts.set(answer.question.line, answer);
 			}
 		}
-		const verdictText = (a: Answer) => {
-			const truth = `${a.question.variable === 'return' ? 'returns' : `${a.question.variable} =`} ${a.question.actual}`;
-			return a.correct ? `✓ ${truth}` : a.skipped ? `– skipped: ${truth}` : `✗ you said ${a.predicted}: ${truth}`;
-		};
 		const verdictsOn = (correct: boolean) => [...verdicts].filter(([, a]) => a.correct === correct).map(([line, a]) => at({ line, text: verdictText(a) }));
 		editor.setDecorations(valueDeco, values.filter(v => v.current).map(at));
 		editor.setDecorations(trailDeco, values.filter(v => !v.current && !verdicts.has(v.line)).map(at));
@@ -151,9 +189,10 @@ export function activate(context: vscode.ExtensionContext) {
 		const arrows = call.arrow ? [call.arrow] : [];
 		const drawn = await vscode.commands.executeCommand<number>('_mentor.setVisuals', editor.document.uri, { blocks, arrows }).then(n => n ?? 0, () => 0);
 		s.visuals = { blocks: blocks.length, arrows: arrows.length, drawn };
-		const score = s.questions.size ? ` · ${[...s.answers.values()].filter(a => a.correct).length}/${s.questions.size} predicted` : '';
+		const score = s.answers.size ? ` · ${[...s.answers.values()].filter(a => a.correct).length} of ${s.answers.size} right` : '';
 		status.text = `$(debug-step-over) ${s.index + 1}/${s.steps.length} · ${step.func}()${step.event === 'return' ? ' returning' : ''}${score}${pending ? ' · $(question) predict' : ''}`;
 		status.show();
+		updatePanel();
 	};
 
 	const stop = async () => {
@@ -167,6 +206,7 @@ export function activate(context: vscode.ExtensionContext) {
 		status.hide();
 		await vscode.commands.executeCommand('setContext', 'mentor.replaying', false);
 		await restoreAi();
+		updatePanel();
 		if (s.answers.size) {
 			const answers = [...s.answers.values()];
 			const saved = s.saved?.file;
@@ -248,6 +288,7 @@ export function activate(context: vscode.ExtensionContext) {
 		}
 		session = { recording, steps: recording.steps, index: 0, questions: new Map(questions.map(q => [q.index, q])), answers: new Map(), saved, visuals: { blocks: 0, arrows: 0, drawn: 0 } };
 		await vscode.commands.executeCommand('setContext', 'mentor.replaying', true);
+		panel.reveal();
 		await show();
 	};
 
@@ -315,6 +356,7 @@ export function activate(context: vscode.ExtensionContext) {
 	};
 
 	context.subscriptions.push(
+		vscode.window.registerWebviewViewProvider(MentorPanel.viewId, panel),
 		watchAgentEdits(files => void offerAfterAgentEdit(files)),
 		vscode.commands.registerCommand('mentor.setupAgentHook', () => setupAgentHook(context)),
 		vscode.commands.registerCommand('mentor.sessionForFile', sessionForFile),
@@ -334,6 +376,7 @@ export function activate(context: vscode.ExtensionContext) {
 	// For tests: a read-only view of what the add-on is doing
 	return {
 		lastAgentEdits: () => lastAgentEdits,
+		panel: () => panelState,
 		state: () => session && {
 			index: session.index,
 			steps: session.steps.length,
@@ -351,6 +394,11 @@ export function activate(context: vscode.ExtensionContext) {
 			answers: [...session.answers.values()].map(a => ({ variable: a.question.variable, predicted: a.predicted, actual: a.question.actual, correct: a.correct })),
 		},
 	};
+}
+
+function verdictText(a: Answer): string {
+	const truth = `${a.question.variable === 'return' ? 'returns' : `${a.question.variable} =`} ${a.question.actual}`;
+	return a.correct ? `✓ ${truth}` : a.skipped ? `– skipped: ${truth}` : `✗ you said ${a.predicted}: ${truth}`;
 }
 
 function pendingQuestion(s: Session): Question | undefined {
