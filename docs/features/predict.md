@@ -2,7 +2,9 @@
 
 **What the user sees:** when a replay reaches a line worth asking about, the line ends with a yellow question, for example `❓ What will total be after line 8 runs? (Alt+] to answer)`, and the status bar says "predict". Going forward asks for a prediction in a box at the top (or type it into the question card in the Mentor panel and press Enter); an empty answer skips, Esc stays on the line to keep looking. Once past the line, it shows `✓ total = 1` in green or `✗ you said 999: total = 0` in red. Stopping says how many were right.
 
-Moving forward never skips past an unanswered question: "next line in this call" and "finish this call" stop at the question first.
+Moving forward never skips past an unanswered question: "next line in this call", "finish this call", the slider, the timeline and Jump to the Failure all stop at each question on the way.
+
+While predictions are still to make, nothing shows the run ahead: no step count or timeline, no failing test's reason (pytest prints values), no Dim Unrun Lines, no Record Again comparison, and no AI tour. A later attempt at the same test never asks a question whose answer an earlier record showed.
 
 About a third of the questions are about control flow: at an `if` or `elif`, "Which line runs after line 14?", and at a loop when it ends, where it goes next. Answer with a line number (`16` or `line 16`).
 

@@ -87,7 +87,7 @@
 		if (!s || !s.test) { idle(s); return; }
 		const parts = [];
 		parts.push(el('div', { class: 'position', text: s.test }));
-		parts.push(el('div', { class: 'muted', text: `Step ${s.index + 1} of ${s.total} · ${s.func} · ${s.file}:${s.line}${s.event === 'return' ? ' · returning' : ''}` }));
+		parts.push(el('div', { class: 'muted', text: `Step ${s.index + 1}${s.totalKnown ? ` of ${s.total}` : ''} · ${s.func} · ${s.file}:${s.line}${s.event === 'return' ? ' · returning' : ''}` }));
 		if (s.timeline) {
 			parts.push(timeline(s));
 		}

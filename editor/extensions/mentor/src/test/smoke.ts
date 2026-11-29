@@ -80,8 +80,27 @@ export async function run(): Promise<void> {
 	result.verdictShownInsideTheCall = verdictsSeen.has('add: ✓ total = 1');
 	result.predict = { outJumpsStopAtQuestions, questions: api.state().questions, answers: api.state().answers };
 	const recordFile: string = api.state().recordFile;
+	const firstAsked: string[] = api.state().asked;
 	await vscode.commands.executeCommand('mentor.stop');
-	result.aiOff = { during: aiOffDuring, after: inlineSuggestions() };
+
+	// A second attempt: no question whose answer the first record showed, and a jump over two questions stops at the second
+	await vscode.commands.executeCommand('mentor.record', testFile, 'test_running_total');
+	const secondAsked: string[] = api.state().asked;
+	for (let i = 0; i < 20 && api.state().pending === undefined; i++) {
+		await vscode.commands.executeCommand('mentor.next');
+	}
+	const atQuestion = api.state().index;
+	await vscode.commands.executeCommand('mentor.goToStep', api.state().steps - 1, api.state().pending);
+	result.secondAttempt = {
+		repeats: secondAsked.filter(q => firstAsked.includes(q)).length,
+		jumpStoppedAtNextQuestion: api.state().pending !== undefined && api.state().index > atQuestion && api.state().index < api.state().steps - 1,
+	};
+	await vscode.commands.executeCommand('mentor.stop');
+	// The setting API can return the old value for a moment after a write
+	for (let i = 0; i < 40 && inlineSuggestions() !== undefined; i++) {
+		await new Promise(resolve => setTimeout(resolve, 25));
+	}
+	result.aiOff = { during: aiOffDuring, after: inlineSuggestions(), file: fs.readFileSync(path.join(process.env.MENTOR_SMOKE_USER_DATA ?? '', 'User', 'settings.json'), 'utf8').includes('inlineSuggest') };
 
 	// 2.5 The saved record matches the session, and keeps itself out of git
 	const saved = JSON.parse(fs.readFileSync(recordFile, 'utf8'));
@@ -107,7 +126,7 @@ export async function run(): Promise<void> {
 	// A failing test with predictions to make: pytest's reason would give answers away, so it waits
 	await vscode.workspace.getConfiguration('mentor').update('questionsPerSession', 5, vscode.ConfigurationTarget.Global);
 	await vscode.commands.executeCommand('mentor.record', vscode.Uri.file(path.join(root, 'test_cart.py')), 'test_three_pens_cost_thirty_cents');
-	result.failureWaits = { errors: api.panel().failure?.errors, timelineAhead: (api.panel().timeline.depths as number[]).slice(-3) };
+	result.failureWaits = { errors: api.panel().failure?.errors, timeline: api.panel().timeline, total: api.panel().total };
 	await vscode.commands.executeCommand('mentor.stop');
 
 	// A failing test: pytest's explanation, and the jump to where it raised
@@ -220,16 +239,17 @@ export async function run(): Promise<void> {
 			],
 		},
 		verdictShownInsideTheCall: true,
-		failureWaits: { errors: ['The reason shows once you have made your predictions: it can give answers away.'], timelineAhead: [0, 0, 0] },
+		secondAttempt: { repeats: 0, jumpStoppedAtNextQuestion: true },
+		failureWaits: { errors: ['The reason shows once you have made your predictions: it can give answers away.'], timeline: undefined, total: 1 },
 		cart: { before: '10:cart_total:16', origin: '6:cart_total:15', unrun: [6] },
 		failingTest: {
 			errors: ['AssertionError: assert 0.30000000000000004 == 0.3'],
 			at: '9:test_three_pens_cost_thirty_cents:22r',
 			inline: '22: ↩ raised AssertionError: assert 0.30000000000000004 == 0.3',
 		},
-		pastSessions: { summary: '1 session, 4 of 5 predictions right.', recent: ['test_calc.py::test_running_total 4 of 5'] },
+		pastSessions: { summary: '2 sessions, 5 of 6 predictions right.', recent: ['test_calc.py::test_running_total 1 of 1', 'test_calc.py::test_running_total 4 of 5'] },
 		recordAgain: { comparison: 'add() now returns 2 (it returned 1 before).', at: '4:add:2', panel: 'add() now returns 2 (it returned 1 before).' },
-		aiOff: { during: { record: true, setting: false }, after: undefined },
+		aiOff: { during: { record: true, setting: false }, after: undefined, file: false },
 		agent: { noticed: ['calc.py'], sessionStartsIn: 'test_running_total' },
 		...(process.env.MENTOR_SMOKE_ONLINE ? { online: { hint: true, hintKeepsTheAnswer: true, why: true, whyKeepsTheFuture: true, tourAddedMoments: true, setupPython: { ready: true, usesVenv: true } } } : {}),
 		saved: {

@@ -64,3 +64,10 @@ export function parseTour(text: string): Map<number, string> {
 	}
 	return found;
 }
+
+/** True if an AI hint contains the answer it was asked not to give. */
+export function givesAway(hint: string, actual: string): boolean {
+	const bare = actual.replace(/^(['"])(.*)\1$/, '$2');
+	const escaped = bare.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+	return bare.length > 0 && new RegExp(`(^|[^\\w.])${escaped}($|[^\\w.])`).test(hint);
+}

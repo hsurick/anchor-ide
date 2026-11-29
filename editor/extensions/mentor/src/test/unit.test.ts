@@ -2,7 +2,7 @@
 
 import * as assert from 'assert';
 import { test } from 'node:test';
-import { explainPrompt, parseTour, redact } from '../prompts';
+import { explainPrompt, givesAway, parseTour, redact } from '../prompts';
 import { NEXT_LINE, Step, branchKindOf, callName, callStack, callVisuals, changes, compareRuns, matchingStep, testsInTerminalLine, unrunLines, valueHistory, valueOrigin, findQuestions, inlineValues, isCorrect, loopBlock, testAt } from '../trace';
 
 function step(line: number, locals: Record<string, string>, extra: Partial<Step> = {}): Step {
@@ -188,4 +188,13 @@ test('questions come from the test itself before its fixtures, and calls get rea
 	const body = Array.from({ length: 6 }, (_, i) => step(i + 20, { w: String(i) }, { func: 'test_it', frame: 2 }));
 	assert.ok(findQuestions([...fixture, ...body], 3, undefined, 1, 'test_it').every(q => q.func === 'test_it'));
 	assert.deepStrictEqual([callName('add'), callName('<genexpr>')], ['add()', 'a generator expression']);
+});
+
+test('a hint that states the answer is caught', () => {
+	assert.deepStrictEqual([
+		givesAway('So total becomes 6 after this line.', '6'),
+		givesAway('Look at line 6 and the loop.', '6.5'),
+		givesAway("It will be 'apple', the first name.", "'apple'"),
+		givesAway('Think about how 16 relates to the input.', '6'),
+	], [true, false, true, false]);
 });

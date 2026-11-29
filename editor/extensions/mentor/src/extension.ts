@@ -11,7 +11,7 @@ import { EXCLUDE, setupAgentHook, testsFor, watchAgentEdits } from './agent';
 import { copySummary, postSummary } from './share';
 import { openSample, setupPython } from './setup';
 import { Provider, ask as askAi } from './ai';
-import { explainPrompt, numberedSource, parseTour, tourPrompt } from './prompts';
+import { explainPrompt, givesAway, numberedSource, parseTour, tourPrompt } from './prompts';
 import { historyMarkdown, loadRecords, newRecord, saveRecord, SessionRecord, totals } from './record';
 import { MentorPanel, PanelState } from './panel';
 import { Block, NEXT_LINE, Question, Step, callName, callStack, callVisuals, changes, compareRuns, failureStep, matchingStep, pytestErrors, testsInTerminalLine, unrunLines, valueHistory, valueOrigin, findQuestions, loopBlock, inlineValues, isCorrect, nextInFrame, stepOut, testAt, testSelectors } from './trace';
@@ -35,6 +35,8 @@ interface Session {
 	comparison?: string;
 	/** Call depth over the run, squeezed into at most 300 columns, for the panel's timeline. */
 	timelineDepths?: number[];
+	/** The furthest step reached: with predictions still to make, the panel shows nothing beyond it. */
+	furthest: number;
 	/** Dim the lines this run never reached. */
 	showUnrun?: boolean;
 	/** Offered "Record Again" already after a save in this session. */
@@ -88,7 +90,9 @@ export function activate(context: vscode.ExtensionContext) {
 		panelState = {
 			test: s.recording.nodeId,
 			index: s.index,
-			total: s.steps.length,
+			// With predictions to make, the length of the run ahead is a hint too: show only what has been seen
+			total: unanswered(s) ? s.furthest + 1 : s.steps.length,
+			totalKnown: !unanswered(s),
 			func: callName(step.func),
 			file: path.basename(step.file),
 			line: step.line,
@@ -111,15 +115,15 @@ export function activate(context: vscode.ExtensionContext) {
 			narration: pending && !/^(Hint|Why): /.test(s.narration.get(s.index) ?? '') ? undefined : s.narration.get(s.index),
 			canExplain: aiProvider() !== 'off',
 			comparison: s.comparison,
-			timeline: {
-				// The shape of the run ahead could hint at answers, so it is drawn only up to here until they're made
-				depths: unanswered(s) ? (s.timelineDepths ??= bucketDepths(s.steps)).map((d, i, all) => i <= Math.floor((s.index * all.length) / s.steps.length) ? d : 0) : (s.timelineDepths ??= bucketDepths(s.steps)),
+			// The shape and length of the run ahead could hint at answers, so the timeline waits until they're made
+			timeline: unanswered(s) ? undefined : {
+				depths: s.timelineDepths ??= bucketDepths(s.steps),
 				marks: [
 					...[...s.questions.values()].map(q => {
 						const a = s.answers.get(q.index);
 						return { index: q.index, kind: !a ? 'question' : a.correct ? 'right' : 'wrong' };
 					}),
-					...(s.recording.failed && failureStep(s.steps) >= 0 ? [{ index: failureStep(s.steps), kind: 'failure' }] : []),
+					...(s.recording.failed && failureStep(s.steps) >= 0 && !unanswered(s) ? [{ index: failureStep(s.steps), kind: 'failure' }] : []),
 				],
 			},
 			stack: callStack(s.steps, s.index).map(c => ({ func: callName(c.func), file: path.basename(c.file), line: c.line, index: c.index })),
@@ -127,11 +131,18 @@ export function activate(context: vscode.ExtensionContext) {
 		panel.update(panelState);
 	};
 
+	// Settings and global state can both read back old values for a moment after a write. So this window keeps
+	// what it saved in memory; global state is only for another window mid-check, or a crash.
+	let savedHere: Record<string, boolean | undefined> | undefined;
+	let lastRestored: { values: Record<string, boolean | undefined>; at: number } | undefined;
+
 	const restoreAi = async () => {
-		const saved = context.globalState.get<Record<string, boolean | undefined>>(AI_RESTORE_KEY);
+		const saved = savedHere ?? context.globalState.get<Record<string, boolean | undefined>>(AI_RESTORE_KEY);
 		if (!saved) {
 			return;
 		}
+		savedHere = undefined;
+		lastRestored = { values: saved, at: Date.now() };
 		for (const [section, key] of AI_SETTINGS) {
 			await vscode.workspace.getConfiguration(section).update(key, saved[`${section}.${key}`], vscode.ConfigurationTarget.Global).then(undefined, () => undefined);
 		}
@@ -139,22 +150,22 @@ export function activate(context: vscode.ExtensionContext) {
 	};
 
 	const turnAiOff = async (): Promise<boolean> => {
-		// Another window may already be mid-check: its saved settings are the person's real ones, so keep them
-		if (!context.globalState.get(AI_RESTORE_KEY)) {
-			const saved: Record<string, boolean | undefined> = {};
-			for (const [section, key] of AI_SETTINGS) {
-				saved[`${section}.${key}`] = vscode.workspace.getConfiguration(section).inspect<boolean>(key)?.globalValue;
-			}
+		if (!savedHere) {
+			const recent = lastRestored && Date.now() - lastRestored.at < 10_000 ? lastRestored.values : undefined;
+			// Another window mid-check saved the person's real settings: keep those
+			const otherWindow = recent ? undefined : context.globalState.get<Record<string, boolean | undefined>>(AI_RESTORE_KEY);
+			savedHere = recent ?? otherWindow ?? Object.fromEntries(AI_SETTINGS.map(([section, key]) =>
+				[`${section}.${key}`, vscode.workspace.getConfiguration(section).inspect<boolean>(key)?.globalValue]));
 			// Saved before changing anything, so a crash mid-check still restores on the next start
-			await context.globalState.update(AI_RESTORE_KEY, saved);
+			await context.globalState.update(AI_RESTORE_KEY, savedHere);
 		}
-		let allOff = true;
 		for (const [section, key, value] of AI_SETTINGS) {
 			if (vscode.workspace.getConfiguration(section).get<boolean>(key) !== value) {
-				await vscode.workspace.getConfiguration(section).update(key, value, vscode.ConfigurationTarget.Global).then(undefined, () => allOff = false);
+				await vscode.workspace.getConfiguration(section).update(key, value, vscode.ConfigurationTarget.Global).then(undefined, () => undefined);
 			}
 		}
-		return allOff;
+		// A workspace or folder setting can keep AI on despite the user setting: the record must say so
+		return AI_SETTINGS.every(([section, key, value]) => vscode.workspace.getConfiguration(section).get<boolean>(key) === value);
 	};
 
 	const lineDeco = vscode.window.createTextEditorDecorationType({
@@ -321,11 +332,16 @@ export function activate(context: vscode.ExtensionContext) {
 			return;
 		}
 		if (index > s.index) {
-			const pending = [...s.questions.values()].filter(q => !s.answers.has(q.index) && q.index >= s.index && q.index < index).sort((a, b) => a.index - b.index)[0];
+			const firstPending = (from: number) => [...s.questions.values()].filter(q => !s.answers.has(q.index) && q.index >= from && q.index < index).sort((a, b) => a.index - b.index)[0];
+			const pending = firstPending(s.index);
 			if (pending && pending.index > s.index) {
 				index = pending.index;
-			} else if (pending && !await ask(s, pending, given)) {
-				return;
+			} else if (pending) {
+				if (!await ask(s, pending, given)) {
+					return;
+				}
+				// Answering this one doesn't open the way past the next one
+				index = firstPending(s.index + 1)?.index ?? index;
 			}
 		}
 		if (index >= s.steps.length) {
@@ -335,6 +351,7 @@ export function activate(context: vscode.ExtensionContext) {
 			return;
 		}
 		s.index = Math.max(0, index);
+		s.furthest = Math.max(s.furthest, s.index);
 		await show();
 	};
 
@@ -363,14 +380,21 @@ export function activate(context: vscode.ExtensionContext) {
 		if (max === 0 && !watched.includes(recording.nodeId)) {
 			await context.workspaceState.update(WATCHED_KEY, [...watched, recording.nodeId]); // seen without predicting
 		}
-		const attempt = loadRecords(recording.root).filter(r => r.record.test === recording.nodeId).length + 1;
-		const questions = findQuestions(recording.steps, max, lineOf, attempt, selector.split('::').pop());
+		const previous = loadRecords(recording.root).filter(r => r.record.test === recording.nodeId);
+		const attempt = previous.length + 1;
+		// Answers already seen in earlier attempts can't be asked again: the record shows them
+		const seen = new Set(previous.flatMap(r => r.record.answers.map(a => `${a.file}:${a.line}:${a.variable}:${a.actual}`)));
+		const relative = (file: string) => path.relative(recording.root, file).split(path.sep).join('/');
+		const questions = findQuestions(recording.steps, max, lineOf, attempt, selector.split('::').pop(), q => seen.has(`${relative(q.file)}:${q.line}:${q.variable}:${q.actual}`));
+		if (max > 0 && questions.length === 0 && previous.length) {
+			void vscode.window.showInformationMessage('Mentor: you have already seen the answers to every question this run offers, so this replay has no predictions. Edit the test or try another one.');
+		}
 		const files = [...new Set(recording.steps.map(step => step.file))];
 		const saved = questions.length ? await newRecord(recording.root, recording.nodeId, files, recording.steps.length, recording.failed, questions.length, watched.includes(recording.nodeId)) : undefined;
 		if (saved && vscode.workspace.getConfiguration('mentor').get<boolean>('aiOffDuringChecks', true)) {
 			saved.record.aiSuggestionsOff = await turnAiOff();
 		}
-		session = { recording, steps: recording.steps, index: 0, questions: new Map(questions.map(q => [q.index, q])), answers: new Map(), saved, narration: new Map(), visuals: { blocks: 0, arrows: 0, drawn: 0 } };
+		session = { recording, steps: recording.steps, index: 0, questions: new Map(questions.map(q => [q.index, q])), answers: new Map(), saved, narration: new Map(), visuals: { blocks: 0, arrows: 0, drawn: 0 }, furthest: 0 };
 		await vscode.commands.executeCommand('setContext', 'mentor.replaying', true);
 		panel.reveal();
 		await show();
@@ -429,6 +453,10 @@ export function activate(context: vscode.ExtensionContext) {
 		const previous = session ?? lastSession;
 		if (!previous) {
 			void vscode.window.showErrorMessage('Mentor: replay a test first, then edit the code and run this.');
+			return;
+		}
+		if (session && unanswered(session)) {
+			void vscode.window.showInformationMessage('Mentor: make your predictions first. Comparing with a new run would show what this one does.');
 			return;
 		}
 		const at = previous.index;
@@ -591,6 +619,12 @@ export function activate(context: vscode.ExtensionContext) {
 		const text = await runAi(isPending ? 'Mentor: asking for a hint…' : 'Mentor: asking for an explanation…', prompt);
 		if (text && session === s) {
 			countHelp(s, isPending ? 'hints' : 'explanations');
+			if (isPending && givesAway(text, pending.actual)) {
+				s.narration.set(s.index, 'Hint: the AI\'s hint gave the answer away, so it is not shown. Try Explain after you answer.');
+				panel.reveal();
+				updatePanel();
+				return;
+			}
 			// Explaining an earlier line (a wrong answer) is shown where the person is now
 			s.narration.set(s.index, isPending ? `Hint: ${text}` : at !== s.index ? `Why: ${text}` : text);
 			panel.reveal();
@@ -602,6 +636,10 @@ export function activate(context: vscode.ExtensionContext) {
 		const s = session;
 		if (!s) {
 			void vscode.window.showErrorMessage('Mentor: replay a test first.');
+			return;
+		}
+		if (unanswered(s)) {
+			void vscode.window.showInformationMessage('Mentor: the tour narrates the whole run, so it waits until you have made your predictions. Use Hint for help now.');
 			return;
 		}
 		// The moments that matter: each call starting, each question, each return. At most 20.
@@ -708,6 +746,7 @@ export function activate(context: vscode.ExtensionContext) {
 		vscode.commands.registerCommand('mentor.explain', explain),
 		vscode.commands.registerCommand('mentor.recordAgain', recordAgain),
 		vscode.commands.registerCommand('mentor.toFailure', toFailure),
+		vscode.commands.registerCommand('mentor.goToStep', (index: unknown, given?: unknown) => typeof index === 'number' ? goTo(index, given) : undefined),
 		vscode.commands.registerCommand('mentor.whereSet', whereSet),
 		vscode.commands.registerCommand('mentor.toggleUnrun', toggleUnrun),
 		vscode.workspace.onDidSaveTextDocument(onSave),
@@ -746,6 +785,7 @@ export function activate(context: vscode.ExtensionContext) {
 			inline: inlineValues(session.steps, session.index).map(v => `${v.line}: ${v.text}`),
 			pending: pendingQuestion(session)?.actual,
 			questions: session.questions.size,
+			asked: [...session.questions.values()].map(q => `${path.basename(q.file)}:${q.line}:${q.variable}:${q.actual}`),
 			recordFile: session.saved?.file,
 			visuals: session.visuals,
 			aiOff: session.saved?.record.aiSuggestionsOff,

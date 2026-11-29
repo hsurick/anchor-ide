@@ -145,10 +145,10 @@ function guessable(value: string): boolean {
  * Picks up to `max` steps where running the line changes exactly one value, so the question has one factual answer.
  * Spread across the run, at most one per line of code, so the session isn't five passes of the same loop.
  */
-export function findQuestions(steps: Step[], max: number, sourceLine?: (file: string, line: number) => string | undefined, attempt = 1, testFunc?: string): Question[] {
+export function findQuestions(steps: Step[], max: number, sourceLine?: (file: string, line: number) => string | undefined, attempt = 1, testFunc?: string, seen?: (q: Question) => boolean): Question[] {
 	// Fixtures run before the test: ask about the test's own run when it has enough to ask about
 	const testStart = testFunc ? Math.max(0, steps.findIndex(s => s.func === testFunc)) : 0;
-	const all = collectQuestions(steps, sourceLine);
+	const all = collectQuestions(steps, sourceLine).map(list => list.filter(q => !seen?.(q)));
 	const own = all.map(list => list.filter(q => q.index >= testStart));
 	const [candidates, branches] = own[0].length + own[1].length >= max ? own : all;
 	return pick(candidates, branches, max, attempt);

@@ -5,7 +5,7 @@
 - From then on, a couple of seconds after Claude Code stops editing Python files: "Claude Code edited calc.py. Replay a test to check you understand the change?" **Replay a Test** finds tests that use the file (the tests in it, or test files that mention its module name) and records one. It never interrupts a session in progress.
 - **Mentor: Replay a Test That Uses This File** does the same by hand, from the editor or Explorer right-click menu.
 
-**AI off during checks:** while a session has predictions, the editor's inline AI suggestions and AI chat are switched off (user settings), then switched back when the session stops. If the window closes mid-check, they're restored on the next start. The record says whether this happened (`aiSuggestionsOff`). Setting: `mentor.aiOffDuringChecks`.
+**AI off during checks:** while a session has predictions, the editor's inline AI suggestions and AI chat are switched off (user settings), then switched back when the session stops. If the window closes mid-check, they're restored on the next start. The record says whether it worked (`aiSuggestionsOff`): a workspace setting that keeps AI on makes it false. Setting: `mentor.aiOffDuringChecks`.
 
 **How to check:** `extensions/mentor/test.sh`: the recorder tests run the hook on good and bad input; the smoke test runs the hook, waits for the add-on to notice, starts a session for the file, and checks the AI settings during and after predictions.
 
