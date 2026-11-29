@@ -139,7 +139,7 @@ export const NEXT_LINE = 'next line';
 /** Values that make unfair questions: cut short, or printed with a memory address. */
 function guessable(value: string): boolean {
 	// Also machine-specific paths, like a pytest tmp_path: nobody can predict /private/var/folders/...
-	return !/…|\.\.\.|<.* at 0x[0-9a-f]+>|<[^']*\b(object|function|bound method|instance|generator|coroutine|module|class)\b[^']*>|<repr failed|['"](\/(private|var|tmp|Users|home)\/|[A-Za-z]:\\)/.test(value);
+	return !/…|\.\.\.|<.* at 0x[0-9a-f]+>|<[^']*\b(object|function|bound method|instance|generator|coroutine|module|class)\b[^']*>|^<class '[^']*'>|<repr failed|['"](\/(private|var|tmp|Users|home)\/|[A-Za-z]:\\)/.test(value);
 }
 
 /**
@@ -295,7 +295,7 @@ export function isCorrect(predicted: string, actual: string): boolean {
 			return true;
 		}
 		// 3.14 for 3.141592653589793: right to the digits typed, when Python prints a long float
-		const typed = /\.(\d+)$/.exec(p)?.[1].length ?? 0;
+		const typed = Math.min(20, /\.(\d+)$/.exec(p)?.[1].length ?? 0); // toFixed takes at most 100
 		const long = (/\.(\d+)/.exec(actual)?.[1].length ?? 0) >= 6;
 		// ...but not for floating-point noise like 0.30000000000000004, where the noise is the lesson
 		const noise = Math.abs(Number(actual) - Number(Number(actual).toFixed(typed))) < 1e-9;

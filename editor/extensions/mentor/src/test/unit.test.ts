@@ -44,6 +44,7 @@ test('questions have one factual answer and are spread over different lines', ()
 	assert.deepStrictEqual(findQuestions(loop, 2).map(q => q.line), [2, 4]);
 	const unfair = [step(1, {}), step(2, { o: '<Foo object at 0x10a>' }), step(3, { o: '<Foo object at 0x10a>', big: '[0, 1, 2, ...]' }), step(4, { o: '<Foo object at 0x10a>', big: '[0, 1, 2, ...]', l: '[1, <Broken instance object>]' }), step(5, { o: '<Foo object at 0x10a>', big: '[0, 1, 2, ...]', l: '[1, <Broken instance object>]', p: "PosixPath('/private/var/x')" }), step(6, {})];
 	assert.deepStrictEqual(findQuestions(unfair, 5), []);
+	assert.deepStrictEqual(findQuestions([step(1, {}), step(2, { k: "<class 'test_x.Foo'>" }), step(3, {})], 5), []);
 	const deletes = [step(1, { x: '1', y: '1' }), step(2, { y: '2' }), step(3, { y: '2' })];
 	assert.deepStrictEqual(findQuestions(deletes, 5), []);
 });
@@ -52,7 +53,7 @@ test('answers are compared the forgiving way', () => {
 	const pairs: [string, string, boolean][] = [
 		['6', '6', true], [' 6.0 ', '6', true], ['hi', "'hi'", true], ['"hi"', "'hi'", true], ['true', 'True', true],
 		['[1,2]', '[1, 2]', true], ["{'a':1}", "{'a': 1}", true], ["'a b'", "'ab'", false], ['7', '6', false], ['', '0', false],
-		['none', 'None', true], ['0x10', '16', false], ['3.14', '3.141592653589793', true], ['3.1', '3.141592653589793', false], ['3.15', '3.141592653589793', false], ['0.3', '0.30000000000000004', false], ['0.30', '0.30000000000000004', false], ['2.5', '2.75', false], ['9007199254740992', '9007199254740993', false], ['-12', '-12', true], ['6', '6.0', true],
+		['none', 'None', true], ['0x10', '16', false], ['3.14', '3.141592653589793', true], ['3.1', '3.141592653589793', false], ['3.15', '3.141592653589793', false], ['0.3', '0.30000000000000004', false], ['0.30', '0.30000000000000004', false], ['2.5', '2.75', false], ['3.' + '1'.repeat(150), '3.141592653589793', false], ['9007199254740992', '9007199254740993', false], ['-12', '-12', true], ['6', '6.0', true],
 	];
 	assert.deepStrictEqual(pairs.map(([p, a]) => isCorrect(p, a)), pairs.map(([, , ok]) => ok));
 });
