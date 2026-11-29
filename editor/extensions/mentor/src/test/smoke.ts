@@ -29,6 +29,7 @@ export async function run(): Promise<void> {
 		store: product.extensionsGallery?.serviceUrl,
 		copilotLoaded: !!vscode.extensions.getExtension('GitHub.copilot-chat'),
 		aiHiddenByDefault: vscode.workspace.getConfiguration('chat').inspect('disableAIFeatures')?.defaultValue,
+		chatSidebarHiddenByDefault: vscode.workspace.getConfiguration('workbench').inspect('secondarySideBar.defaultVisibility')?.defaultValue,
 	};
 
 	// 2.2 Replay: record from a code lens's arguments, then step forward, over, out and back
@@ -67,6 +68,7 @@ export async function run(): Promise<void> {
 		store: 'https://open-vsx.org/vscode/gallery',
 		copilotLoaded: false,
 		aiHiddenByDefault: true,
+		chatSidebarHiddenByDefault: 'hidden',
 		lenses: ['test_running_total', 'TestAdd::test_add'],
 		replay: {
 			start: '0:test_running_total:5',
