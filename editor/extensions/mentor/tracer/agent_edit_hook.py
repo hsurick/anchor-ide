@@ -20,6 +20,12 @@ try:
         if not os.path.exists(ignore):
             with open(ignore, "w") as f:
                 f.write("# Code Mentor files stay on this machine unless you choose to share them.\n*\n")
+        else:
+            with open(ignore) as f:
+                rules = f.read().split("\n")
+            if "*" not in rules and "agent-edits.jsonl" not in rules:
+                with open(ignore, "a") as f:
+                    f.write("\nagent-edits.jsonl\n")
         line = {"file": os.path.abspath(os.path.join(project, edited)), "tool": event.get("tool_name", ""), "time": time.time()}
         with open(os.path.join(folder, "agent-edits.jsonl"), "a") as f:
             f.write(json.dumps(line) + "\n")

@@ -115,3 +115,11 @@ def test_agent_edit_hook_notes_the_file_and_never_fails(tmp_path):
     assert note["file"] == str(tmp_path / "calc.py") and note["tool"] == "Edit"
     assert (tmp_path / ".mentor" / ".gitignore").read_text().endswith("*\n")
     assert subprocess.run([sys.executable, hook], input="not json", text=True, cwd=tmp_path).returncode == 0
+
+
+def test_agent_edit_hook_keeps_an_existing_gitignore_and_adds_its_log(tmp_path):
+    (tmp_path / ".mentor").mkdir()
+    (tmp_path / ".mentor" / ".gitignore").write_text("notes.txt")
+    event = {"tool_name": "Write", "tool_input": {"file_path": str(tmp_path / "a.py")}, "cwd": str(tmp_path)}
+    subprocess.run([sys.executable, HERE / "agent_edit_hook.py"], input=json.dumps(event), text=True, cwd=tmp_path)
+    assert (tmp_path / ".mentor" / ".gitignore").read_text().split() == ["notes.txt", "agent-edits.jsonl"]

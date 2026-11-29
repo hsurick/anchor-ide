@@ -227,16 +227,18 @@ export function loopBlock(steps: Step[], index: number, maxRows = 6): Block | un
 		start--;
 	}
 	const stretch = mine.slice(start);
-	const visits = stretch.filter(s => s.line === header);
 	// The loop's last line: the furthest line it jumped back up from
 	stretch.forEach((s, i) => {
 		if (stretch[i + 1]?.line === header && s.line > bottom) {
 			bottom = s.line;
 		}
 	});
-	const passes = visits.map(s => s.locals);
+	// A pass is a visit to the first line that goes on into the body; the values are taken there,
+	// after Python has bound the loop variable. The last visit that leaves the loop is not a pass.
+	const passes = stretch.filter((s, i) => s.line === header && stretch[i + 1] && stretch[i + 1].line > header && stretch[i + 1].line <= bottom)
+		.map(s => stretch[stretch.indexOf(s) + 1].locals);
 	const changing = [...new Set(passes.flatMap(Object.keys))].filter(name => passes.some(pass => pass[name] !== passes[0][name]));
-	if (passes.length < 2 || changing.length === 0) {
+	if (passes.length < 1 || changing.length === 0 && passes.length < 2) {
 		return undefined;
 	}
 	const rows = passes.map((pass, i) => [String(i + 1), ...changing.map(name => pass[name] ?? '')]);
@@ -244,7 +246,7 @@ export function loopBlock(steps: Step[], index: number, maxRows = 6): Block | un
 	const hidden = rows.length - shown.length;
 	return {
 		afterLine: bottom,
-		title: `Loop at line ${header}: values each time it reached line ${header}`,
+		title: `Loop at line ${header}: values as each pass starts`,
 		header: ['pass', ...changing],
 		rows: shown,
 		currentRow: steps[index].line >= header && steps[index].line <= bottom ? shown.length - 1 : undefined,

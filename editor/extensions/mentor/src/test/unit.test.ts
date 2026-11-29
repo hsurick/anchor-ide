@@ -64,16 +64,17 @@ test('a line that runs again without changing anything loses its old note', () =
 
 test('the loop table shows each pass of the latest loop', () => {
 	assert.deepStrictEqual(loopBlock(loop, 2), undefined); // no jump back yet
+	// [1, 2] loops twice: the third visit to line 3 only finds the loop is done
 	assert.deepStrictEqual(loopBlock(loop, 7), {
 		afterLine: 4,
-		title: 'Loop at line 3: values each time it reached line 3',
+		title: 'Loop at line 3: values as each pass starts',
 		header: ['pass', 'total', 'x'],
-		rows: [['1', '0', ''], ['2', '1', '1'], ['3', '3', '2']],
+		rows: [['1', '0', '1'], ['2', '1', '2']],
 		currentRow: undefined,
 		more: undefined,
 	});
-	assert.deepStrictEqual(loopBlock(loop, 6)?.currentRow, 2);
-	assert.deepStrictEqual(loopBlock(loop, 6, 2)?.more, '… 1 earlier pass');
+	assert.deepStrictEqual(loopBlock(loop, 4)?.currentRow, 1);
+	assert.deepStrictEqual(loopBlock(loop, 4, 1)?.more, '… 1 earlier pass');
 });
 
 test('a call shows where it came from', () => {

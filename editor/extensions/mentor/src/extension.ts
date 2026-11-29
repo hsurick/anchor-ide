@@ -31,7 +31,7 @@ interface Session {
 }
 
 // Settings switched off while predictions are being asked, so the answers are the person's own.
-// shortcut: user-level settings only; a workspace setting that turns suggestions back on wins, and an agent in a terminal is untouched. Enforce in the core if records must be tamper-resistant.
+// shortcut: user-level settings only; with two windows checking at once, the first to stop restores for both; a workspace setting that turns suggestions back on wins, and an agent in a terminal is untouched. Enforce in the core if records must be tamper-resistant.
 const AI_SETTINGS: [section: string, key: string, valueDuringCheck: boolean][] = [
 	['editor.inlineSuggest', 'enabled', false],
 	['chat', 'disableAIFeatures', true],
@@ -95,12 +95,15 @@ export function activate(context: vscode.ExtensionContext) {
 	};
 
 	const turnAiOff = async (): Promise<boolean> => {
-		const saved: Record<string, boolean | undefined> = {};
-		for (const [section, key] of AI_SETTINGS) {
-			saved[`${section}.${key}`] = vscode.workspace.getConfiguration(section).inspect<boolean>(key)?.globalValue;
+		// Another window may already be mid-check: its saved settings are the person's real ones, so keep them
+		if (!context.globalState.get(AI_RESTORE_KEY)) {
+			const saved: Record<string, boolean | undefined> = {};
+			for (const [section, key] of AI_SETTINGS) {
+				saved[`${section}.${key}`] = vscode.workspace.getConfiguration(section).inspect<boolean>(key)?.globalValue;
+			}
+			// Saved before changing anything, so a crash mid-check still restores on the next start
+			await context.globalState.update(AI_RESTORE_KEY, saved);
 		}
-		// Saved before changing anything, so a crash mid-check still restores on the next start
-		await context.globalState.update(AI_RESTORE_KEY, saved);
 		let allOff = true;
 		for (const [section, key, value] of AI_SETTINGS) {
 			if (vscode.workspace.getConfiguration(section).get<boolean>(key) !== value) {
