@@ -7,6 +7,8 @@
 
 Both show only the past: nothing from after the current step.
 
+**Switching them off:** `mentor.inCodeVisuals: false` leaves only the current line's values and your prediction marks in the code; the loop table, call arrows and earlier lines' values go (the panel still has everything). The vision asks whether in-code visuals add anything; this makes it testable with juniors.
+
 **How to check:** `extensions/mentor/test.sh`. Unit tests check the table and the call labels; the smoke test checks that the editor core drew the table, label and arrow at three points in the sample run. Screenshots: `demo.ts` (see its header) with `--remote-debugging-port`, captured over CDP.
 
 **Where the code is:** `loopBlock` and `callVisuals` in `editor/extensions/mentor/src/trace.ts`. Drawing: `editor/src/vs/workbench/contrib/mentor/browser/` (the only core code), through the internal commands `_mentor.setVisuals` and `_mentor.clearVisuals`. In plain VS Code those commands don't exist and the add-on carries on without visuals.

@@ -57,6 +57,14 @@ export async function run(): Promise<void> {
 		visualsAtTheLastLoopCheck: api.state().visuals,
 		visualsInsideAdd: (await run('mentor.prev', 'mentor.prev'), api.state().visuals),
 		visualsInTheTest: (await run('mentor.out', 'mentor.out'), api.state().visuals),
+		visualsSwitchedOff: await (async () => {
+			await vscode.workspace.getConfiguration('mentor').update('inCodeVisuals', false, vscode.ConfigurationTarget.Global);
+			await run('mentor.prev', 'mentor.prev', 'mentor.prev'); // back inside the loop
+			const v = api.state().visuals;
+			await vscode.workspace.getConfiguration('mentor').update('inCodeVisuals', undefined, vscode.ConfigurationTarget.Global);
+			await run('mentor.next', 'mentor.next', 'mentor.next');
+			return v;
+		})(),
 		pastTheEnd: await run('mentor.next', 'mentor.next', 'mentor.next'),
 		stopped: await run('mentor.stop'),
 		panelWhenStopped: api.panel(),
@@ -268,6 +276,7 @@ export async function run(): Promise<void> {
 			visualsAtTheLastLoopCheck: { blocks: 2, arrows: 0, drawn: 2 }, // loop table, and "called from test_calc.py"
 			visualsInsideAdd: { blocks: 0, arrows: 1, drawn: 1 }, // arrow from the call in running_total
 			visualsInTheTest: { blocks: 0, arrows: 0, drawn: 0 },
+			visualsSwitchedOff: { blocks: 0, arrows: 0, drawn: 0 },
 			pastTheEnd: '17:test_running_total:5r',
 			stopped: undefined,
 			panelWhenStopped: {},

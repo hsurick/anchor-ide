@@ -37,6 +37,8 @@ The shopping cart in the practice project (`editor/extensions/mentor/sample/`) i
 
 Ask them to think aloud. Don't help, except with the tool's keys.
 
+**Do in-code visuals help?** The vision asks this too. Once the main comparison has run, a variant: condition B with `mentor.inCodeVisuals` off for half the juniors (only the current line's values in the code; the panel unchanged).
+
 ## The quiz (write one per project)
 
 Five questions, no tools, answered on paper:

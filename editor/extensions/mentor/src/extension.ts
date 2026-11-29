@@ -249,7 +249,9 @@ export function activate(context: vscode.ExtensionContext) {
 		const verdictsOn = (correct: boolean) => [...verdicts].filter(([, a]) => a.correct === correct).map(([line, a]) => at({ line, text: verdictText(a) }));
 		editor.setDecorations(valueDeco, step.raised ? [] : values.filter(v => v.current).map(at));
 		editor.setDecorations(errorDeco, step.raised ? values.filter(v => v.current).map(at) : []);
-		editor.setDecorations(trailDeco, values.filter(v => !v.current && !verdicts.has(v.line)).map(at));
+		// mentor.inCodeVisuals off: only the current line and the panel, to compare with and without (an open question in the vision)
+		const visualsOn = vscode.workspace.getConfiguration('mentor').get<boolean>('inCodeVisuals', true);
+		editor.setDecorations(trailDeco, visualsOn ? values.filter(v => !v.current && !verdicts.has(v.line)).map(at) : []);
 		editor.setDecorations(rightDeco, verdictsOn(true));
 		editor.setDecorations(wrongDeco, verdictsOn(false));
 		if (s.showUnrun) {
@@ -260,8 +262,8 @@ export function activate(context: vscode.ExtensionContext) {
 		editor.selection = new vscode.Selection(line.range.start, line.range.start);
 		editor.revealRange(line.range, vscode.TextEditorRevealType.InCenterIfOutsideViewport);
 		// Tables between lines and arrows need the Code Mentor editor; in plain VS Code the command is missing
-		const loop = loopBlock(s.steps, s.index);
-		const call = callVisuals(s.steps, s.index);
+		const loop = visualsOn ? loopBlock(s.steps, s.index) : undefined;
+		const call = visualsOn ? callVisuals(s.steps, s.index) : {};
 		const blocks = [loop, call.label].filter((b): b is Block => !!b);
 		const arrows = call.arrow ? [call.arrow] : [];
 		const drawn = await vscode.commands.executeCommand<number>('_mentor.setVisuals', editor.document.uri, { blocks, arrows }).then(n => n ?? 0, () => 0);
