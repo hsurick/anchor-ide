@@ -38,7 +38,7 @@ export async function recordTest(context: vscode.ExtensionContext, uri: vscode.U
 	const nodeId = `${path.relative(root, fs.realpathSync(uri.fsPath)).split(path.sep).join('/')}::${selector}`;
 	const out = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'mentor-')), 'trace.jsonl');
 	const tracer = context.asAbsolutePath(path.join('tracer', 'record.py'));
-	const python = pythonPath(folder);
+	const python = pythonPath(folder, uri.fsPath);
 
 	let cancelled = false;
 	const result = await vscode.window.withProgress(
@@ -79,12 +79,22 @@ export async function recordTest(context: vscode.ExtensionContext, uri: vscode.U
 	return { root, nodeId, uri, selector, steps, failed, truncated: result.output.includes('mentor: trace truncated'), output: result.output };
 }
 
-/** The Python that runs the project's tests: our setting, then the Python add-on's, then a venv in the project, then python3. */
-export function pythonPath(folder: vscode.WorkspaceFolder): string {
+/**
+ * The Python that runs the project's tests: our setting, then the Python add-on's, then a venv in the folders
+ * from the test file up to the workspace root (a monorepo's backend/.venv), then python3.
+ */
+export function pythonPath(folder: vscode.WorkspaceFolder, testFile?: string): string {
 	const own = vscode.workspace.getConfiguration('mentor', folder).get<string>('pythonPath');
 	const msPython = vscode.workspace.getConfiguration('python', folder).get<string>('defaultInterpreterPath');
 	const bin = process.platform === 'win32' ? path.join('Scripts', 'python.exe') : path.join('bin', 'python');
-	const venv = ['.venv', 'venv'].map(dir => path.join(folder.uri.fsPath, dir, bin)).find(candidate => fs.existsSync(candidate));
+	const dirs: string[] = [];
+	for (let dir = testFile ? path.dirname(testFile) : folder.uri.fsPath; dir.startsWith(folder.uri.fsPath); dir = path.dirname(dir)) {
+		dirs.push(dir);
+		if (dir === folder.uri.fsPath || dir === path.dirname(dir)) {
+			break;
+		}
+	}
+	const venv = dirs.flatMap(dir => ['.venv', 'venv'].map(name => path.join(dir, name, bin))).find(candidate => fs.existsSync(candidate));
 	const chosen = own || (msPython && msPython !== 'python' ? msPython : '') || venv || (process.platform === 'win32' ? 'python' : 'python3');
 	return chosen.replace('${workspaceFolder}', folder.uri.fsPath);
 }

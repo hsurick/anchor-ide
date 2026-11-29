@@ -178,7 +178,7 @@ function collectQuestions(steps: Step[], sourceLine?: (file: string, line: numbe
 		const afterText = sourceLine?.(after.file, after.line)?.trim() ?? '';
 		const backToLoop = after.line < step.line && branchKindOf(afterText) === 'loop';
 		const withBlock = /^(async\s+)?with\b/.test(afterText) || /^(async\s+)?with\b/.test(text?.trim() ?? '');
-		const jumps = expected !== -1 && after.event === 'line' && after.line !== expected && !backToLoop && !withBlock && !/^(return|raise|yield)\b/.test(text!.trim());
+		const jumps = expected !== -1 && after.event === 'line' && after.line !== expected && !backToLoop && !withBlock; // a raise or return line that carries on in this call was caught by an except
 		if (after.event === 'line' && after.line !== step.line && (kind === 'if' || kind === 'loop' && leavesLoop(steps, index, next) || jumps)) {
 			branches.push({ index, file: step.file, line: step.line, func: step.func, frame: step.frame, variable: NEXT_LINE, actual: String(after.line) });
 		}

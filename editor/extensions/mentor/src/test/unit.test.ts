@@ -205,3 +205,10 @@ test('an exception jumping into except makes a which-line-next question', () => 
 	const steps = [step(2, { line: "'x'" }), step(3, { line: "'x'" }), step(6, { line: "'x'" }), step(6, { line: "'x'", return: 'None' }, { event: 'return' })];
 	assert.deepStrictEqual(findQuestions(steps, 3, lines).map(q => `${q.line}:${q.variable}=${q.actual}`), ['3:next line=6']);
 });
+
+test('a raise caught in the same function makes a which-line-next question', () => {
+	const source = ['def check(x):', '    try:', '        raise ValueError(x)', '    except ValueError:', '        return 0'];
+	const lines = (_file: string, line: number) => source[line - 1];
+	const steps = [step(2, { x: '1' }), step(3, { x: '1' }), step(4, { x: '1' }), step(5, { x: '1' }), step(5, { x: '1', return: '0' }, { event: 'return' })];
+	assert.deepStrictEqual(findQuestions(steps, 3, lines).filter(q => q.variable === NEXT_LINE).map(q => `${q.line}->${q.actual}`), ['3->4']);
+});
