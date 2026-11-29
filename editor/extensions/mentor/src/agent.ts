@@ -8,14 +8,9 @@ import * as vscode from 'vscode';
 import * as fs from 'fs';
 import * as path from 'path';
 import { testSelectors } from './trace';
+import { ClaudeSettings, withMentorHook } from './hookSettings';
 
 export const EXCLUDE = '**/{.venv,venv,node_modules,site-packages,.git,.mentor}/**';
-const HOOK_MATCHER = 'Edit|Write|MultiEdit|NotebookEdit';
-
-interface HookEntry {
-	matcher?: string;
-	hooks?: { type: string; command: string }[];
-}
 
 /** Adds our hook to the project's .claude/settings.local.json (personal, not committed), keeping everyone else's hooks. */
 export async function setupAgentHook(context: vscode.ExtensionContext): Promise<boolean> {
@@ -27,7 +22,7 @@ export async function setupAgentHook(context: vscode.ExtensionContext): Promise<
 	const file = path.join(folder.uri.fsPath, '.claude', 'settings.local.json');
 	const python = process.platform === 'win32' ? 'python' : 'python3';
 	const command = `${python} "${context.asAbsolutePath(path.join('tracer', 'agent_edit_hook.py'))}"`;
-	let settings: { hooks?: { PostToolUse?: HookEntry[] } } = {};
+	let settings: ClaudeSettings = {};
 	if (fs.existsSync(file)) {
 		try {
 			settings = JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -43,12 +38,8 @@ export async function setupAgentHook(context: vscode.ExtensionContext): Promise<
 	if (!choice) {
 		return false;
 	}
-	settings.hooks ??= {};
-	// Replace our own earlier entry (the app may have moved); keep everyone else's
-	const others = (settings.hooks.PostToolUse ?? []).filter(entry => !entry.hooks?.some(h => h.command?.includes('agent_edit_hook.py')));
-	settings.hooks.PostToolUse = [...others, { matcher: HOOK_MATCHER, hooks: [{ type: 'command', command }] }];
 	fs.mkdirSync(path.dirname(file), { recursive: true });
-	fs.writeFileSync(file, JSON.stringify(settings, null, 2) + '\n');
+	fs.writeFileSync(file, JSON.stringify(withMentorHook(settings, command), null, 2) + '\n');
 	void vscode.window.showInformationMessage('Mentor: done. Claude Code sessions started in this folder from now on will tell the editor about their edits.');
 	return true;
 }

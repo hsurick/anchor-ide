@@ -3,6 +3,8 @@
 import * as assert from 'assert';
 import { test } from 'node:test';
 import { explainPrompt, givesAway, parseTour, redact } from '../prompts';
+import { withMentorHook } from '../hookSettings';
+import { SessionRecord, historyMarkdown, recordMarkdown } from '../record';
 import { NEXT_LINE, Step, branchKindOf, callName, callStack, describeValues, callVisuals, changes, compareRuns, matchingStep, testsInTerminalLine, unrunLines, valueHistory, valueOrigin, findQuestions, inlineValues, isCorrect, loopBlock, testAt } from '../trace';
 
 function step(line: number, locals: Record<string, string>, extra: Partial<Step> = {}): Step {
@@ -232,4 +234,38 @@ test('no questions about functions, def lines, or a copied variable', () => {
 test('self is left out of the values when it only names its type', () => {
 	assert.strictEqual(describeValues(step(3, { self: '<cart.Stock object>', 'self.items': '{}', n: '2' })), 'self.items = {}, n = 2');
 	assert.strictEqual(describeValues(step(3, { self: 'Order(id=1)' })), 'self = Order(id=1)');
+});
+
+test('the Claude Code hook is added once, next to other hooks, and an old one of ours is replaced', () => {
+	const theirs = { matcher: 'Bash', hooks: [{ type: 'command', command: 'lint.sh' }] };
+	const old = { matcher: 'Edit', hooks: [{ type: 'command', command: 'python3 "/old/place/agent_edit_hook.py"' }] };
+	const result = withMentorHook({ model: 'opus', hooks: { PostToolUse: [theirs, old], PreToolUse: [theirs] } }, 'python3 "/new/agent_edit_hook.py"');
+	assert.deepStrictEqual(result, {
+		model: 'opus',
+		hooks: {
+			PostToolUse: [theirs, { matcher: 'Edit|Write|MultiEdit|NotebookEdit', hooks: [{ type: 'command', command: 'python3 "/new/agent_edit_hook.py"' }] }],
+			PreToolUse: [theirs],
+		},
+	});
+	assert.strictEqual(withMentorHook(result, 'python3 "/new/agent_edit_hook.py"').hooks!.PostToolUse!.length, 2);
+});
+
+test('a record reads honestly in a pull request and in the history', () => {
+	const record: SessionRecord = {
+		version: 1, test: 'test_calc.py::test_running_total', startedAt: '2026-11-30T05:00:00.000Z', commit: 'abc1234', author: 'Ada',
+		stepsRecorded: 18, testFailed: false, aiSuggestionsOff: true, attempt: 2, sawRunBefore: true, aiHelp: { hints: 1, explanations: 0, tours: 0 },
+		code: { 'calc.py': 'f'.repeat(64) }, questions: 2, answered: 2, correct: 1, skipped: 0,
+		answers: [
+			{ file: 'calc.py', line: 7, variable: 'x', predicted: '2', actual: '1', correct: false, skipped: false },
+			{ file: 'calc.py', line: 7, variable: 'next line', predicted: '9', actual: '9', correct: true, skipped: false },
+		],
+	};
+	const md = recordMarkdown(record).split('\n');
+	assert.deepStrictEqual(md.filter(l => /^(Predicted|Note|\| `)/.test(l)), [
+		'Predicted **1 of 2** correctly before seeing them, with editor AI suggestions switched off. Answers were checked against a recording of the test run, not by AI.',
+		'Note: attempt 2 at this test; had already watched this run before predicting; used 1 AI hint.',
+		'| `calc.py:7` | `x` | `2` | `1` | ❌ wrong |',
+		'| `calc.py:7` | which line runs next | `9` | `9` | ✅ right |',
+	]);
+	assert.ok(historyMarkdown([record]).includes('| Ada | 1 | 1 of 2 (50%) |'));
 });
