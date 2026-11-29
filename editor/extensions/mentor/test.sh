@@ -10,9 +10,11 @@ node --test "$E/out/test/"*.test.js
 # Short paths: a long --user-data-dir fails with a socket error
 T=$PWD/.build/mt; rm -rf "$T"
 # MENTOR_APP=<path to Code Mentor.app> runs the smoke test in a packaged app instead of the source build
-if [ -n "${MENTOR_APP:-}" ]; then CODE=("$MENTOR_APP/Contents/MacOS/Code Mentor"); export MENTOR_SMOKE_PYTHON="$E/.venv/bin/python"; else CODE=(./scripts/code.sh); fi
+# (and tests the add-on inside the app, not this source folder: only the test scripts come from here)
+ADDON=$E
+if [ -n "${MENTOR_APP:-}" ]; then CODE=("$MENTOR_APP/Contents/MacOS/Code Mentor"); ADDON="$MENTOR_APP/Contents/Resources/app/extensions/mentor"; export MENTOR_SMOKE_PYTHON="$E/.venv/bin/python"; else CODE=(./scripts/code.sh); fi
 export MENTOR_SMOKE_USER_DATA="$T/ud"
 SAMPLE=$T/sample; mkdir -p "$T"; cp -R "$E/sample" "$SAMPLE" 2>/dev/null || mkdir -p "$SAMPLE"
-"${CODE[@]}" --extensionDevelopmentPath="$E" --extensionTestsPath="$E/out/test/smoke.js" \
+"${CODE[@]}" --extensionDevelopmentPath="$ADDON" --extensionTestsPath="$E/out/test/smoke.js" \
 	--user-data-dir="$T/ud" --extensions-dir="$T/ed" --disable-workspace-trust "$SAMPLE" "$@" > "$T/log.txt" 2>&1 || { grep -A30 -E "AssertionError|Error:" "$T/log.txt" | grep -v "^\[" | head -60; echo "smoke test FAILED, full log: $T/log.txt"; exit 1; }
 echo "smoke test passed"

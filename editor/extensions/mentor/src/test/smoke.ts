@@ -197,6 +197,10 @@ export async function run(): Promise<void> {
 		await vscode.commands.executeCommand('mentor.next', '999'); // wrong on purpose
 		await vscode.commands.executeCommand('mentor.explain', api.panel().verdict.index); // the panel's "Why?" button
 		const why = String(api.panel().narration ?? '');
+		// The tour waits until the predictions are made
+		for (let i = 0; i < 100 && api.state() && api.state().index < api.state().steps - 1; i++) {
+			await vscode.commands.executeCommand('mentor.next', api.state().pending);
+		}
 		await vscode.commands.executeCommand('mentor.tour');
 		(result as { online: Record<string, unknown> }).online = { hint: hint.startsWith('Hint: '), hintKeepsTheAnswer: !/total\s*(=|is|becomes|will be)\s*0\b/i.test(hint), why: why.startsWith('Why: ') && /999|0/.test(why), whyKeepsTheFuture: !/(?<!line )\b6\b/i.test(why), tourAddedMoments: api.state().narrated > 2 };
 		console.log('mentor smoke online:', JSON.stringify({ hint, why }));
