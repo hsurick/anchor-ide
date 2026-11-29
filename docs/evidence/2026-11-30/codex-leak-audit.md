@@ -2,7 +2,7 @@
 
 ### 1. High — Forward jumps can skip every later question in their range
 
-**Path:** [extension.ts](/Users/rickhsu/dev/ide/editor/extensions/mentor/src/extension.ts:317), with jump controls in [panel.js](/Users/rickhsu/dev/ide/editor/extensions/mentor/media/panel.js:79) and [panel.js](/Users/rickhsu/dev/ide/editor/extensions/mentor/media/panel.js:94).
+**Path:** [extension.ts](../../../editor/extensions/mentor/src/extension.ts:317), with jump controls in [panel.js](../../../editor/extensions/mentor/media/panel.js:79) and [panel.js](../../../editor/extensions/mentor/media/panel.js:94).
 
 `goTo` finds the first unanswered question. If it is at the current step, it asks for that answer, then continues to the original target without checking for another unanswered question in between. This affects slider and timeline jumps, and can affect `over`, `out`, and “Jump to the Failure.”
 
@@ -12,7 +12,7 @@
 
 ### 2. High — “Record Again” reveals the pending run’s result without asking
 
-**Path:** [extension.ts](/Users/rickhsu/dev/ide/editor/extensions/mentor/src/extension.ts:425), [extension.ts](/Users/rickhsu/dev/ide/editor/extensions/mentor/src/extension.ts:432), [trace.ts](/Users/rickhsu/dev/ide/editor/extensions/mentor/src/trace.ts:358).
+**Path:** [extension.ts](../../../editor/extensions/mentor/src/extension.ts:425), [extension.ts](../../../editor/extensions/mentor/src/extension.ts:432), [trace.ts](../../../editor/extensions/mentor/src/trace.ts:358).
 
 `recordAgain` starts a replay with zero questions, then immediately displays a comparison based on function returns. It is available while a question is pending.
 
@@ -22,7 +22,7 @@
 
 ### 3. High — A previous record can supply the answer to a repeated question
 
-**Path:** [extension.ts](/Users/rickhsu/dev/ide/editor/extensions/mentor/src/extension.ts:366), [trace.ts](/Users/rickhsu/dev/ide/editor/extensions/mentor/src/trace.ts:204), [extension.ts](/Users/rickhsu/dev/ide/editor/extensions/mentor/src/extension.ts:274), [extension.ts](/Users/rickhsu/dev/ide/editor/extensions/mentor/src/extension.ts:665).
+**Path:** [extension.ts](../../../editor/extensions/mentor/src/extension.ts:366), [trace.ts](../../../editor/extensions/mentor/src/trace.ts:204), [extension.ts](../../../editor/extensions/mentor/src/extension.ts:274), [extension.ts](../../../editor/extensions/mentor/src/extension.ts:665).
 
 Attempts rotate question selection only when the candidate pool is larger than the configured question count. If the pool fits under the limit, the same questions recur. A previous “Show Record” exposes their actual answers.
 
@@ -32,7 +32,7 @@ Attempts rotate question selection only when the candidate pool is larger than t
 
 ### 4. Medium — An AI hint can give the answer and still allow a correct score
 
-**Path:** [extension.ts](/Users/rickhsu/dev/ide/editor/extensions/mentor/src/extension.ts:568), [prompts.ts](/Users/rickhsu/dev/ide/editor/extensions/mentor/src/prompts.ts:30), [panel.js](/Users/rickhsu/dev/ide/editor/extensions/mentor/media/panel.js:131).
+**Path:** [extension.ts](../../../editor/extensions/mentor/src/extension.ts:568), [prompts.ts](../../../editor/extensions/mentor/src/prompts.ts:30), [panel.js](../../../editor/extensions/mentor/media/panel.js:131).
 
 The hint prompt asks the model not to compute the answer, but the reply is displayed without checking it. The learner can submit the answer after reading the hint; the record notes AI help, but still marks the answer correct.
 
@@ -42,7 +42,7 @@ The hint prompt asks the model not to compute the answer, but the reply is displ
 
 ### 5. Medium — The AI tour receives future recorded values
 
-**Path:** [extension.ts](/Users/rickhsu/dev/ide/editor/extensions/mentor/src/extension.ts:598), [prompts.ts](/Users/rickhsu/dev/ide/editor/extensions/mentor/src/prompts.ts:45), with narration displayed in [panel.js](/Users/rickhsu/dev/ide/editor/extensions/mentor/media/panel.js:137).
+**Path:** [extension.ts](../../../editor/extensions/mentor/src/extension.ts:598), [prompts.ts](../../../editor/extensions/mentor/src/prompts.ts:45), with narration displayed in [panel.js](../../../editor/extensions/mentor/media/panel.js:137).
 
 The tour prompt includes future moments and their recorded locals, including return values. Its instruction not to mention future answers is not enforced. A tour sentence shown at an earlier step can therefore disclose a pending answer.
 
@@ -52,7 +52,7 @@ The tour prompt includes future moments and their recorded locals, including ret
 
 ### 6. Medium — Workspace AI settings can leave answer-giving AI available
 
-**Path:** [extension.ts](/Users/rickhsu/dev/ide/editor/extensions/mentor/src/extension.ts:48), [extension.ts](/Users/rickhsu/dev/ide/editor/extensions/mentor/src/extension.ts:139).
+**Path:** [extension.ts](../../../editor/extensions/mentor/src/extension.ts:48), [extension.ts](../../../editor/extensions/mentor/src/extension.ts:139).
 
 The add-on changes global settings. A workspace setting can override them, as the code comment acknowledges. That leaves editor suggestions or chat available during a check; their answers are not tracked as Mentor AI help.
 
@@ -62,7 +62,7 @@ The add-on changes global settings. A workspace setting can override them, as th
 
 ### 7. Low — The panel exposes full run length and the failure position in advance
 
-**Path:** [extension.ts](/Users/rickhsu/dev/ide/editor/extensions/mentor/src/extension.ts:88), [extension.ts](/Users/rickhsu/dev/ide/editor/extensions/mentor/src/extension.ts:114), [panel.js](/Users/rickhsu/dev/ide/editor/extensions/mentor/media/panel.js:89), [panel.js](/Users/rickhsu/dev/ide/editor/extensions/mentor/media/panel.js:94).
+**Path:** [extension.ts](../../../editor/extensions/mentor/src/extension.ts:88), [extension.ts](../../../editor/extensions/mentor/src/extension.ts:114), [panel.js](../../../editor/extensions/mentor/media/panel.js:89), [panel.js](../../../editor/extensions/mentor/media/panel.js:94).
 
 Future timeline depth is hidden while questions remain, but the panel still shows the full step count, slider range, and failure mark. These can reveal how much code runs after a pending control-flow question and where a failing run ends.
 
