@@ -14,6 +14,116 @@
     "onStartupFinished"
   ],
   "contributes": {
+    "commands": [
+      {
+        "command": "mentor.record",
+        "title": "Record and Replay Test at Cursor",
+        "category": "Mentor",
+        "icon": "$(play-circle)"
+      },
+      {
+        "command": "mentor.next",
+        "title": "Next Step",
+        "category": "Mentor",
+        "icon": "$(debug-step-into)",
+        "enablement": "mentor.replaying"
+      },
+      {
+        "command": "mentor.prev",
+        "title": "Previous Step",
+        "category": "Mentor",
+        "icon": "$(debug-step-back)",
+        "enablement": "mentor.replaying"
+      },
+      {
+        "command": "mentor.over",
+        "title": "Next Line in This Call",
+        "category": "Mentor",
+        "icon": "$(debug-step-over)",
+        "enablement": "mentor.replaying"
+      },
+      {
+        "command": "mentor.out",
+        "title": "Finish This Call",
+        "category": "Mentor",
+        "icon": "$(debug-step-out)",
+        "enablement": "mentor.replaying"
+      },
+      {
+        "command": "mentor.stop",
+        "title": "Stop Replay",
+        "category": "Mentor",
+        "icon": "$(debug-stop)",
+        "enablement": "mentor.replaying"
+      }
+    ],
+    "menus": {
+      "editor/title": [
+        {
+          "command": "mentor.prev",
+          "when": "mentor.replaying",
+          "group": "navigation@1"
+        },
+        {
+          "command": "mentor.over",
+          "when": "mentor.replaying",
+          "group": "navigation@2"
+        },
+        {
+          "command": "mentor.next",
+          "when": "mentor.replaying",
+          "group": "navigation@3"
+        },
+        {
+          "command": "mentor.out",
+          "when": "mentor.replaying",
+          "group": "navigation@4"
+        },
+        {
+          "command": "mentor.stop",
+          "when": "mentor.replaying",
+          "group": "navigation@5"
+        }
+      ]
+    },
+    "keybindings": [
+      {
+        "command": "mentor.next",
+        "key": "alt+]",
+        "when": "mentor.replaying"
+      },
+      {
+        "command": "mentor.prev",
+        "key": "alt+[",
+        "when": "mentor.replaying"
+      },
+      {
+        "command": "mentor.over",
+        "key": "alt+\\",
+        "when": "mentor.replaying"
+      },
+      {
+        "command": "mentor.out",
+        "key": "alt+shift+\\",
+        "when": "mentor.replaying"
+      },
+      {
+        "command": "mentor.stop",
+        "key": "escape",
+        "when": "mentor.replaying && editorTextFocus && !suggestWidgetVisible && !findWidgetVisible"
+      }
+    ],
+    "configuration": {
+      "title": "Code Mentor",
+      "properties": {
+        "mentor.pythonPath": {
+          "type": "string",
+          "default": "",
+          "scope": "resource",
+          "description": "Python interpreter with pytest installed, used to record tests. Empty: the Python add-on's interpreter, then .venv or venv in the project, then python3."
+        }
+      }
+    },
     "configurationDefaults": {
       "chat.disableAIFeatures": true
     }

@@ -1,0 +1,81 @@
+/*---------------------------------------------------------------------------------------------
+ *  Runs tracer/record.py on one pytest test in the user's own Python and reads back the steps.
+ *--------------------------------------------------------------------------------------------*/
+
+import * as vscode from 'vscode';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import { ExecFileException, execFile } from 'child_process';
+import { Step, parseSteps } from './trace';
+
+export interface Recording {
+	root: string;
+	/** pytest's id: `tests/test_x.py::TestClass::test_y`. */
+	nodeId: string;
+	uri: vscode.Uri;
+	selector: string;
+	steps: Step[];
+	/** The test failed or errored; the steps show what ran up to that point. */
+	failed: boolean;
+	output: string;
+}
+
+const TIMEOUT_MS = 120_000;
+
+/** Records `selector` (pytest's name for a test in `uri`). Says what went wrong and returns undefined if nothing was recorded. */
+export async function recordTest(context: vscode.ExtensionContext, uri: vscode.Uri, selector: string): Promise<Recording | undefined> {
+	const folder = vscode.workspace.getWorkspaceFolder(uri);
+	if (!folder) {
+		void vscode.window.showErrorMessage('Mentor: the test file must be inside the open folder.');
+		return undefined;
+	}
+	await vscode.workspace.saveAll(false); // record what is on screen, not the last save
+	const root = folder.uri.fsPath;
+	const nodeId = `${path.relative(root, uri.fsPath).split(path.sep).join('/')}::${selector}`;
+	const out = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'mentor-')), 'trace.jsonl');
+	const tracer = context.asAbsolutePath(path.join('tracer', 'record.py'));
+	const python = pythonPath(folder);
+
+	const result = await vscode.window.withProgress(
+		{ location: vscode.ProgressLocation.Notification, title: `Mentor: recording ${selector}…`, cancellable: true },
+		(_progress, token) => new Promise<{ err: ExecFileException | null; output: string }>(resolve => {
+			const child = execFile(python, [tracer, out, nodeId], { cwd: root, maxBuffer: 10 * 1024 * 1024, timeout: TIMEOUT_MS },
+				(err, stdout, stderr) => resolve({ err, output: `${stdout}\n${stderr}`.trim() }));
+			token.onCancellationRequested(() => child.kill());
+		}));
+
+	let steps: Step[] = [];
+	try {
+		steps = fs.existsSync(out) ? parseSteps(fs.readFileSync(out, 'utf8')) : [];
+	} finally {
+		fs.rmSync(path.dirname(out), { recursive: true, force: true });
+	}
+	if (steps.length === 0) {
+		const missing = result.err?.code === 'ENOENT' || /No module named pytest/.test(result.output);
+		const detail = missing
+			? `Python "${python}" was not found or has no pytest. Set "mentor.pythonPath" to a Python with pytest installed.`
+			: result.output.split('\n').slice(-5).join('\n') || result.err?.message || 'no output';
+		const choice = await vscode.window.showErrorMessage(`Mentor: nothing was recorded. ${detail}`, ...(missing ? ['Open Settings'] : []));
+		if (choice) {
+			await vscode.commands.executeCommand('workbench.action.openSettings', 'mentor.pythonPath');
+		}
+		return undefined;
+	}
+	const failed = !!result.err;
+	if (failed) {
+		// A failing test is still worth replaying: it shows how the code got to the failure
+		void vscode.window.showWarningMessage(`Mentor: ${selector} failed. Replaying what ran up to the failure.`);
+	}
+	return { root, nodeId, uri, selector, steps, failed, output: result.output };
+}
+
+/** The Python that runs the project's tests: our setting, then the Python add-on's, then a venv in the project, then python3. */
+export function pythonPath(folder: vscode.WorkspaceFolder): string {
+	const own = vscode.workspace.getConfiguration('mentor', folder).get<string>('pythonPath');
+	const msPython = vscode.workspace.getConfiguration('python', folder).get<string>('defaultInterpreterPath');
+	const bin = process.platform === 'win32' ? path.join('Scripts', 'python.exe') : path.join('bin', 'python');
+	const venv = ['.venv', 'venv'].map(dir => path.join(folder.uri.fsPath, dir, bin)).find(candidate => fs.existsSync(candidate));
+	const chosen = own || (msPython && msPython !== 'python' ? msPython : '') || venv || (process.platform === 'win32' ? 'python' : 'python3');
+	return chosen.replace('${workspaceFolder}', folder.uri.fsPath);
+}

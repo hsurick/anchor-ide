@@ -1,0 +1,17 @@
+# Replay a recorded test
+
+**What the user sees:** a "Replay with Mentor" link above every pytest test. Clicking it records the test and opens the first line it ran, highlighted. Buttons in the editor title (and keys) step through the run:
+
+| Key | Does |
+|---|---|
+| `Alt+]` | Next step, into calls |
+| `Alt+[` | Back one step |
+| `Alt+\` | Next line in this call, skipping over the calls it makes |
+| `Alt+Shift+\` | Finish this call and go back to the caller |
+| `Esc` | Stop |
+
+The status bar shows the step number and the function. A failing test still replays up to the failure. If Python or pytest is missing, the error offers to open the `mentor.pythonPath` setting.
+
+**How to check:** `extensions/mentor/test.sh` records `test_running_total` from the sample through the code lens's command and steps forward, over, out and back.
+
+**Where the code is:** `editor/extensions/mentor/src/extension.ts` (replay), `src/recorder.ts` (runs the recorder), `src/trace.ts` (step logic).

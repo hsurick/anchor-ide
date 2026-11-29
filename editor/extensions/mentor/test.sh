@@ -10,5 +10,5 @@ pnpm exec gulp compile-extension:mentor >/dev/null
 T=$PWD/.build/mt; rm -rf "$T"
 SAMPLE=$T/sample; mkdir -p "$T"; cp -R "$E/sample" "$SAMPLE" 2>/dev/null || mkdir -p "$SAMPLE"
 ./scripts/code.sh --extensionDevelopmentPath="$E" --extensionTestsPath="$E/out/test/smoke.js" \
-	--user-data-dir="$T/ud" --extensions-dir="$T/ed" --disable-workspace-trust "$SAMPLE" "$@"
+	--user-data-dir="$T/ud" --extensions-dir="$T/ed" --disable-workspace-trust "$SAMPLE" "$@" > "$T/log.txt" 2>&1 || { grep -A30 -E "AssertionError|Error:" "$T/log.txt" | grep -v "^\[" | head -60; echo "smoke test FAILED, full log: $T/log.txt"; exit 1; }
 echo "smoke test passed"

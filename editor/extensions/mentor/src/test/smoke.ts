@@ -9,7 +9,19 @@ import * as vscode from 'vscode';
 export async function run(): Promise<void> {
 	const extension = vscode.extensions.getExtension('codementor.mentor');
 	assert.ok(extension, 'the mentor add-on is not built in');
-	await extension.activate();
+	const api = await extension.activate();
+	const root = vscode.workspace.workspaceFolders![0].uri.fsPath;
+	await vscode.workspace.getConfiguration('mentor').update('pythonPath', path.join(extension.extensionPath, '.venv', 'bin', 'python'), vscode.ConfigurationTarget.Global);
+	const at = () => {
+		const s = api.state();
+		return s && `${s.index}:${s.func}:${s.line}${s.event === 'return' ? 'r' : ''}`;
+	};
+	const run = async (...commands: string[]) => {
+		for (const command of commands) {
+			await vscode.commands.executeCommand(command);
+		}
+		return at();
+	};
 
 	const product = JSON.parse(fs.readFileSync(path.join(vscode.env.appRoot, 'product.json'), 'utf8'));
 	const result: Record<string, unknown> = {
@@ -19,10 +31,38 @@ export async function run(): Promise<void> {
 		aiHiddenByDefault: vscode.workspace.getConfiguration('chat').inspect('disableAIFeatures')?.defaultValue,
 	};
 
+	// 2.2 Replay: record from a code lens's arguments, then step forward, over, out and back
+	const testFile = vscode.Uri.file(path.join(root, 'test_calc.py'));
+	await vscode.workspace.openTextDocument(testFile);
+	const lenses = await vscode.commands.executeCommand<vscode.CodeLens[]>('vscode.executeCodeLensProvider', testFile);
+	result.lenses = lenses.filter(l => l.command?.command === 'mentor.record').map(l => l.command!.arguments![1]);
+	await vscode.commands.executeCommand('mentor.record', testFile, 'test_running_total');
+	result.replay = {
+		start: at(),
+		highlighted: vscode.window.activeTextEditor?.document.fileName.endsWith('test_calc.py'),
+		next3: await run('mentor.next', 'mentor.next', 'mentor.next'),
+		overTheCallToAdd: await run('mentor.over'),
+		out: await run('mentor.out'),
+		back: await run('mentor.prev'),
+		pastTheEnd: await run('mentor.next', 'mentor.next', 'mentor.next'),
+		stopped: await run('mentor.stop'),
+	};
+
 	assert.deepStrictEqual(result, {
 		appName: 'Code Mentor',
 		store: 'https://open-vsx.org/vscode/gallery',
 		copilotLoaded: false,
 		aiHiddenByDefault: true,
+		lenses: ['test_running_total', 'TestAdd::test_add'],
+		replay: {
+			start: '0:test_running_total:5',
+			highlighted: true,
+			next3: '3:running_total:8',
+			overTheCallToAdd: '6:running_total:7',
+			out: '17:test_running_total:5r',
+			back: '16:running_total:9r',
+			pastTheEnd: '17:test_running_total:5r',
+			stopped: undefined,
+		},
 	});
 }
