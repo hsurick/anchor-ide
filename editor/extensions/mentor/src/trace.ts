@@ -330,3 +330,21 @@ export function matchingStep(before: Step[], at: number, after: Step[]): number 
 	}
 	return Math.min(at, after.length - 1);
 }
+
+/** For the call on screen: every value each variable has held so far, oldest first, with the line that produced it. */
+export function valueHistory(steps: Step[], index: number): { name: string; values: { line: number; value: string }[] }[] {
+	const frame = steps[index].frame;
+	const mine = steps.slice(0, index + 1).filter(s => s.frame === frame);
+	const history = new Map<string, { line: number; value: string }[]>();
+	mine.forEach((step, i) => {
+		for (const [name, value] of Object.entries(step.locals)) {
+			const seen = history.get(name) ?? [];
+			if (name !== 'return' && seen.at(-1)?.value !== value) {
+				// A new value was produced by the line that ran just before; arguments arrive on the `def` line
+				seen.push({ line: i === 0 ? step.def_line : mine[i - 1].line, value });
+				history.set(name, seen);
+			}
+		}
+	});
+	return [...history].map(([name, values]) => ({ name, values }));
+}

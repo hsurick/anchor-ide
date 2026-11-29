@@ -3,7 +3,7 @@
 import * as assert from 'assert';
 import { test } from 'node:test';
 import { explainPrompt, parseTour, redact } from '../prompts';
-import { Step, callStack, callVisuals, changes, compareRuns, matchingStep, findQuestions, inlineValues, isCorrect, loopBlock, testAt } from '../trace';
+import { Step, callStack, callVisuals, changes, compareRuns, matchingStep, valueHistory, findQuestions, inlineValues, isCorrect, loopBlock, testAt } from '../trace';
 
 function step(line: number, locals: Record<string, string>, extra: Partial<Step> = {}): Step {
 	return { file: 'f.py', line, func: 'f', event: 'line', locals, frame: 1, depth: 0, def_line: 1, caller: null, ...extra };
@@ -117,4 +117,12 @@ test('a new recording is compared with the old one', () => {
 	assert.deepStrictEqual(compareRuns([ret('add', '1')], [step(9, {}, { event: 'return', func: 'add', raised: 'ValueError: x' })]), 'add() now raises ValueError: x (it returned 1 before).');
 	assert.deepStrictEqual(compareRuns([ret('add', '1')], [ret('add', '1')]), 'Same results as before your edit.');
 	assert.deepStrictEqual(matchingStep(loop, 4, [loop[0], ...loop]), 5);
+});
+
+test('value history lists each value a variable held, with the line that produced it', () => {
+	assert.deepStrictEqual(valueHistory(loop, 6), [
+		{ name: 'xs', values: [{ line: 1, value: '[1, 2]' }] },
+		{ name: 'total', values: [{ line: 2, value: '0' }, { line: 4, value: '1' }, { line: 4, value: '3' }] },
+		{ name: 'x', values: [{ line: 3, value: '1' }, { line: 3, value: '2' }] },
+	]);
 });

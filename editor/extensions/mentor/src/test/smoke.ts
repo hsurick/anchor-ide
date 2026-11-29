@@ -48,7 +48,12 @@ export async function run(): Promise<void> {
 		out: await run('mentor.out'),
 		back: await run('mentor.prev'),
 		valuesAtTheLastLoopCheck: (await run('mentor.prev', 'mentor.prev'), api.state().inline),
-		panelAtTheLastLoopCheck: (({ index, total, values, changes, stack }) => ({ index, total, values, changes, stack }))(api.panel()),
+		panelAtTheLastLoopCheck: (({ index, total, values, changes, stack, history }) => ({ index, total, values, changes, stack, history }))(api.panel()),
+		hoverOnTotal: await (async () => {
+			const editor = vscode.window.activeTextEditor!;
+			const hovers = await vscode.commands.executeCommand<vscode.Hover[]>('vscode.executeHoverProvider', editor.document.uri, new vscode.Position(5, 6));
+			return hovers.flatMap(h => h.contents.map(c => (c as vscode.MarkdownString).value)).find(v => v.includes('so far'))?.split('\n').filter(l => l.startsWith('line'));
+		})(),
 		visualsAtTheLastLoopCheck: api.state().visuals,
 		visualsInsideAdd: (await run('mentor.prev', 'mentor.prev'), api.state().visuals),
 		visualsInTheTest: (await run('mentor.out', 'mentor.out'), api.state().visuals),
@@ -154,7 +159,12 @@ export async function run(): Promise<void> {
 				values: [{ name: 'xs', value: '[1, 2, 3]' }, { name: 'total', value: '6' }, { name: 'x', value: '3' }],
 				changes: [{ name: 'total', before: '3', after: '6' }],
 				stack: [{ func: 'test_running_total', file: 'test_calc.py', line: 5, index: 0 }, { func: 'running_total', file: 'calc.py', line: 7, index: 14 }],
+				history: [
+					{ name: 'total', values: [{ line: 6, value: '0' }, { line: 8, value: '1' }, { line: 8, value: '3' }, { line: 8, value: '6' }] },
+					{ name: 'x', values: [{ line: 7, value: '1' }, { line: 7, value: '2' }, { line: 7, value: '3' }] },
+				],
 			},
+			hoverOnTotal: ['line 6    0', 'line 8    1', 'line 8    3', 'line 8    6'],
 			visualsAtTheLastLoopCheck: { blocks: 2, arrows: 0, drawn: 2 }, // loop table, and "called from test_calc.py"
 			visualsInsideAdd: { blocks: 0, arrows: 1, drawn: 1 }, // arrow from the call in running_total
 			visualsInTheTest: { blocks: 0, arrows: 0, drawn: 0 },

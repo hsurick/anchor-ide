@@ -12,7 +12,7 @@ import { Provider, ask as askAi } from './ai';
 import { explainPrompt, numberedSource, parseTour, tourPrompt } from './prompts';
 import { newRecord, saveRecord, SessionRecord } from './record';
 import { MentorPanel, PanelState } from './panel';
-import { Block, Question, Step, callStack, callVisuals, changes, compareRuns, matchingStep, findQuestions, loopBlock, inlineValues, isCorrect, nextInFrame, stepOut, testAt, testSelectors } from './trace';
+import { Block, Question, Step, callStack, callVisuals, changes, compareRuns, matchingStep, valueHistory, findQuestions, loopBlock, inlineValues, isCorrect, nextInFrame, stepOut, testAt, testSelectors } from './trace';
 
 interface Answer {
 	question: Question;
@@ -84,6 +84,7 @@ export function activate(context: vscode.ExtensionContext) {
 				? [{ name: step.raised ? 'raised' : 'returns', value: step.raised ?? step.locals.return }]
 				: Object.entries(step.locals).map(([name, value]) => ({ name, value })),
 			changes: changes(s.steps, s.index),
+			history: valueHistory(s.steps, s.index).filter(h => h.values.length > 1).map(h => ({ name: h.name, values: h.values.slice(-8) })),
 			// A tour sentence could give the answer away, so it waits until the prediction is made
 			narration: pending && !/^(Hint|Why): /.test(s.narration.get(s.index) ?? '') ? undefined : s.narration.get(s.index),
 			canExplain: aiProvider() !== 'off',
@@ -506,7 +507,27 @@ export function activate(context: vscode.ExtensionContext) {
 		void vscode.window.showInformationMessage(added ? `Mentor: tour ready, ${added} moments narrated in the Mentor panel. Step through to read them.` : 'Mentor: the AI reply could not be read as a tour. Try again.');
 	};
 
+	// Hovering a variable during a replay shows every value it has held in this call so far
+	const hovers: vscode.HoverProvider = {
+		provideHover: (document, position) => {
+			const s = session;
+			const range = document.getWordRangeAtPosition(position, /[A-Za-z_]\w*/);
+			if (!s || !range || s.steps[s.index].file !== document.uri.fsPath) {
+				return undefined;
+			}
+			const name = document.getText(range);
+			const history = valueHistory(s.steps, s.index).find(h => h.name === name);
+			if (!history) {
+				return undefined;
+			}
+			const markdown = new vscode.MarkdownString(`**${name}** in this call of \`${s.steps[s.index].func}()\`, so far:\n\n`);
+			markdown.appendCodeblock(history.values.slice(-12).map(v => `line ${String(v.line).padEnd(4)} ${v.value}`).join('\n'), 'text');
+			return new vscode.Hover(markdown, range);
+		},
+	};
+
 	context.subscriptions.push(
+		vscode.languages.registerHoverProvider({ language: 'python', scheme: 'file' }, hovers),
 		vscode.commands.registerCommand('mentor.explain', explain),
 		vscode.commands.registerCommand('mentor.recordAgain', recordAgain),
 		vscode.workspace.onDidSaveTextDocument(onSave),
