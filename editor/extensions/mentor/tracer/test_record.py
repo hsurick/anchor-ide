@@ -199,3 +199,16 @@ def test_fetch():
         steps = record(tmp_path / str(i), source, "test_fetch", env)
         ends = [("await" if s.get("awaiting") else s["locals"].get("return")) for s in steps if s["func"] == "fetch" and s["event"] == "return"]
         assert ends == ["await", "42"], env
+
+
+def test_a_switched_off_plugin_does_not_stop_recording(tmp_path):
+    import importlib.util
+    import pytest as _pytest
+
+    if not importlib.util.find_spec("pytest_cov"):
+        _pytest.skip("pytest-cov is not installed in this Python")
+    source = "def add(a, b):\n    return a + b\n\ndef test_add():\n    assert add(1, 2) == 3\n"
+    (tmp_path / "proj").mkdir()
+    (tmp_path / "proj" / "pyproject.toml").write_text('[tool.pytest.ini_options]\naddopts = "-p no:pytest_cov -p no:xdist"\n')
+    steps = record(tmp_path, source, "test_add")
+    assert [s["func"] for s in steps if s["event"] == "return"] == ["add", "test_add"]

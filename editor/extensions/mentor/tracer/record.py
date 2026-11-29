@@ -17,7 +17,8 @@ import re
 import reprlib
 import sys
 
-CO_GENERATOR, CO_COROUTINE, CO_ITERABLE_COROUTINE = 0x20, 0x80, 0x100
+CO_GENERATOR, CO_COROUTINE, CO_ITERABLE_COROUTINE, CO_ASYNC_GENERATOR = 0x20, 0x80, 0x100, 0x200
+# shortcut: an async generator's yields and awaits both count as pauses; telling them apart needs the bytecode
 MAX_STEPS = 20_000  # shortcut: hard cap keeps trace files small; make configurable if real tests hit it
 MAX_REPR = 120
 
@@ -176,7 +177,7 @@ def trace_with_monitoring(rec, run):
     mon.register_callback(tool, E.PY_RETURN, on_return)
     def on_yield(code, offset, value):
         # A coroutine "yields" when it pauses at an await; a generator yields a value
-        coroutine = code.co_flags & (CO_COROUTINE | CO_ITERABLE_COROUTINE)
+        coroutine = code.co_flags & (CO_COROUTINE | CO_ITERABLE_COROUTINE | CO_ASYNC_GENERATOR)
         rec.step(sys._getframe(1), "return", returned=value, yielded=not coroutine, awaiting=bool(coroutine))
 
     mon.register_callback(tool, E.PY_YIELD, on_yield)
@@ -209,8 +210,8 @@ def trace_with_settrace(rec, run):
             raised = pending.pop(frame, None)
             # settrace reports a return of None both for "return None" and for an exception leaving the frame,
             # and calls a pause (a yield, or an await in a coroutine) a "return" too: the last instruction tells them apart
-            paused = frame.f_code.co_flags & (CO_GENERATOR | CO_COROUTINE | CO_ITERABLE_COROUTINE) and raised is None and not finished(frame)
-            coroutine = frame.f_code.co_flags & (CO_COROUTINE | CO_ITERABLE_COROUTINE)
+            paused = frame.f_code.co_flags & (CO_GENERATOR | CO_COROUTINE | CO_ITERABLE_COROUTINE | CO_ASYNC_GENERATOR) and raised is None and not finished(frame)
+            coroutine = frame.f_code.co_flags & (CO_COROUTINE | CO_ITERABLE_COROUTINE | CO_ASYNC_GENERATOR)
             rec.step(frame, "return", returned=arg, raised=raised if arg is None and not paused else None,
                      yielded=bool(paused and not coroutine), awaiting=bool(paused and coroutine))
         return local_trace
@@ -238,17 +239,22 @@ def main():
     import pytest
 
     args = ["-q", "-p", "no:cacheprovider", node_id]
+    extra = []
     import importlib.util
 
     if importlib.util.find_spec("pytest_cov"):
         # Coverage installs its own tracer, which replaces ours on Pythons before 3.12; a replay doesn't need it
-        args.append("--no-cov")
+        extra.append("--no-cov")
     if importlib.util.find_spec("xdist"):
         # pytest-xdist (addopts "-n auto") runs tests in worker processes the recorder can't see: run here instead
-        args += ["-n", "0"]
+        extra += ["-n", "0"]
 
     def run():
-        return pytest.main(args)
+        code = pytest.main(args + extra)
+        if extra and int(code) == 4:
+            # A usage error: the plugin is installed but switched off for this project, so its option is unknown
+            code = pytest.main(args)
+        return code
 
     use_monitoring = hasattr(sys, "monitoring") and not os.environ.get("MENTOR_SETTRACE")
     try:
