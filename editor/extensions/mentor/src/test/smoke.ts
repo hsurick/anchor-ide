@@ -93,6 +93,17 @@ export async function run(): Promise<void> {
 		gitIgnored: fs.readFileSync(path.join(root, '.mentor', 'records', '.gitignore'), 'utf8').includes('*'),
 	};
 
+	// Where a value came from, and the lines a test never ran
+	await vscode.workspace.getConfiguration('mentor').update('questionsPerSession', 0, vscode.ConfigurationTarget.Global);
+	await vscode.commands.executeCommand('mentor.record', vscode.Uri.file(path.join(root, 'test_cart.py')), 'test_coupon_applies_to_one_item');
+	await run('mentor.next', 'mentor.next', 'mentor.next', 'mentor.next', 'mentor.next', 'mentor.next', 'mentor.next', 'mentor.next', 'mentor.next', 'mentor.next');
+	const before = at();
+	await vscode.commands.executeCommand('mentor.whereSet', 'line');
+	const origin = at();
+	await vscode.commands.executeCommand('mentor.toggleUnrun');
+	result.cart = { before, origin, unrun: api.state()?.unrun };
+	await vscode.commands.executeCommand('mentor.stop');
+
 	// A failing test: pytest's explanation, and the jump to where it raised
 	await vscode.workspace.getConfiguration('mentor').update('questionsPerSession', 0, vscode.ConfigurationTarget.Global);
 	await vscode.commands.executeCommand('mentor.record', vscode.Uri.file(path.join(root, 'test_cart.py')), 'test_three_pens_cost_thirty_cents');
@@ -196,6 +207,7 @@ export async function run(): Promise<void> {
 			],
 		},
 		verdictShownInsideTheCall: true,
+		cart: { before: '10:cart_total:16', origin: '6:cart_total:15', unrun: [6] },
 		failingTest: {
 			errors: ['AssertionError: assert 0.30000000000000004 == 0.3'],
 			at: '9:test_three_pens_cost_thirty_cents:22r',

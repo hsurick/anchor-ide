@@ -13,7 +13,7 @@ import { Provider, ask as askAi } from './ai';
 import { explainPrompt, numberedSource, parseTour, tourPrompt } from './prompts';
 import { historyMarkdown, loadRecords, newRecord, saveRecord, SessionRecord, totals } from './record';
 import { MentorPanel, PanelState } from './panel';
-import { Block, Question, Step, callStack, callVisuals, changes, compareRuns, failureStep, matchingStep, pytestErrors, testsInTerminalLine, valueHistory, findQuestions, loopBlock, inlineValues, isCorrect, nextInFrame, stepOut, testAt, testSelectors } from './trace';
+import { Block, Question, Step, callStack, callVisuals, changes, compareRuns, failureStep, matchingStep, pytestErrors, testsInTerminalLine, unrunLines, valueHistory, valueOrigin, findQuestions, loopBlock, inlineValues, isCorrect, nextInFrame, stepOut, testAt, testSelectors } from './trace';
 
 interface Answer {
 	question: Question;
@@ -32,6 +32,8 @@ interface Session {
 	saved?: { file: string; record: SessionRecord };
 	/** After "Record Again": how this run differs from the one before the edit. */
 	comparison?: string;
+	/** Dim the lines this run never reached. */
+	showUnrun?: boolean;
 	/** Offered "Record Again" already after a save in this session. */
 	offeredAgain?: boolean;
 	/** AI text per step index: tour sentences, explanations and hints. */
@@ -151,6 +153,7 @@ export function activate(context: vscode.ExtensionContext) {
 		backgroundColor: new vscode.ThemeColor('inputValidation.errorBackground'),
 		isWholeLine: true,
 	});
+	const unrunDeco = vscode.window.createTextEditorDecorationType({ opacity: '0.4' });
 	const rightDeco = vscode.window.createTextEditorDecorationType({
 		after: { color: new vscode.ThemeColor('testing.iconPassed'), margin: '0 0 0 2em' },
 	});
@@ -174,6 +177,7 @@ export function activate(context: vscode.ExtensionContext) {
 			editor.setDecorations(errorDeco, []);
 			editor.setDecorations(wrongDeco, []);
 			editor.setDecorations(askDeco, []);
+			editor.setDecorations(unrunDeco, []);
 		}
 	};
 
@@ -208,6 +212,9 @@ export function activate(context: vscode.ExtensionContext) {
 		editor.setDecorations(trailDeco, values.filter(v => !v.current && !verdicts.has(v.line)).map(at));
 		editor.setDecorations(rightDeco, verdictsOn(true));
 		editor.setDecorations(wrongDeco, verdictsOn(false));
+		if (s.showUnrun) {
+			editor.setDecorations(unrunDeco, unrunIn(s, step.file, editor.document.getText()).map(n => editor.document.lineAt(n - 1).range));
+		}
 		const pending = pendingQuestion(s);
 		editor.setDecorations(askDeco, pending ? [{ range: new vscode.Range(line.range.end, line.range.end), renderOptions: { after: { contentText: `❓ ${askText(pending)}  (Alt+] to answer)` } } }] : []);
 		editor.selection = new vscode.Selection(line.range.start, line.range.start);
@@ -344,6 +351,36 @@ export function activate(context: vscode.ExtensionContext) {
 			return;
 		}
 		await goTo(at);
+	};
+
+	// Back to the step that gave a variable its current value (or, for an argument, to the call that passed it)
+	const whereSet = async (given?: unknown) => {
+		const s = session;
+		const editor = vscode.window.activeTextEditor;
+		const word = editor && editor.document.getWordRangeAtPosition(editor.selection.active, /[A-Za-z_]\w*/);
+		const name = typeof given === 'string' ? given : word && editor!.document.getText(word);
+		if (!s || !name) {
+			return;
+		}
+		const origin = valueOrigin(s.steps, s.index, name);
+		if (origin === -1) {
+			void vscode.window.showInformationMessage(`Mentor: ${name} has had this value since the run started here.`);
+			return;
+		}
+		await goTo(origin);
+	};
+
+	const toggleUnrun = async () => {
+		const s = session;
+		if (!s) {
+			return;
+		}
+		if (!s.showUnrun && [...s.questions.keys()].some(i => !s.answers.has(i))) {
+			void vscode.window.showInformationMessage('Mentor: make your predictions first. Showing the lines that never run would give away which way the code goes.');
+			return;
+		}
+		s.showUnrun = !s.showUnrun;
+		await show();
 	};
 
 	const recordAgain = async () => {
@@ -554,6 +591,11 @@ export function activate(context: vscode.ExtensionContext) {
 			}
 			const markdown = new vscode.MarkdownString(`**${name}** in this call of \`${s.steps[s.index].func}()\`, so far:\n\n`);
 			markdown.appendCodeblock(history.values.slice(-12).map(v => `line ${String(v.line).padEnd(4)} ${v.value}`).join('\n'), 'text');
+			if (valueOrigin(s.steps, s.index, name) >= 0) {
+				markdown.appendMarkdown(`[$(arrow-left) Go back to where it got this value](command:mentor.whereSet?${encodeURIComponent(JSON.stringify([name]))})`);
+				markdown.isTrusted = { enabledCommands: ['mentor.whereSet'] };
+				markdown.supportThemeIcons = true;
+			}
 			return new vscode.Hover(markdown, range);
 		},
 	};
@@ -611,6 +653,8 @@ export function activate(context: vscode.ExtensionContext) {
 		vscode.commands.registerCommand('mentor.explain', explain),
 		vscode.commands.registerCommand('mentor.recordAgain', recordAgain),
 		vscode.commands.registerCommand('mentor.toFailure', toFailure),
+		vscode.commands.registerCommand('mentor.whereSet', whereSet),
+		vscode.commands.registerCommand('mentor.toggleUnrun', toggleUnrun),
 		vscode.workspace.onDidSaveTextDocument(onSave),
 		vscode.commands.registerCommand('mentor.tour', tour),
 		vscode.window.registerWebviewViewProvider(MentorPanel.viewId, panel),
@@ -620,7 +664,7 @@ export function activate(context: vscode.ExtensionContext) {
 		vscode.commands.registerCommand('mentor.setupAgentHook', () => setupAgentHook(context)),
 		vscode.commands.registerCommand('mentor.sessionForFile', sessionForFile),
 		{ dispose: () => void restoreAi() },
-		lineDeco, valueDeco, trailDeco, rightDeco, wrongDeco, askDeco, errorDeco, status,
+		lineDeco, valueDeco, trailDeco, rightDeco, wrongDeco, askDeco, errorDeco, unrunDeco, status,
 		vscode.languages.registerCodeLensProvider({ language: 'python', scheme: 'file' }, lenses),
 		vscode.commands.registerCommand('mentor.record', recordAtCursor),
 		vscode.commands.registerCommand('mentor.next', next),
@@ -654,9 +698,16 @@ export function activate(context: vscode.ExtensionContext) {
 			narrated: session.narration.size,
 			comparison: session.comparison,
 			failed: session.recording.failed,
+			unrun: session.showUnrun ? unrunIn(session, session.steps[session.index].file, fs.readFileSync(session.steps[session.index].file, 'utf8')) : undefined,
 			answers: [...session.answers.values()].map(a => ({ variable: a.question.variable, predicted: a.predicted, actual: a.question.actual, correct: a.correct })),
 		},
 	};
+}
+
+/** Lines of `file` inside the functions this run called that the run never reached. */
+function unrunIn(s: Session, file: string, source: string): number[] {
+	const mine = s.steps.filter(x => x.file === file);
+	return unrunLines(source, mine.map(x => x.def_line), new Set(mine.map(x => x.line)));
 }
 
 function aiProvider(): Provider | 'off' {

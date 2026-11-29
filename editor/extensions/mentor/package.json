@@ -104,6 +104,19 @@
         "title": "Jump to the Failure",
         "category": "Mentor",
         "enablement": "mentor.replaying"
+      },
+      {
+        "command": "mentor.whereSet",
+        "title": "Go Back to Where This Value Was Set",
+        "category": "Mentor",
+        "enablement": "mentor.replaying"
+      },
+      {
+        "command": "mentor.toggleUnrun",
+        "title": "Dim Lines This Test Never Ran",
+        "category": "Mentor",
+        "enablement": "mentor.replaying",
+        "icon": "$(eye-closed)"
       }
     ],
     "menus": {
@@ -151,6 +164,16 @@
           "command": "mentor.sessionForFile",
           "when": "resourceExtname == .py && !mentor.replaying",
           "group": "mentor@1"
+        },
+        {
+          "command": "mentor.whereSet",
+          "when": "mentor.replaying",
+          "group": "mentor@1"
+        },
+        {
+          "command": "mentor.toggleUnrun",
+          "when": "mentor.replaying",
+          "group": "mentor@2"
         }
       ]
     },

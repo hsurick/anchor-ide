@@ -369,3 +369,52 @@ export function failureStep(steps: Step[]): number {
 export function pytestErrors(output: string): string[] {
 	return output.split('\n').filter(line => /^E\s/.test(line)).map(line => line.slice(1).trim()).filter(Boolean).slice(0, 8);
 }
+
+/**
+ * The step that gave `name` the value it has at `index`: the line that ran just before it changed in this call.
+ * If it arrived as an argument, the caller's step that made the call. -1 if it can't be traced.
+ */
+export function valueOrigin(steps: Step[], index: number, name: string): number {
+	const frame = steps[index].frame;
+	const value = steps[index].locals[name];
+	if (value === undefined) {
+		return -1;
+	}
+	for (let j = index - 1; j >= 0; j--) {
+		if (steps[j].frame === frame && steps[j].locals[name] !== value) {
+			return j; // the line at j ran and produced the value seen from the next step on
+		}
+	}
+	// The value was there from the call's first step: an argument. The caller's last step before the call made it.
+	const first = steps.findIndex(s => s.frame === frame);
+	return first > 0 ? first - 1 : -1;
+}
+
+/** Code lines inside the functions this run called that never ran: what this test doesn't exercise. 1-based. */
+export function unrunLines(source: string, defLines: number[], ranLines: Set<number>): number[] {
+	const lines = source.split('\n');
+	const indentOf = (text: string) => text.length - text.trimStart().length;
+	const unrun: number[] = [];
+	for (const def of new Set(defLines)) {
+		const header = lines[def - 1];
+		if (header === undefined) {
+			continue;
+		}
+		const indent = indentOf(header);
+		for (let i = def; i < lines.length; i++) {
+			const text = lines[i];
+			const code = text.trim();
+			if (code === '' || code.startsWith('#')) {
+				continue;
+			}
+			if (indentOf(text) <= indent) {
+				break;
+			}
+			// Lines that never get a step of their own: `else:`/`try:`/`finally:`, docstrings and continuation lines
+			if (!ranLines.has(i + 1) && !/^(else|try|finally)\s*:/.test(code) && !/^["')\]}]/.test(code)) {
+				unrun.push(i + 1);
+			}
+		}
+	}
+	return unrun.sort((a, b) => a - b);
+}

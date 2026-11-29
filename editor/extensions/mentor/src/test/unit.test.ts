@@ -3,7 +3,7 @@
 import * as assert from 'assert';
 import { test } from 'node:test';
 import { explainPrompt, parseTour, redact } from '../prompts';
-import { Step, callStack, callVisuals, changes, compareRuns, matchingStep, testsInTerminalLine, valueHistory, findQuestions, inlineValues, isCorrect, loopBlock, testAt } from '../trace';
+import { Step, callStack, callVisuals, changes, compareRuns, matchingStep, testsInTerminalLine, unrunLines, valueHistory, valueOrigin, findQuestions, inlineValues, isCorrect, loopBlock, testAt } from '../trace';
 
 function step(line: number, locals: Record<string, string>, extra: Partial<Step> = {}): Step {
 	return { file: 'f.py', line, func: 'f', event: 'line', locals, frame: 1, depth: 0, def_line: 1, caller: null, ...extra };
@@ -136,4 +136,17 @@ test('pytest test names in terminal output become links', () => {
 	assert.deepStrictEqual(testsInTerminalLine('test_x.py::test_y[1-2] PASSED').map(t => t.selector), ['test_y']);
 	assert.deepStrictEqual(testsInTerminalLine('nothing here.py'), []);
 	assert.deepStrictEqual(testsInTerminalLine('tests/test_café.py::test_añadir PASSED').map(t => t.file + ' ' + t.selector), ['tests/test_café.py test_añadir']);
+});
+
+test('a value can be traced back to the line that set it, or to the call that passed it', () => {
+	assert.deepStrictEqual(valueOrigin(loop, 6, 'total'), 4); // total = 3 came from line 4 on its second run
+	assert.deepStrictEqual(valueOrigin(loop, 6, 'xs'), -1); // an argument of the first call has no caller
+	const call = [step(5, { items: '[1]' }, { frame: 1 }), step(2, { n: '[1]' }, { frame: 2, def_line: 1 })];
+	assert.deepStrictEqual(valueOrigin(call, 1, 'n'), 0);
+	assert.deepStrictEqual(valueOrigin(call, 1, 'missing'), -1);
+});
+
+test('lines this run never reached, inside the functions it called', () => {
+	const source = ['def f(x):', '    if x:', '        return 1', '    else:', '        return 2', '', 'def g():', '    pass'].join('\n');
+	assert.deepStrictEqual(unrunLines(source, [1], new Set([2, 3])), [5]);
 });
