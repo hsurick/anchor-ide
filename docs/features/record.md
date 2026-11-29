@@ -7,7 +7,7 @@
 **Where the code is:** `editor/extensions/mentor/tracer/record.py`.
 
 **Notes**
-- Python 3.12+ uses `sys.monitoring`, which only fires events for project code. Older Pythons fall back to `sys.settrace`. Set `MENTOR_SETTRACE=1` to force the fallback.
+- Python 3.12+ uses `sys.monitoring`: line and return events are switched on only for project code, so library code runs at almost full speed. Older Pythons fall back to `sys.settrace`. Set `MENTOR_SETTRACE=1` to force the fallback.
 - Checked on Python 3.9 (macOS's own `python3`), 3.10, 3.11, 3.12 and 3.13: the recorder's tests pass on each; up to 3.11 use the fallback. On 3.10 the same test takes 0.31 s plain and 0.75 s recorded.
 - Speed, measured 2026-11-30 on a test that parses 60,000 lines: 0.24 s plain pytest, 0.6 s recorded (2.5x). The first build took 4.3 s (17x): most of that was `repr()` of big lists, now cut short as they're built.
 - A call that ends in an exception gets `"raised": "ZeroDivisionError: division by zero"` instead of a return value.
