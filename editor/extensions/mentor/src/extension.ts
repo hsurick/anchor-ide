@@ -6,7 +6,7 @@
 import * as vscode from 'vscode';
 import * as path from 'path';
 import * as fs from 'fs';
-import { recordTest, Recording } from './recorder';
+import { RECORD_TIMEOUT_MS, recordTest, Recording } from './recorder';
 import { EXCLUDE, setupAgentHook, testsFor, watchAgentEdits } from './agent';
 import { copySummary, postSummary } from './share';
 import { continuePractice, openSample, setupPython } from './setup';
@@ -428,6 +428,9 @@ export function activate(context: vscode.ExtensionContext) {
 		await vscode.commands.executeCommand('setContext', 'mentor.replaying', true);
 		panel.reveal();
 		await show();
+		if (recording.timedOut) {
+			void vscode.window.showWarningMessage(`Mentor: ${selector} was still running after ${Math.round(RECORD_TIMEOUT_MS / 60_000)} minutes, so it was stopped. The replay shows what ran until then.`);
+		}
 		if (recording.truncated) {
 			void vscode.window.showWarningMessage('Mentor: this test runs a lot of code. Only its first 20,000 steps were recorded, so the replay stops early.');
 		}

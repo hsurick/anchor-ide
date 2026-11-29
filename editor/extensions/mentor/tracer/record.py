@@ -256,6 +256,10 @@ def main():
             code = pytest.main(args)
         return code
 
+    import signal
+
+    # Stopped for taking too long (the editor sends SIGTERM): still save the steps recorded so far
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
     use_monitoring = hasattr(sys, "monitoring") and not os.environ.get("MENTOR_SETTRACE")
     try:
         code = (trace_with_monitoring if use_monitoring else trace_with_settrace)(rec, run)

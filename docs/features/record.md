@@ -14,7 +14,7 @@
 - Each time a generator or coroutine resumes counts as a new call; a value a generator hands out is marked `"yielded": true`, and a coroutine pausing at `await` is marked `"awaiting": true` (shown as "pauses at await", never asked about, and not taken for a return). Older Pythons tell a pause from a return by the last instruction.
 - In methods, the attributes of `self` are recorded too (`self.items`, up to 12), so changes to an object show beside the code and can be asked about.
 - Memory addresses are dropped: `<Stock object at 0x10a>` is recorded as `<Stock object>`.
-- A run that hits the step limit says so when the replay starts.
+- A run that hits the step limit says so when the replay starts. A test still running after 2 minutes is stopped; the steps so far are kept and the replay says it was stopped (not that it failed).
 - At most 20,000 steps and 120 characters per value.
 - With `pytest-cov` installed, recording adds `--no-cov`: coverage's own tracer replaced the recorder on Pythons before 3.12 (an `addopts = "--cov"` project recorded nothing). Found and fixed 2026-11-30; tested on 3.10 and 3.12.
 - unittest-style test classes (`class CartTests(unittest.TestCase)`) and Django-style `tests.py` files get code lenses too.

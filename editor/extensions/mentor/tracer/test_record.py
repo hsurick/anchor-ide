@@ -212,3 +212,18 @@ def test_a_switched_off_plugin_does_not_stop_recording(tmp_path):
     (tmp_path / "proj" / "pyproject.toml").write_text('[tool.pytest.ini_options]\naddopts = "-p no:pytest_cov -p no:xdist"\n')
     steps = record(tmp_path, source, "test_add")
     assert [s["func"] for s in steps if s["event"] == "return"] == ["add", "test_add"]
+
+
+def test_steps_are_saved_when_the_run_is_stopped(tmp_path):
+    import signal
+    import time
+
+    (tmp_path / "proj").mkdir()
+    (tmp_path / "proj" / "test_x.py").write_text("import time\n\ndef slow(n):\n    total = 0\n    for i in range(n):\n        total += i\n        time.sleep(0.01)\n    return total\n\ndef test_slow():\n    assert slow(10000) > 0\n")
+    out = tmp_path / "trace.jsonl"
+    child = subprocess.Popen([sys.executable, HERE / "record.py", out, "test_x.py::test_slow"], cwd=tmp_path / "proj", stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    time.sleep(2)
+    child.send_signal(signal.SIGTERM)
+    child.wait(timeout=10)
+    steps = [json.loads(line) for line in out.read_text().splitlines()]
+    assert len(steps) > 10 and any(s["func"] == "slow" for s in steps)

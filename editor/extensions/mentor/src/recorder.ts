@@ -20,10 +20,12 @@ export interface Recording {
 	failed: boolean;
 	/** The run hit the recorder's step limit, so the end is missing. */
 	truncated: boolean;
+	/** The test ran past the time limit and was stopped, so it neither passed nor failed. */
+	timedOut: boolean;
 	output: string;
 }
 
-const TIMEOUT_MS = 120_000;
+export const RECORD_TIMEOUT_MS = 120_000;
 // pytest prints captured output for failing tests; a chatty test must not hit the limit and get killed mid-run
 const MAX_OUTPUT = 64 * 1024 * 1024;
 /** The recording in progress: a new replay stops it, so two test runs never overlap. */
@@ -57,7 +59,7 @@ export async function recordTest(context: vscode.ExtensionContext, uri: vscode.U
 	const result = await vscode.window.withProgress(
 		{ location: vscode.ProgressLocation.Notification, title: `Mentor: recording ${selector}…`, cancellable: true },
 		(_progress, token) => new Promise<{ err: ExecFileException | null; output: string }>(resolve => {
-			const child = execFile(python, [tracer, out, nodeId], { cwd: root, maxBuffer: MAX_OUTPUT, timeout: TIMEOUT_MS },
+			const child = execFile(python, [tracer, out, nodeId], { cwd: root, maxBuffer: MAX_OUTPUT, timeout: RECORD_TIMEOUT_MS },
 				(err, stdout, stderr) => {
 					if (running === stop) {
 						running = undefined;
@@ -94,8 +96,9 @@ export async function recordTest(context: vscode.ExtensionContext, uri: vscode.U
 		return undefined;
 	}
 	// A failing test is still worth replaying: it shows how the code got to the failure
-	const failed = !!result.err;
-	return { root, nodeId, uri, selector, steps, failed, truncated: result.output.includes('mentor: trace truncated'), output: result.output };
+	const timedOut = !!result.err?.killed;
+	const failed = !!result.err && !timedOut;
+	return { root, nodeId, uri, selector, steps, failed, timedOut, truncated: result.output.includes('mentor: trace truncated'), output: result.output };
 }
 
 /**
