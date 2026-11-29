@@ -169,3 +169,16 @@ def test_coverage_in_addopts_does_not_empty_the_recording(tmp_path):
         (tmp_path / str(i) / "proj" / "pyproject.toml").write_text('[tool.pytest.ini_options]\naddopts = "--cov=."\n')
         steps = record(tmp_path / str(i), source, "test_add", env)
         assert [s["func"] for s in steps if s["event"] == "return"] == ["add", "test_add"], env
+
+
+def test_xdist_in_addopts_still_records(tmp_path):
+    import importlib.util
+    import pytest as _pytest
+
+    if not importlib.util.find_spec("xdist"):
+        _pytest.skip("pytest-xdist is not installed in this Python")
+    source = "def add(a, b):\n    return a + b\n\ndef test_add():\n    assert add(1, 2) == 3\n"
+    (tmp_path / "proj").mkdir()
+    (tmp_path / "proj" / "pyproject.toml").write_text('[tool.pytest.ini_options]\naddopts = "-n 2"\n')
+    steps = record(tmp_path, source, "test_add")
+    assert [s["func"] for s in steps if s["event"] == "return"] == ["add", "test_add"]

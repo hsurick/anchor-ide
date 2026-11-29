@@ -223,6 +223,9 @@ def main():
     if importlib.util.find_spec("pytest_cov"):
         # Coverage installs its own tracer, which replaces ours on Pythons before 3.12; a replay doesn't need it
         args.append("--no-cov")
+    if importlib.util.find_spec("xdist"):
+        # pytest-xdist (addopts "-n auto") runs tests in worker processes the recorder can't see: run here instead
+        args += ["-n", "0"]
 
     def run():
         return pytest.main(args)
