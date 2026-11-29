@@ -101,9 +101,13 @@ export function inlineValues(steps: Step[], index: number): { line: number; text
 	const byLine = new Map<number, string>();
 	for (let i = 0; i + 1 < mine.length; i++) {
 		const [before, after] = [mine[i], mine[i + 1]];
-		const changed = Object.keys(after.locals).filter(name => name !== 'return' && after.locals[name] !== before.locals[name]);
+		// Each run of a line replaces what its earlier runs said, even when this run changed nothing
+		const names = [...new Set([...Object.keys(before.locals), ...Object.keys(after.locals)])].filter(name => name !== 'return');
+		const changed = names.filter(name => after.locals[name] !== before.locals[name]);
 		if (changed.length) {
-			byLine.set(before.line, '→ ' + changed.map(name => `${name} = ${after.locals[name]}`).join(', '));
+			byLine.set(before.line, '→ ' + changed.map(name => name in after.locals ? `${name} = ${after.locals[name]}` : `${name} deleted`).join(', '));
+		} else {
+			byLine.delete(before.line);
 		}
 	}
 	byLine.delete(step.line);

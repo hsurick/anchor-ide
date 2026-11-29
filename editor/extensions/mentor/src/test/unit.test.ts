@@ -53,3 +53,9 @@ test('answers are compared the forgiving way', () => {
 	];
 	assert.deepStrictEqual(pairs.map(([p, a]) => isCorrect(p, a)), pairs.map(([, , ok]) => ok));
 });
+
+test('a line that runs again without changing anything loses its old note', () => {
+	const steps = [step(2, { a: '1' }), step(3, { a: '2' }), step(2, { a: '2' }), step(3, { a: '2' }), step(4, {})];
+	assert.deepStrictEqual(inlineValues(steps, 3), [{ line: 3, text: 'a = 2', current: true }]);
+	assert.deepStrictEqual(inlineValues(steps, 4)[0], { line: 3, text: '→ a deleted', current: false });
+});
