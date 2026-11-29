@@ -92,7 +92,10 @@ export function activate(context: vscode.ExtensionContext) {
 			line: step.line,
 			event: step.event,
 			failed: s.recording.failed,
-			failure: s.recording.failed ? { errors: pytestErrors(s.recording.output), at: failureStep(s.steps) } : undefined,
+			// pytest's reason prints values, maybe the ones being asked about: it waits until the predictions are made
+			failure: s.recording.failed ? (unanswered(s)
+				? { errors: ['The reason shows once you have made your predictions: it can give answers away.'], at: -1 }
+				: { errors: pytestErrors(s.recording.output), at: failureStep(s.steps) }) : undefined,
 			score: s.questions.size ? `Predictions: ${answers.filter(a => a.correct).length} right of ${answers.length} answered · ${s.questions.size} in this run` : '',
 			question: pending ? askText(pending) : undefined,
 			questionHint: pending?.variable === NEXT_LINE ? 'A line number' : 'As Python would print it',
@@ -107,7 +110,8 @@ export function activate(context: vscode.ExtensionContext) {
 			canExplain: aiProvider() !== 'off',
 			comparison: s.comparison,
 			timeline: {
-				depths: s.timelineDepths ??= bucketDepths(s.steps),
+				// The shape of the run ahead could hint at answers, so it is drawn only up to here until they're made
+				depths: unanswered(s) ? (s.timelineDepths ??= bucketDepths(s.steps)).map((d, i, all) => i <= Math.floor((s.index * all.length) / s.steps.length) ? d : 0) : (s.timelineDepths ??= bucketDepths(s.steps)),
 				marks: [
 					...[...s.questions.values()].map(q => {
 						const a = s.answers.get(q.index);
@@ -359,7 +363,7 @@ export function activate(context: vscode.ExtensionContext) {
 		panel.reveal();
 		await show();
 		if (recording.failed && !replayOnly) {
-			const why = pytestErrors(recording.output)[0];
+			const why = session && !unanswered(session) ? pytestErrors(recording.output)[0] : undefined;
 			void vscode.window.showWarningMessage(`Mentor: ${selector} failed${why ? `: ${why}` : ''}. Step through to see how it got there.`, ...(failureStep(recording.steps) >= 0 ? ['Jump to the Failure'] : []))
 				.then(choice => choice ? toFailure() : undefined);
 		}
@@ -398,7 +402,7 @@ export function activate(context: vscode.ExtensionContext) {
 		if (!s) {
 			return;
 		}
-		if (!s.showUnrun && [...s.questions.keys()].some(i => !s.answers.has(i))) {
+		if (!s.showUnrun && unanswered(s)) {
 			void vscode.window.showInformationMessage('Mentor: make your predictions first. Showing the lines that never run would give away which way the code goes.');
 			return;
 		}
@@ -765,6 +769,11 @@ function verdictText(a: Answer): string {
 	const q = a.question;
 	const truth = q.variable === NEXT_LINE ? `next: line ${q.actual}` : `${q.variable === 'return' ? 'returns' : `${q.variable} =`} ${q.actual}`;
 	return a.correct ? `✓ ${truth}` : a.skipped ? `– skipped: ${truth}` : `✗ you said ${a.predicted}: ${truth}`;
+}
+
+/** Predictions still to make in this session. */
+function unanswered(s: Session): boolean {
+	return [...s.questions.keys()].some(i => !s.answers.has(i));
 }
 
 function pendingQuestion(s: Session): Question | undefined {

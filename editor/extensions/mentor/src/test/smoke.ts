@@ -104,6 +104,12 @@ export async function run(): Promise<void> {
 	result.cart = { before, origin, unrun: api.state()?.unrun };
 	await vscode.commands.executeCommand('mentor.stop');
 
+	// A failing test with predictions to make: pytest's reason would give answers away, so it waits
+	await vscode.workspace.getConfiguration('mentor').update('questionsPerSession', 5, vscode.ConfigurationTarget.Global);
+	await vscode.commands.executeCommand('mentor.record', vscode.Uri.file(path.join(root, 'test_cart.py')), 'test_three_pens_cost_thirty_cents');
+	result.failureWaits = { errors: api.panel().failure?.errors, timelineAhead: (api.panel().timeline.depths as number[]).slice(-3) };
+	await vscode.commands.executeCommand('mentor.stop');
+
 	// A failing test: pytest's explanation, and the jump to where it raised
 	await vscode.workspace.getConfiguration('mentor').update('questionsPerSession', 0, vscode.ConfigurationTarget.Global);
 	await vscode.commands.executeCommand('mentor.record', vscode.Uri.file(path.join(root, 'test_cart.py')), 'test_three_pens_cost_thirty_cents');
@@ -214,6 +220,7 @@ export async function run(): Promise<void> {
 			],
 		},
 		verdictShownInsideTheCall: true,
+		failureWaits: { errors: ['The reason shows once you have made your predictions: it can give answers away.'], timelineAhead: [0, 0, 0] },
 		cart: { before: '10:cart_total:16', origin: '6:cart_total:15', unrun: [6] },
 		failingTest: {
 			errors: ['AssertionError: assert 0.30000000000000004 == 0.3'],
