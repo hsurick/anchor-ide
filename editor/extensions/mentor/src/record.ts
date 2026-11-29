@@ -103,7 +103,7 @@ export function recordMarkdown(r: SessionRecord): string {
 	const cell = (text: string) => String(text).replace(/\|/g, '\\|').replace(/`/g, '\'').replace(/\n/g, ' ');
 	const result = (a: RecordedAnswer) => a.correct ? '✅ right' : a.skipped ? '⏭️ skipped' : '❌ wrong';
 	const rows = r.answers.map(a =>
-		`| \`${cell(a.file)}:${a.line}\` | \`${cell(a.variable === 'return' ? 'return value' : a.variable)}\` | ${a.skipped ? '–' : `\`${cell(a.predicted)}\``} | \`${cell(a.actual)}\` | ${result(a)} |`);
+		`| \`${cell(a.file)}:${a.line}\` | ${a.variable === 'next line' ? 'which line runs next' : `\`${cell(a.variable === 'return' ? 'return value' : a.variable)}\``} | ${a.skipped ? '–' : `\`${cell(a.predicted)}\``} | \`${cell(a.actual)}\` | ${result(a)} |`);
 	const files = Object.entries(r.code).map(([file, hash]) => `\`${cell(file)}\` (\`${hash.slice(0, 8)}\`)`).join(', ');
 	return [
 		'### Code Mentor: comprehension check',

@@ -226,6 +226,7 @@ export async function run(): Promise<void> {
 			summary: [
 				'Predicted **4 of 5** values correctly before seeing them, with editor AI switched off. Answers were checked against a recording of the test run, not by AI.',
 				'| `calc.py:7` | `x` | `999` | `1` | ❌ wrong |',
+				'| `calc.py:7` | which line runs next | `9` | `9` | ✅ right |',
 			],
 			clipboardMatches: true,
 		},
