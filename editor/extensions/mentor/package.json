@@ -17,7 +17,7 @@
     "commands": [
       {
         "command": "mentor.record",
-        "title": "Record and Replay Test at Cursor",
+        "title": "Replay Test at Cursor",
         "category": "Mentor",
         "icon": "$(play-circle)"
       },
@@ -37,14 +37,14 @@
       },
       {
         "command": "mentor.over",
-        "title": "Next Line in This Call",
+        "title": "Next Line Here, Skipping Calls",
         "category": "Mentor",
         "icon": "$(debug-step-over)",
         "enablement": "mentor.replaying"
       },
       {
         "command": "mentor.out",
-        "title": "Finish This Call",
+        "title": "Finish This Function",
         "category": "Mentor",
         "icon": "$(debug-step-out)",
         "enablement": "mentor.replaying"
@@ -113,7 +113,7 @@
       },
       {
         "command": "mentor.toggleUnrun",
-        "title": "Dim Lines This Test Never Ran",
+        "title": "Dim or Undim Lines This Test Never Ran",
         "category": "Mentor",
         "enablement": "mentor.replaying",
         "icon": "$(eye-closed)"
@@ -221,7 +221,7 @@
           "type": "string",
           "default": "",
           "scope": "resource",
-          "description": "Python interpreter with pytest installed, used to record tests. Empty: the Python add-on's interpreter, then .venv or venv in the project, then python3."
+          "description": "Python to run tests with (it needs pytest). If empty: the Python chosen in the editor, then a .venv or venv folder in the project, then python3."
         },
         "mentor.questionsPerSession": {
           "type": "number",
@@ -314,7 +314,7 @@
           {
             "id": "replay",
             "title": "Replay a test and predict",
-            "description": "Open a test file and click **Replay with Mentor** above a test.\n[Replay the Test at the Cursor](command:mentor.record)",
+            "description": "Open a test file and click **Replay with Mentor** above a test.\n[Replay Test at Cursor](command:mentor.record)",
             "media": {
               "markdown": "media/walkthrough/replay.md"
             },
@@ -325,7 +325,7 @@
           {
             "id": "panel",
             "title": "Use the Mentor panel",
-            "description": "Values, changes, calls, and AI help that never gives answers away.\n[Show the Panel](command:mentor.panel.focus)",
+            "description": "Values, changes, the functions running, and AI help that keeps the answers for you to find.\n[Show the Panel](command:mentor.panel.focus)",
             "media": {
               "markdown": "media/walkthrough/panel.md"
             },

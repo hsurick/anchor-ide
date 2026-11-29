@@ -106,7 +106,7 @@ export function activate(context: vscode.ExtensionContext) {
 				: { errors: pytestErrors(s.recording.output), at: failureStep(s.steps) }) : undefined,
 			score: s.questions.size ? `Predictions: ${answers.filter(a => a.correct).length} right of ${answers.length} answered · ${s.questions.size} in this run` : '',
 			question: pending ? askText(pending) : undefined,
-			questionHint: pending?.variable === NEXT_LINE ? 'The line that runs next (maybe not the next line in the file)' : 'As Python would print it',
+			questionHint: pending?.variable === NEXT_LINE ? 'The line that runs next (maybe not the next line in the file)' : 'The value you expect (quotes around text are optional)',
 			verdict: justAnswered ? { correct: justAnswered.correct, text: verdictText(justAnswered), sentence: verdictSentence(justAnswered), index: justAnswered.question.index } : undefined,
 			values: step.event === 'return' && !step.raised
 				? [{ name: 'returns', value: step.locals.return }]
@@ -117,6 +117,7 @@ export function activate(context: vscode.ExtensionContext) {
 			narration: pending && !/^(Hint|Why|Explain): /.test(s.narration.get(s.index) ?? '') ? undefined : s.narration.get(s.index),
 			canExplain: aiProvider() !== 'off',
 			comparison: s.comparison,
+			unrun: s.showUnrun,
 			// The shape and length of the run ahead could hint at answers, so the timeline waits until they're made
 			timeline: unanswered(s) ? undefined : {
 				depths: s.timelineDepths ??= bucketDepths(s.steps),
@@ -201,7 +202,7 @@ export function activate(context: vscode.ExtensionContext) {
 	const status = vscode.window.createStatusBarItem('mentor.position', vscode.StatusBarAlignment.Left, 1000);
 	status.name = 'Mentor Replay';
 	status.command = 'mentor.next';
-	status.tooltip = new vscode.MarkdownString('**Mentor replay**\n\nNext: `Alt+]` · Back: `Alt+[`\n\nSkip over calls: `Alt+\\` · Finish this call: `Alt+Shift+\\`\n\nStop: `Esc`');
+	status.tooltip = new vscode.MarkdownString('**Mentor replay**\n\nNext: `Alt+]` · Back: `Alt+[`\n\nSkip calls: `Alt+\\` · Finish function: `Alt+Shift+\\`\n\nStop: `Esc`');
 
 	// Editors decorated during the session, visible or not, so stopping clears all of them
 	const decorated = new Set<vscode.TextEditor>();
@@ -327,7 +328,7 @@ export function activate(context: vscode.ExtensionContext) {
 	const ask = async (s: Session, q: Question, given?: unknown): Promise<boolean> => {
 		const predicted = typeof given === 'string' ? given : await vscode.window.showInputBox({
 			title: `Predict (${s.answers.size + 1} of ${s.questions.size})`,
-			prompt: q.variable === NEXT_LINE ? `${askText(q)} Answer with the number of the line that runs next: it may not be the next line in the file.` : `${askText(q)} Answer as Python would print it.`,
+			prompt: q.variable === NEXT_LINE ? `${askText(q)} Answer with the number of the line that runs next: it may not be the next line in the file.` : `${askText(q)} Type the value you expect; quotes around text are optional.`,
 			placeHolder: 'Your prediction. Leave empty and press Enter to skip; Esc to keep looking.',
 			ignoreFocusOut: true,
 		});
@@ -411,7 +412,7 @@ export function activate(context: vscode.ExtensionContext) {
 		const relative = (file: string) => path.relative(recording.root, file).split(path.sep).join('/');
 		const questions = findQuestions(recording.steps, max, lineOf, attempt, selector.split('::').pop(), q => seen.has(`${relative(q.file)}:${q.line}:${q.variable}:${q.actual}`));
 		if (max > 0 && questions.length === 0 && previous.length) {
-			void vscode.window.showInformationMessage('Mentor: you have already seen the answers to every question this run offers, so this replay has no predictions. Edit the test or try another one.');
+			void vscode.window.showInformationMessage('Mentor: you have seen all the answers for this test, so this replay has no predictions. Edit it, or try another test.');
 		}
 		const files = [...new Set(recording.steps.map(step => step.file))];
 		const saved = questions.length ? await newRecord(recording.root, recording.nodeId, files, recording.steps.length, recording.failed, questions.length, watched.includes(recording.nodeId)) : undefined;

@@ -3,8 +3,8 @@ h2 { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacin
 .muted { color: var(--vscode-descriptionForeground); }
 .mono, table { font-family: var(--vscode-editor-font-family); font-size: var(--vscode-editor-font-size); }
 .position { font-weight: 600; }
-.controls { display: flex; gap: 4px; margin: 8px 0 4px; }
-button { font-family: inherit; font-size: inherit; color: var(--vscode-button-secondaryForeground); background: var(--vscode-button-secondaryBackground); border: none; padding: 4px 8px; border-radius: 2px; cursor: pointer; }
+.controls { display: flex; flex-wrap: wrap; gap: 4px; margin: 8px 0 4px; }
+button { white-space: nowrap; font-family: inherit; font-size: inherit; color: var(--vscode-button-secondaryForeground); background: var(--vscode-button-secondaryBackground); border: none; padding: 4px 8px; border-radius: 2px; cursor: pointer; }
 button:hover { background: var(--vscode-button-secondaryHoverBackground); }
 button.primary { color: var(--vscode-button-foreground); background: var(--vscode-button-background); }
 button.primary:hover { background: var(--vscode-button-hoverBackground); }

@@ -25,7 +25,7 @@
 			el('div', { class: 'controls' }, button('Replay Test at Cursor', 'mentor.record', undefined, true), button('Tests for This File', 'mentor.sessionForFile')),
 			...(data && data.summary ? section('Your sessions in this folder', el('div', {},
 				el('div', { text: data.summary }),
-				el('div', { class: 'recent' }, ...data.recent.map(r => el('div', { class: 'stack', title: 'Replay this test again: another attempt, with different questions when the run has enough' },
+				el('div', { class: 'recent' }, ...data.recent.map(r => el('div', { class: 'stack', title: 'Replay this test for another attempt' },
 					el('div', { onclick: () => send('command', { command: 'mentor.replayRecord', args: [r.file] }) },
 						document.createTextNode(`↻ ${r.test.split('::').pop()} `), el('span', { class: 'muted', text: `${r.score} · ${r.when}` }))))),
 				el('div', { class: 'controls' }, button('All Sessions', 'mentor.history')))) : []),
@@ -97,8 +97,8 @@
 		parts.push(el('div', { class: 'controls' },
 			button('◀', 'mentor.prev', 'Back one step (Alt+[)'),
 			button('Next ▶', 'mentor.next', 'Next step (Alt+])', true),
-			button('Over', 'mentor.over', 'Next line in this call (Alt+\\)'),
-			button('Out', 'mentor.out', 'Finish this call (Alt+Shift+\\)'),
+			button('Skip calls', 'mentor.over', 'Run the functions this line calls, then stop at the next line here (Alt+\\)'),
+			button('Finish function', 'mentor.out', 'Finish this function and go back to the code that called it (Alt+Shift+\\)'),
 			button('Stop', 'mentor.stop', 'Stop (Esc)')));
 		if (s.failure) {
 			parts.push(el('div', { class: 'failure' },
@@ -134,7 +134,7 @@
 		}
 		if (s.totalKnown) { // these show the run ahead, so they wait until the predictions are made
 			parts.push(el('div', { class: 'controls' },
-				button('Dim Unrun Lines', 'mentor.toggleUnrun', 'Fade the lines this test never ran'),
+				button(s.unrun ? 'Show All Lines' : 'Dim Unrun Lines', 'mentor.toggleUnrun', s.unrun ? 'Stop fading the lines this test never ran' : 'Fade the lines this test never ran'),
 				button('Record Again', 'mentor.recordAgain', 'Record the test again after an edit and compare')));
 		}
 		if (s.narration) {
@@ -145,7 +145,7 @@
 		if (s.history && s.history.length) {
 			parts.push(...section('How each value got here', table(s.history, h => [el('th', { class: 'mono', text: h.name }), el('td', { class: 'mono history' }, ...h.values.map((v, i) => el('span', { class: i === h.values.length - 1 ? 'now' : 'past', title: `line ${v.line}`, text: (i ? ' → ' : '') + v.value })))])));
 		}
-		parts.push(...section('Calls in progress', el('div', { class: 'stack' }, ...s.stack.map((c, i) => el('div', {
+		parts.push(...section('Functions running', el('div', { class: 'stack' }, ...s.stack.map((c, i) => el('div', {
 			class: i === s.stack.length - 1 ? 'current' : '',
 			title: `Go to step ${c.index + 1}`,
 			onclick: () => send('goto', { index: c.index }),

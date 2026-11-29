@@ -6,7 +6,7 @@ During a replay it shows:
 - the test, the step number, the function and line, and whether the test failed;
 - a slider to scrub through the run (moving forward still stops at unanswered questions), and Back / Next / Over / Out / Stop buttons;
 - the score so far, the question waiting with an **Answer** button, and the verdict on the line just answered;
-- **Values now**, **What the last line changed** (before → after), and **Calls in progress**, outermost first; clicking a call jumps to it.
+- **Values now**, **What the last line changed** (before → after), and **Functions running**, outermost first; clicking one jumps to it.
 
 With no replay running it explains how to start one, with buttons.
 
