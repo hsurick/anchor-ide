@@ -24,7 +24,7 @@ From source instead: `cd editor && ./scripts/code.sh`, then the same steps. Avoi
 
 ## Packaged app
 
-`VSCode-darwin-arm64/Code Mentor.app` was built from commit `43e74aa9` and passed `editor/extensions/mentor/tools/release-check.sh`: packaged contents, the smoke test in the app, the first-run check, the real-UI check, and the first window on a fresh profile. Unsigned: it opens on this Mac only.
+`VSCode-darwin-arm64/Code Mentor.app` was built from commit `f2941724` and passed `editor/extensions/mentor/tools/release-check.sh`: packaged contents, the smoke test in the app, the first-run check, the real-UI check, and the first window on a fresh profile. Unsigned: it opens on this Mac only.
 
 ## What's built
 
@@ -68,7 +68,7 @@ From about 2:40 the work turned from features to checking, on the advisor's advi
 - **Python versions.** The recorder's tests pass on 3.9 (macOS's own), 3.10, 3.11, 3.12 and 3.13.
 - **AI hints and explanations.** 12 Claude Haiku hints per run on three real questions: the answer-leak check withheld 1 of 12 after a fix for false alarms on quoted code. 2 of 12 "Why?" replies mentioned a later question's answer (the final total); explanations are now checked against waiting answers too, ignoring line numbers (details in `features/ai.md`).
 - **Security.** Codex reviewed with a hostile-clone threat model. Fixed: a cloned project's `.claude` link to `~/.claude` could have redirected the hook setup into the user's global Claude settings; records and the edit log could be written through a linked `.mentor`; the hook path is now shell-quoted; posting to a pull request shows the exact text first. A Codex review of all user-facing text and one of every doc claim against the code were applied too.
-- **Common pytest plugins.** A project with `addopts = "--cov"` recorded nothing on Python before 3.12 (coverage replaced the tracer), and one with `addopts = "-n auto"` recorded nothing anywhere (pytest-xdist workers). The recorder now adds `--no-cov` and `-n 0` when those plugins are installed.
+- **Common pytest plugins.** A project with `addopts = "--cov"` recorded nothing on Python before 3.12 (coverage replaced the tracer), and one with `addopts = "-n auto"` recorded nothing anywhere (pytest-xdist workers). The recorder now adds `--no-cov` and `-n 0` when those plugins are installed (and retries without them if a project switches the plugin off). Async code: a coroutine pausing at `await` was recorded as returning `None` ("fetch() returns None" mid-run); pauses are now marked and shown as "pauses at await". unittest-style `TestCase` classes and Django-style `tests.py` files get code lenses.
 - **Real Claude Code.** The edit hook was run with `claude -p` making a real edit: it works.
 - **The walkthrough's first button, for real.** Clicking **Open the Practice Project** reopened the window on the new folder in Restricted Mode (not yet trusted), where Code Mentor was switched off entirely: no walkthrough entry, no panel, no next step. Now the add-on supports untrusted folders in a limited way (recording and Python setup ask for trust first), and the new window opens `test_cart.py` with the walkthrough at its next step.
 - **No pytest yet.** Through the real UI: replaying with a Python that lacks pytest offers **Set Up Python**; clicking it and then the code lens again works. This found that Python's real error text wasn't recognised, so the button was never offered (fixed).
