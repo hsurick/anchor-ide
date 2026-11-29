@@ -286,7 +286,7 @@ export async function run(): Promise<void> {
 		verdictShownInsideTheCall: true,
 		twoStarts: 'test_add',
 		monorepo: { recorded: 18 },
-		practiceProject: ['calc.py', 'cart.py', 'test_calc.py', 'test_cart.py'],
+		practiceProject: ['.mentor', 'calc.py', 'cart.py', 'test_calc.py', 'test_cart.py'], // .mentor marks it, to continue the walkthrough there
 		secondAttempt: { repeats: 0, jumpStoppedAtNextQuestion: true },
 		failureWaits: { errors: ['The reason shows once you have made your predictions: it can give answers away.'], timeline: undefined, total: 1 },
 		cart: { before: '10:cart_total:16', origin: '6:cart_total:15', unrun: [6] },
