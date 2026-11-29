@@ -7,6 +7,7 @@ E=$PWD/extensions/mentor
 if [ -d "$E/tracer" ]; then "$E/.venv/bin/python" -m pytest -q "$E/tracer"; fi
 out=$(pnpm exec gulp compile-extension:mentor 2>&1) || { echo "$out" | grep -E "error|Error" | head -20; echo "compile FAILED"; exit 1; }
 node --test "$E/out/test/"*.test.js
+node "$E/out/test/questions.js"  # the questions picked on test-projects/, against a snapshot
 # Short paths: a long --user-data-dir fails with a socket error
 T=$PWD/.build/mt; rm -rf "$T"
 # MENTOR_APP=<path to Code Mentor.app> runs the smoke test in a packaged app instead of the source build

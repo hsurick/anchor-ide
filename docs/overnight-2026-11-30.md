@@ -30,6 +30,12 @@ Plan sections 1, 2 and 4 are done, each with its check passing; section 5 lists 
 - Screenshots were taken over CDP of the editor window only.
 - Codex reviewed every feature commit; its real findings were fixed in follow-up commits named "From Codex's review". A few it raised were checked and rejected, with the reason in the commit message.
 
+## Screenshots
+
+![A replay driven through the real UI: a wrong prediction marked inline and in the panel](evidence/2026-11-30/replay-panel-predict.png)
+
+More in [evidence/2026-11-30](evidence/2026-11-30/README.md): the first launch, loop table, call arrow, object state, a failing test.
+
 ## Checking phase (after the features)
 
 From about 2:40 the work turned from features to checking, on the advisor's advice.
@@ -39,6 +45,9 @@ From about 2:40 the work turned from features to checking, on the advisor's advi
 - **Realistic code.** Two projects in agent style (a `src/` layout with `conftest` fixtures, `parametrize`, a class, a generator, recursion, `asyncio`, dataclasses, `try/except`, comprehensions, a run past the step limit) were recorded headless and their questions read. Fixed from that: objects' attributes (`self.items`) are recorded so changes show and get asked; memory addresses dropped; `yield` asked as "yield next"; the step limit is announced; questions come from the test before its fixtures; exceptions jumping to `except` make "which line runs next?" questions.
 - **First launch.** The packaged app's first window on a fresh profile showed a "Welcome to VS Code, sign in to use GitHub Copilot" modal. Fixed with one more upstream default (built-in AI hidden in the core); the first window is now the Welcome page, and the Code Mentor walkthrough opens by itself.
 - **Speed.** At 20,000 steps (the recorder's limit), working out what to show for one step takes about 20 ms.
+- **The real UI.** Driven over CDP with real clicks and keys: the code lens, Alt+], the prediction box, the panel's Next button and answer box. This found two bugs, both fixed: the status bar showed the run's length while predictions waited, and answering in the panel while the top box was open could later be overwritten.
+- **First run, end to end.** In the packaged app: Set Up Python with macOS's own Python 3.9, then a full session on the practice project. Passed (`docs/dev.md`, "First-run check").
+- **Question snapshot.** Four agent-style projects live in `editor/extensions/mentor/test-projects`; `test.sh` compares the questions picked for their 22 tests with a saved snapshot, so changes to the picker show up as a diff to read.
 - **Real Claude Code.** The edit hook was run with `claude -p` making a real edit: it works.
 - **Bugs found by testing:** two checks in a row left inline AI suggestions switched off (settings read back stale values; fixed); project paths through a symlink broke records (fixed); `test.sh` ran stale code when the add-on didn't compile (fixed).
 

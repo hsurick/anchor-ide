@@ -1,0 +1,88 @@
+inventory/tests/test_stock.py::test_add_more (19 steps)
+  stock.py:10 add: next line -> 12    | if qty <= 0:
+  stock.py:12 add: self.items -> {'apple': 5}    | self.items[name] = self.items.get(name, 0) + qty
+  stock.py:13 add: self.history -> [('add', 'apple', 3), ('add', 'apple', 2)]    | self.history.append(("add", name, qty))
+  stock.py:14 add: return -> 5    | return self.items[name]
+inventory/tests/test_stock.py::test_total_value (26 steps)
+  stock.py:10 add: next line -> 12    | if qty <= 0:
+  stock.py:12 add: self.items -> {'apple': 3, 'pear': 4}    | self.items[name] = self.items.get(name, 0) + qty
+  stock.py:13 add: self.history -> [('add', 'apple', 3), ('add', 'pear', 4)]    | self.history.append(("add", name, qty))
+  stock.py:14 add: return -> 4    | return self.items[name]
+  stock.py:17 total_value: return -> 4.5    | return sum(prices[name] * qty for name, qty in self.items.items())
+inventory/tests/test_stock.py::test_low_stock (28 steps)
+  stock.py:10 add: next line -> 12    | if qty <= 0:
+  stock.py:12 add: self.items -> {'apple': 3, 'pear': 10}    | self.items[name] = self.items.get(name, 0) + qty
+  stock.py:13 add: self.history -> [('add', 'apple', 3), ('add', 'pear', 10)]    | self.history.append(("add", name, qty))
+  stock.py:14 add: return -> 10    | return self.items[name]
+  stock.py:20 low_stock: next line -> 21    | for name, qty in sorted(self.items.items()):
+inventory/tests/test_stock.py::test_factorial (19 steps)
+  stock.py:26 factorial: next line -> 27    | if n <= 1:
+  stock.py:27 factorial: return -> 1    | return 1
+  stock.py:28 factorial: return -> 24    | return n * factorial(n - 1)
+  stock.py:28 factorial: return -> 6    | return n * factorial(n - 1)
+  stock.py:27 factorial: return -> 1    | return 1
+inventory/tests/test_stock.py::test_async_price (6 steps)
+  stock.py:33 fetch_price: return -> 0.75    | return {"apple": 0.5, "pear": 0.75}.get(name, 1.0)
+inventory/tests/test_stock.py::test_busy (20000 steps)
+  stock.py:38 busy: i -> 0    | for i in range(n):
+  stock.py:38 busy: i -> 1    | for i in range(n):
+  stock.py:39 busy: total -> 1    | total += i % 7
+  stock.py:39 busy: total -> 3    | total += i % 7
+  stock.py:38 busy: next line -> 39    | for i in range(n):
+notes/test_notes.py::test_save (16 steps)
+  notes.py:13 save: return -> 5    | return os.path.getsize(path)
+notes/test_notes.py::test_home_name (5 steps)
+  notes.py:17 home_name: return -> 'Ada Lovelace'    | return os.environ.get("USER_NAME", "nobody").title()
+notes/test_notes.py::test_deep_recursion (604 steps)
+  notes.py:21 depth: return -> 300    | return 0 if n == 0 else 1 + depth(n - 1)
+  notes.py:21 depth: return -> 299    | return 0 if n == 0 else 1 + depth(n - 1)
+notes/test_notes.py::test_broken_repr (5 steps)
+notes/test_notes.py::TestCounter::test_counts (5 steps)
+  test_notes.py:36 test_counts: self.count -> 2    | self.count += 2
+orders/test_orders.py::test_load_orders (79 steps)
+  orders.py:26 load_orders: raw -> '# a comment'    | for raw in lines:
+  orders.py:28 load_orders: next line -> 29    | if not raw or raw.startswith("#"):
+  orders.py:32 load_orders: orders -> {1: Order(id=1, items=[], status='new')}    | orders[current.id] = current
+  orders.py:18 parse_line: return -> ('apple', 0.5, 4)    | return name.strip(), float(price), int(qty)
+  orders.py:35 load_orders: next line -> 36    | if item:
+orders/test_orders.py::test_biggest (89 steps)
+  orders.py:26 load_orders: raw -> '# a comment'    | for raw in lines:
+  orders.py:28 load_orders: next line -> 29    | if not raw or raw.startswith("#"):
+  orders.py:32 load_orders: orders -> {1: Order(id=1, items=[], status='new')}    | orders[current.id] = current
+  orders.py:18 parse_line: return -> ('apple', 0.5, 4)    | return name.strip(), float(price), int(qty)
+  orders.py:35 load_orders: next line -> 36    | if item:
+orders/test_orders.py::test_parse_bad_line (7 steps)
+  orders.py:17 parse_line: next line -> 19    | name, price, qty = line.split(",")
+orders/test_orders.py::test_retry_until_it_works (17 steps)
+  orders.py:48 retry: tries -> 1    | tries += 1
+  orders.py:49 retry: result -> None    | result = fn(tries)
+  orders.py:50 retry: next line -> 47    | if result is not None:
+  orders.py:47 retry: next line -> 48    | while tries < attempts:
+  orders.py:51 retry: return -> ('ok', 2)    | return result, tries
+orders/test_orders.py::test_slugify (5 steps)
+  orders.py:56 slugify: words -> ['hello', 'world', 'again']    | words = [w.lower() for w in title.split() if w.isalnum()]
+  orders.py:57 slugify: return -> 'hello-world-again'    | return "-".join(words)
+shapes/test_shapes.py::test_describe_square (13 steps)
+  shapes.py:26 __init__: self.name -> 'rect'    | super().__init__("rect")
+  shapes.py:12 describe: return -> 'rect with area 9.0'    | return f"{self.name} with area {self.area():.1f}"
+  shapes.py:30 area: return -> 9    | return self.w * self.h
+shapes/test_shapes.py::test_tree_total_and_find (50 steps)
+  shapes.py:43 total: return -> 10    | return self.value + sum(child.total() for child in self.children)
+  shapes.py:43 total: return -> 6    | return self.value + sum(child.total() for child in self.children)
+  shapes.py:46 find: next line -> 48    | if self.value == value:
+  shapes.py:48 find: next line -> 49    | for child in self.children:
+shapes/test_shapes.py::test_counter (15 steps)
+  shapes.py:56 make_counter: step -> 5    | step = options.get("step", 1)
+  shapes.py:61 tick: count -> 15    | count += step
+  shapes.py:62 tick: return -> 15    | return count
+  shapes.py:61 tick: count -> 20    | count += step
+  shapes.py:62 tick: return -> 20    | return count
+shapes/test_shapes.py::test_first_negative (14 steps)
+  shapes.py:70 first_negative: next line -> 72    | if numbers[index] < 0:
+  shapes.py:72 first_negative: index -> 1    | index += 1
+  shapes.py:72 first_negative: index -> 2    | index += 1
+  shapes.py:69 first_negative: next line -> 70    | while index < len(numbers):
+  shapes.py:75 first_negative: return -> 2    | return index
+shapes/test_shapes.py::test_circle (9 steps)
+  shapes.py:17 __init__: self.name -> 'circle'    | super().__init__("circle")
+  shapes.py:21 area: return -> 3.141592653589793    | return math.pi * self.r ** 2
