@@ -6,7 +6,7 @@
 import * as vscode from 'vscode';
 import * as path from 'path';
 import { recordTest, Recording } from './recorder';
-import { Step, nextInFrame, stepOut, testSelectors } from './trace';
+import { Step, inlineValues, nextInFrame, stepOut, testSelectors } from './trace';
 
 interface Session {
 	recording: Recording;
@@ -23,6 +23,13 @@ export function activate(context: vscode.ExtensionContext) {
 		overviewRulerColor: new vscode.ThemeColor('editorOverviewRuler.infoForeground'),
 		overviewRulerLane: vscode.OverviewRulerLane.Full,
 	});
+	// Values beside the code: the current line's, and fainter, what earlier lines in this call produced
+	const valueDeco = vscode.window.createTextEditorDecorationType({
+		after: { color: new vscode.ThemeColor('editorInlayHint.foreground'), backgroundColor: new vscode.ThemeColor('editorInlayHint.background'), margin: '0 0 0 2em', fontStyle: 'italic' },
+	});
+	const trailDeco = vscode.window.createTextEditorDecorationType({
+		after: { color: new vscode.ThemeColor('editorCodeLens.foreground'), margin: '0 0 0 2em', fontStyle: 'italic' },
+	});
 	const status = vscode.window.createStatusBarItem('mentor.position', vscode.StatusBarAlignment.Left, 1000);
 	status.name = 'Mentor Replay';
 	status.command = 'mentor.next';
@@ -31,6 +38,8 @@ export function activate(context: vscode.ExtensionContext) {
 	const clearDecorations = () => {
 		for (const editor of vscode.window.visibleTextEditors) {
 			editor.setDecorations(lineDeco, []);
+			editor.setDecorations(valueDeco, []);
+			editor.setDecorations(trailDeco, []);
 		}
 	};
 
@@ -47,6 +56,14 @@ export function activate(context: vscode.ExtensionContext) {
 		clearDecorations();
 		const line = editor.document.lineAt(Math.min(Math.max(step.line, 1), editor.document.lineCount) - 1);
 		editor.setDecorations(lineDeco, [line.range]);
+		const values = inlineValues(s.steps, s.index).filter(v => v.line >= 1 && v.line <= editor.document.lineCount);
+		const at = (v: { line: number; text: string }): vscode.DecorationOptions => {
+			const end = editor.document.lineAt(v.line - 1).range.end;
+			return { range: new vscode.Range(end, end), renderOptions: { after: { contentText: clip(v.text) } }, hoverMessage: new vscode.MarkdownString().appendCodeblock(v.text, 'text') };
+		};
+		editor.setDecorations(valueDeco, values.filter(v => v.current).map(at));
+		editor.setDecorations(trailDeco, values.filter(v => !v.current).map(at));
+		editor.selection = new vscode.Selection(line.range.start, line.range.start);
 		editor.revealRange(line.range, vscode.TextEditorRevealType.InCenterIfOutsideViewport);
 		status.text = `$(debug-step-over) ${s.index + 1}/${s.steps.length} · ${step.func}()${step.event === 'return' ? ' returning' : ''}`;
 		status.show();
@@ -122,7 +139,7 @@ export function activate(context: vscode.ExtensionContext) {
 	};
 
 	context.subscriptions.push(
-		lineDeco, status,
+		lineDeco, valueDeco, trailDeco, status,
 		vscode.languages.registerCodeLensProvider({ language: 'python', scheme: 'file' }, lenses),
 		vscode.commands.registerCommand('mentor.record', recordAtCursor),
 		vscode.commands.registerCommand('mentor.next', next),
@@ -141,8 +158,14 @@ export function activate(context: vscode.ExtensionContext) {
 			line: session.steps[session.index].line,
 			func: session.steps[session.index].func,
 			event: session.steps[session.index].event,
+			inline: inlineValues(session.steps, session.index).map(v => `${v.line}: ${v.text}`),
 		},
 	};
+}
+
+/** Keeps a long value from pushing the rest off screen; the hover shows it in full. */
+function clip(text: string): string {
+	return text.length > 100 ? text.slice(0, 99) + '…' : text;
 }
 
 /** A jump target, or the very next step when there is nowhere to jump to (the end of the run). */

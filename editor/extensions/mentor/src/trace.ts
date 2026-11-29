@@ -64,3 +64,34 @@ export function stepOut(steps: Step[], index: number): number {
 	}
 	return -1;
 }
+
+/** One line for a step's values, e.g. `total = 3, x = 2`, or what a return step gave back. */
+export function describeValues(step: Step): string {
+	if (step.event === 'return') {
+		return step.raised ? `raised ${step.raised}` : `returns ${step.locals.return}`;
+	}
+	const values = Object.entries(step.locals).map(([name, value]) => `${name} = ${value}`);
+	return values.join(', ') || '(no variables yet)';
+}
+
+/**
+ * Text to show at the end of lines in the call on screen. The current line gets the values just before it runs.
+ * Lines this call already ran get what running them changed, from their latest run. Nothing about the future is shown.
+ */
+export function inlineValues(steps: Step[], index: number): { line: number; text: string; current: boolean }[] {
+	const step = steps[index];
+	const mine = steps.slice(0, index + 1).filter(s => s.frame === step.frame);
+	const byLine = new Map<number, string>();
+	for (let i = 0; i + 1 < mine.length; i++) {
+		const [before, after] = [mine[i], mine[i + 1]];
+		const changed = Object.keys(after.locals).filter(name => name !== 'return' && after.locals[name] !== before.locals[name]);
+		if (changed.length) {
+			byLine.set(before.line, '→ ' + changed.map(name => `${name} = ${after.locals[name]}`).join(', '));
+		}
+	}
+	byLine.delete(step.line);
+	return [
+		...[...byLine].map(([line, text]) => ({ line, text, current: false })),
+		{ line: step.line, text: (step.event === 'return' ? '↩ ' : '') + describeValues(step), current: true },
+	];
+}

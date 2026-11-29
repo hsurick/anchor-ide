@@ -44,6 +44,7 @@ export async function run(): Promise<void> {
 		overTheCallToAdd: await run('mentor.over'),
 		out: await run('mentor.out'),
 		back: await run('mentor.prev'),
+		valuesAtTheLastLoopCheck: (await run('mentor.prev', 'mentor.prev'), api.state().inline),
 		pastTheEnd: await run('mentor.next', 'mentor.next', 'mentor.next'),
 		stopped: await run('mentor.stop'),
 	};
@@ -61,6 +62,7 @@ export async function run(): Promise<void> {
 			overTheCallToAdd: '6:running_total:7',
 			out: '17:test_running_total:5r',
 			back: '16:running_total:9r',
+			valuesAtTheLastLoopCheck: ['6: → total = 0', '8: → total = 6', '7: xs = [1, 2, 3], total = 6, x = 3'],
 			pastTheEnd: '17:test_running_total:5r',
 			stopped: undefined,
 		},

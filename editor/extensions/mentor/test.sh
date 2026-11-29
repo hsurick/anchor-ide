@@ -6,6 +6,7 @@ cd "$(dirname "$0")/../.."
 E=$PWD/extensions/mentor
 if [ -d "$E/tracer" ]; then "$E/.venv/bin/python" -m pytest -q "$E/tracer"; fi
 pnpm exec gulp compile-extension:mentor >/dev/null
+node --test "$E/out/test/"*.test.js
 # Short paths: a long --user-data-dir fails with a socket error
 T=$PWD/.build/mt; rm -rf "$T"
 SAMPLE=$T/sample; mkdir -p "$T"; cp -R "$E/sample" "$SAMPLE" 2>/dev/null || mkdir -p "$SAMPLE"

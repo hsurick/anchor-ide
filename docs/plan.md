@@ -25,7 +25,7 @@
 |---|---|---|---|
 | 2.1 | Record one Python test | Recorder tests pass | done |
 | 2.2 | Replay with highlights, step forward and back | Smoke test steps through the sample | done |
-| 2.3 | Values beside the code | Smoke test sees `total = 3` on the right line | todo |
+| 2.3 | Values beside the code | Smoke test sees `total = 6` on the right line | done |
 | 2.4 | Predict before reveal | Smoke test answers right and wrong | todo |
 | 2.5 | Save the answers | Record file matches the session | todo |
 
