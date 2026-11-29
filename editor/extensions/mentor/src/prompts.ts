@@ -68,7 +68,8 @@ export function parseTour(text: string): Map<number, string> {
 /** True if an AI hint contains the answer it was asked not to give. */
 export function givesAway(hint: string, actual: string, sourceLine = ''): boolean {
 	// Code quoted from the line itself (`tries += 1`) isn't the answer, even when it contains the same number
-	hint = hint.replace(/`([^`]*)`/g, (span, code: string) => code.trim() && sourceLine.includes(code.trim()) ? ' ' : span);
+	const answer = actual.replace(/^(['"])(.*)\1$/, '$2');
+	hint = hint.replace(/`([^`]*)`/g, (span, code: string) => code.trim() && code.trim() !== answer && code.trim() !== actual && sourceLine.includes(code.trim()) ? ' ' : span);
 	const bare = actual.replace(/^(['"])(.*)\1$/, '$2');
 	const escaped = bare.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 	return bare.length > 0 && new RegExp(`(^|[^\\w.])${escaped}(?!\\w|\\.\\d)`).test(hint); // "is 1." counts, "1.5" doesn't

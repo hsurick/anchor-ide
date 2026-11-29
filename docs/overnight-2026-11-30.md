@@ -54,6 +54,7 @@ From about 2:40 the work turned from features to checking, on the advisor's advi
 - **The real UI.** Driven over CDP with real clicks and keys: the code lens, Alt+], the prediction box, the panel's Next button and answer box. This found two bugs, both fixed: the status bar showed the run's length while predictions waited, and answering in the panel while the top box was open could later be overwritten.
 - **First run, end to end.** In the packaged app: Set Up Python with macOS's own Python 3.9, then a full session on the practice project. Passed (`docs/dev.md`, "First-run check").
 - **Question snapshot.** Four agent-style projects live in `editor/extensions/mentor/test-projects`; `test.sh` compares the questions picked for their 22 tests with a saved snapshot, so changes to the picker show up as a diff to read.
+- **No flakiness.** `test.sh` passed 15 runs in a row.
 - **Clean checkout.** A fresh worktree following `docs/dev.md` word for word (install, venv, `test.sh`) passed.
 - **Python versions.** The recorder's tests pass on 3.9 (macOS's own), 3.10, 3.11, 3.12 and 3.13.
 - **AI hints.** 12 Claude Haiku hints per run on three real questions: the answer-leak check withheld 1 of 12 after a fix for false alarms on quoted code (details in `features/ai.md`).
@@ -74,7 +75,7 @@ Applied: at most two questions per line, none inside lambdas or comprehensions, 
 - Nothing has been tried by a person, and section 3 (juniors) hasn't happened. Decision 006 records building past that gate.
 - Clicking a terminal link, the hook-setup dialog and posting to a pull request were not exercised (dialogs can't be driven in test mode; posting would really post).
 - Windows and Linux were not run.
-- Finding a `.venv` next to the test in a monorepo (`repo/backend/.venv`) was added but not tested.
+- Finding a `.venv` next to the test in a monorepo (`repo/backend/.venv`) is covered by the smoke test, with a stand-in venv.
 
 ## Decisions made on the way
 

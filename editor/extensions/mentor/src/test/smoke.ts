@@ -181,6 +181,24 @@ export async function run(): Promise<void> {
 		fs.rmSync(path.join(extension.extensionPath, 'sample', '__pycache__'), { recursive: true, force: true });
 	}
 
+	// A monorepo: the Python project in a subfolder with its own .venv, found from the test file without any setting
+	const backend = path.join(root, 'backend');
+	fs.mkdirSync(path.join(backend, '.venv', 'bin'), { recursive: true });
+	for (const file of ['calc.py', 'test_calc.py']) {
+		fs.copyFileSync(path.join(root, file), path.join(backend, file));
+	}
+	const wrapper = path.join(backend, '.venv', 'bin', 'python');
+	fs.writeFileSync(wrapper, `#!/bin/sh\nexec "${process.env.MENTOR_SMOKE_PYTHON ?? path.join(extension.extensionPath, '.venv', 'bin', 'python')}" "$@"\n`, { mode: 0o755 });
+	const mentorConfig = vscode.workspace.getConfiguration('mentor');
+	const savedPython = mentorConfig.inspect<string>('pythonPath')?.globalValue;
+	await mentorConfig.update('pythonPath', undefined, vscode.ConfigurationTarget.Global);
+	await vscode.workspace.getConfiguration('mentor').update('questionsPerSession', 0, vscode.ConfigurationTarget.Global);
+	await vscode.commands.executeCommand('mentor.record', vscode.Uri.file(path.join(backend, 'test_calc.py')), 'test_running_total');
+	result.monorepo = { recorded: api.state()?.steps }; // the system python3 has no pytest: recording at all means the .venv was found
+	await vscode.commands.executeCommand('mentor.stop');
+	await mentorConfig.update('pythonPath', savedPython, vscode.ConfigurationTarget.Global);
+	fs.rmSync(backend, { recursive: true, force: true });
+
 	// 4.5 AI, only when asked for: it uses the network and the person's subscription
 	if (process.env.MENTOR_SMOKE_ONLINE) {
 		const ai = vscode.workspace.getConfiguration('mentor.ai');
@@ -257,6 +275,7 @@ export async function run(): Promise<void> {
 			],
 		},
 		verdictShownInsideTheCall: true,
+		monorepo: { recorded: 18 },
 		practiceProject: ['calc.py', 'cart.py', 'test_calc.py', 'test_cart.py'],
 		secondAttempt: { repeats: 0, jumpStoppedAtNextQuestion: true },
 		failureWaits: { errors: ['The reason shows once you have made your predictions: it can give answers away.'], timeline: undefined, total: 1 },
