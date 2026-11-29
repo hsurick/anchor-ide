@@ -2,6 +2,13 @@
 
 Rick asked for an unattended overnight build: as much done and polished as possible, with Codex as a critic. Everything is on the branch `overnight-1130`, one step per commit, nothing pushed. This file is updated as the night goes on.
 
+## In one minute
+
+- **Done:** plan sections 1, 2 and 4, plus extras (section 5). Every step has its check; one commit each on `overnight-1130`.
+- **Try it:** open the packaged app on a fresh profile (command below); the walkthrough takes you from a practice project to your first prediction.
+- **Checked:** unit, recorder and in-editor smoke tests, the packaged app, the real UI driven by keys and clicks, a clean checkout, Python 3.9 to 3.13. Codex reviewed every commit and audited for answer leaks.
+- **Not checked by a person yet.** Next is the junior sessions: [junior-sessions.md](junior-sessions.md).
+
 ## Try it
 
 1. Open the packaged app with a fresh profile, so you see what a new user sees (your profile from the first build skips the first-run steps):
