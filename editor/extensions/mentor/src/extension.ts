@@ -7,6 +7,7 @@ import * as vscode from 'vscode';
 import * as path from 'path';
 import { recordTest, Recording } from './recorder';
 import { setupAgentHook, testsFor, watchAgentEdits } from './agent';
+import { copySummary, postSummary } from './share';
 import { newRecord, saveRecord, SessionRecord } from './record';
 import { MentorPanel, PanelState } from './panel';
 import { Block, Question, Step, callStack, callVisuals, changes, findQuestions, loopBlock, inlineValues, isCorrect, nextInFrame, stepOut, testAt, testSelectors } from './trace';
@@ -214,8 +215,14 @@ export function activate(context: vscode.ExtensionContext) {
 			const answers = [...s.answers.values()];
 			const saved = s.saved?.file;
 			// Not awaited: the message stays up until dismissed and must not hold up the next command
-			void vscode.window.showInformationMessage(`Mentor: you predicted ${answers.filter(a => a.correct).length} of ${answers.length} values right in ${s.recording.selector}.`, ...(saved ? ['Show Record'] : []))
-				.then(choice => choice && saved ? vscode.window.showTextDocument(vscode.Uri.file(saved)) : undefined);
+			void vscode.window.showInformationMessage(`Mentor: you predicted ${answers.filter(a => a.correct).length} of ${answers.length} values right in ${s.recording.selector}.`, ...(saved ? ['Copy for Pull Request', 'Show Record'] : []))
+				.then(async choice => {
+					if (choice === 'Show Record' && saved) {
+						await vscode.window.showTextDocument(vscode.Uri.file(saved));
+					} else if (choice && saved) {
+						await copySummary(saved);
+					}
+				});
 		}
 	};
 
@@ -361,6 +368,8 @@ export function activate(context: vscode.ExtensionContext) {
 	context.subscriptions.push(
 		vscode.window.registerWebviewViewProvider(MentorPanel.viewId, panel),
 		watchAgentEdits(files => void offerAfterAgentEdit(files)),
+		vscode.commands.registerCommand('mentor.copySummary', copySummary),
+		vscode.commands.registerCommand('mentor.postSummary', postSummary),
 		vscode.commands.registerCommand('mentor.setupAgentHook', () => setupAgentHook(context)),
 		vscode.commands.registerCommand('mentor.sessionForFile', sessionForFile),
 		{ dispose: () => void restoreAi() },

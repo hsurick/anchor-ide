@@ -65,6 +65,16 @@
         "command": "mentor.sessionForFile",
         "title": "Replay a Test That Uses This File",
         "category": "Mentor"
+      },
+      {
+        "command": "mentor.copySummary",
+        "title": "Copy Session Summary for Pull Request",
+        "category": "Mentor"
+      },
+      {
+        "command": "mentor.postSummary",
+        "title": "Post Session Summary to Pull Request",
+        "category": "Mentor"
       }
     ],
     "menus": {

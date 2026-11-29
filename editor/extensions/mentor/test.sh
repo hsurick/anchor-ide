@@ -5,7 +5,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 E=$PWD/extensions/mentor
 if [ -d "$E/tracer" ]; then "$E/.venv/bin/python" -m pytest -q "$E/tracer"; fi
-pnpm exec gulp compile-extension:mentor >/dev/null
+pnpm exec gulp compile-extension:mentor | grep -E "error TS" && exit 1 || true
 node --test "$E/out/test/"*.test.js
 # Short paths: a long --user-data-dir fails with a socket error
 T=$PWD/.build/mt; rm -rf "$T"

@@ -78,6 +78,8 @@ export async function run(): Promise<void> {
 	result.saved = {
 		test: saved.test, questions: saved.questions, answered: saved.answered, correct: saved.correct, skipped: saved.skipped,
 		firstAnswer: saved.answers[0], codeFiles: Object.keys(saved.code).sort(), testFailed: saved.testFailed,
+		summary: (await vscode.commands.executeCommand<string>('mentor.copySummary', recordFile))?.split('\n').filter(l => /^Predicted|^\| `calc.py:6`/.test(l)),
+		clipboardMatches: (await vscode.env.clipboard.readText()).startsWith('### Code Mentor'),
 		gitIgnored: fs.readFileSync(path.join(root, '.mentor', 'records', '.gitignore'), 'utf8').includes('*'),
 	};
 
@@ -138,6 +140,11 @@ export async function run(): Promise<void> {
 			test: 'test_calc.py::test_running_total', questions: 5, answered: 5, correct: 4, skipped: 0,
 			firstAnswer: { file: 'calc.py', line: 6, variable: 'total', predicted: '999', actual: '0', correct: false, skipped: false },
 			codeFiles: ['calc.py', 'test_calc.py'], testFailed: false, gitIgnored: true,
+			summary: [
+				'Predicted **4 of 5** values correctly before seeing them, with editor AI switched off. Answers were checked against a recording of the test run, not by AI.',
+				'| `calc.py:6` | `total` | `999` | `0` | ❌ wrong |',
+			],
+			clipboardMatches: true,
 		},
 	});
 }

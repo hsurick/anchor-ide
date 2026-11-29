@@ -47,7 +47,7 @@ Built ahead of the gate at Rick's request (decision 006). Unvalidated with junio
 | 4.1 | Loop table and call arrows (core visuals) | Smoke test sees the editor draw them; screenshot | done |
 | 4.2 | Offer a session after an agent edit; AI off during checks | Smoke test | done |
 | 4.3 | Side panel | Smoke test | done |
-| 4.4 | PR summary | Smoke test | todo |
+| 4.4 | PR summary | Smoke test | done |
 | 4.5 | AI explanation and tour | Online smoke test | todo |
 | 4.6 | Edit and record again | Smoke test | todo |
 | 4.7 | Value history | Unit test | todo |

@@ -97,3 +97,25 @@ export function loadRecords(root: string): { file: string; record: SessionRecord
 function git(cwd: string, ...args: string[]): Promise<string> {
 	return new Promise(resolve => execFile('git', args, { cwd, timeout: 5000 }, (err, stdout) => resolve(err ? '' : stdout.trim())));
 }
+
+/** A record as Markdown for a pull request description or comment. */
+export function recordMarkdown(r: SessionRecord): string {
+	const cell = (text: string) => String(text).replace(/\|/g, '\\|').replace(/`/g, '\'').replace(/\n/g, ' ');
+	const result = (a: RecordedAnswer) => a.correct ? '✅ right' : a.skipped ? '⏭️ skipped' : '❌ wrong';
+	const rows = r.answers.map(a =>
+		`| \`${cell(a.file)}:${a.line}\` | \`${cell(a.variable === 'return' ? 'return value' : a.variable)}\` | ${a.skipped ? '–' : `\`${cell(a.predicted)}\``} | \`${cell(a.actual)}\` | ${result(a)} |`);
+	const files = Object.entries(r.code).map(([file, hash]) => `\`${cell(file)}\` (\`${hash.slice(0, 8)}\`)`).join(', ');
+	return [
+		'### Code Mentor: comprehension check',
+		'',
+		`Replayed \`${cell(r.test)}\`${r.commit ? ` at \`${r.commit}\`` : ''} on ${r.startedAt.slice(0, 10)}${r.author ? ` by ${cell(r.author)}` : ''}.`,
+		`Predicted **${r.correct} of ${r.questions}** values correctly before seeing them${r.answered < r.questions ? ` (${r.answered} answered)` : ''}${r.aiSuggestionsOff ? ', with editor AI switched off' : ''}. Answers were checked against a recording of the test run, not by AI.`,
+		'',
+		'| Line | Asked about | Predicted | Actual | Result |',
+		'|---|---|---|---|---|',
+		...rows,
+		'',
+		`<sub>Code checked: ${files || 'unknown'}. ${r.testFailed ? 'The test failed on this run.' : ''}</sub>`,
+		'',
+	].join('\n');
+}
