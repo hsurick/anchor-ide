@@ -198,3 +198,10 @@ test('a hint that states the answer is caught', () => {
 		givesAway('Think about how 16 relates to the input.', '6'),
 	], [true, false, true, false]);
 });
+
+test('an exception jumping into except makes a which-line-next question', () => {
+	const source = ['def parse(line):', '    try:', '        a, b = line.split(",")', '        return a', '    except ValueError:', '        return None'];
+	const lines = (_file: string, line: number) => source[line - 1];
+	const steps = [step(2, { line: "'x'" }), step(3, { line: "'x'" }), step(6, { line: "'x'" }), step(6, { line: "'x'", return: 'None' }, { event: 'return' })];
+	assert.deepStrictEqual(findQuestions(steps, 3, lines).map(q => `${q.line}:${q.variable}=${q.actual}`), ['3:next line=6']);
+});

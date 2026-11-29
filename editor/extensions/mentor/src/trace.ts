@@ -169,7 +169,12 @@ function collectQuestions(steps: Step[], sourceLine?: (file: string, line: numbe
 		// Control flow: where an `if` goes, or where a loop goes when it ends (going into the body is no puzzle)
 		const text = sourceLine?.(step.file, step.line);
 		const kind = branchKindOf(text);
-		if (after.event === 'line' && after.line !== step.line && (kind === 'if' || kind === 'loop' && leavesLoop(steps, index, next))) {
+		// Any other jump: an exception caught by `except`, `continue`, `break`. Needs the source to know the next line.
+		const expected = !kind && text !== undefined && sourceLine ? nextCodeLine(step.file, step.line, sourceLine) : -1;
+		// Going back up to a loop's first line is just the next pass, not a surprise
+		const backToLoop = after.line < step.line && branchKindOf(sourceLine?.(after.file, after.line)) === 'loop';
+		const jumps = expected !== -1 && after.event === 'line' && after.line !== expected && !backToLoop && !/^(return|raise|yield)\b/.test(text!.trim());
+		if (after.event === 'line' && after.line !== step.line && (kind === 'if' || kind === 'loop' && leavesLoop(steps, index, next) || jumps)) {
 			branches.push({ index, file: step.file, line: step.line, func: step.func, frame: step.frame, variable: NEXT_LINE, actual: String(after.line) });
 		}
 		const names = new Set([...Object.keys(step.locals), ...Object.keys(after.locals)]);
@@ -190,6 +195,21 @@ function pick(candidates: Question[], branches: Question[], max: number, attempt
 	const pickedBranches = spread(freshBranches, branchCount, attempt);
 	const valueQuestions = pickValues(candidates.filter(q => !pickedBranches.some(b => b.index === q.index)), max - pickedBranches.length, attempt);
 	return [...pickedBranches, ...valueQuestions].sort((a, b) => a.index - b.index);
+}
+
+/** The next line after `line` that holds code, or -1 if the file ends first. */
+function nextCodeLine(file: string, line: number, sourceLine: (file: string, line: number) => string | undefined): number {
+	for (let n = line + 1; n < line + 200; n++) {
+		const text = sourceLine(file, n);
+		if (text === undefined) {
+			return -1;
+		}
+		const code = text.trim();
+		if (code && !code.startsWith('#') && !/^(else|try|finally)\s*:/.test(code) && !/^(except|elif)\b/.test(code) && !/^[)\]}]/.test(code)) {
+			return n;
+		}
+	}
+	return -1;
 }
 
 /** From a loop's first line at `index` to `next`: true if the run doesn't come back to that line before leaving it. */

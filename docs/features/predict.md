@@ -6,7 +6,7 @@ Moving forward never skips past an unanswered question: "next line in this call"
 
 While predictions are still to make, nothing shows the run ahead: no step count or timeline, no failing test's reason (pytest prints values), no Dim Unrun Lines, no Record Again comparison, and no AI tour. A later attempt at the same test never asks a question whose answer an earlier record showed.
 
-About a third of the questions are about control flow: at an `if` or `elif`, "Which line runs after line 14?", and at a loop when it ends, where it goes next. Answer with a line number (`16` or `line 16`).
+About a third of the questions are about control flow: at an `if` or `elif`, "Which line runs after line 14?"; at a loop when it ends, where it goes next; and wherever the run jumps somewhere other than the next line, such as an exception caught by `except` or a `break` (going back up to a loop for its next pass doesn't count). Answer with a line number (`16` or `line 16`).
 
 Value questions are lines where running the line changes exactly one value, so there is one factual answer from the recording. Up to `mentor.questionsPerSession` (default 5) per run, spread over the run and over different lines. Values that were cut short or are just an object's name aren't asked, nor values written on the line itself (`total = 0`). Questions come from the test's own run when it has enough, not from its fixtures. Answers are compared the forgiving way: `6.0` is `6`, `hi` is `'hi'`, `[1,2]` is `[1, 2]`, `true` is `True`.
 
