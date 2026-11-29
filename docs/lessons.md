@@ -54,6 +54,16 @@ Paths below are inside `editor/`.
 
 - File watching can't tell an agent edit from a human one. A Claude Code `PostToolUse` hook that appends the edited path to `.mentor/agent-edits.jsonl` works. The hook must swallow every error so it never fails the agent's edit.
 
+## Testing (learned 2026-11-30)
+
+- **Settings and `globalState` read back old values for a moment after a write** in the extension host. Code that writes then reads (AI off, then on, then off again) must keep its own copy in memory. Tests that check a setting right after a command should wait briefly.
+- **Don't point `HOME` elsewhere for the packaged app.** macOS then shows a keychain dialog that blocks the whole app, and CDP stops answering. Test file copies into a fake home inside the extension host instead (`process.env.HOME`).
+- **`build-fast --client-only` can skip changed files** after a `git checkout` of a file; add `--force`. The Mac build (`gulp vscode-darwin-arm64`) bundles from source and doesn't need it.
+- **`gulp compile-extension:mentor` prints errors on stderr** and still emits JavaScript, so a test can pass on code that doesn't compile. `test.sh` checks the exit code.
+- **Driving the real UI:** launch with `--remote-debugging-port`, then send `Input.dispatchKeyEvent` / `Input.dispatchMouseEvent` / `Input.insertText` over CDP. Coordinates are CSS pixels (half the screenshot's on a Retina screen). Elements in the workbench can be found with `Runtime.evaluate`; the Mentor panel is a webview, so click it by coordinates.
+- **One profile, one window:** two launches with the same `--user-data-dir` join one app; kill leftovers (`pkill -f "user-data-dir=…"`) before the next run.
+- **The fixed upstream lines need the core default,** not an add-on `configurationDefaults`: those arrive after the first window has laid out.
+
 ## Known gaps we left
 
 - "AI off during a check" changes user settings and restores them; a project setting can override it, and it can't stop an agent in the terminal.
