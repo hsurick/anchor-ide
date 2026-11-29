@@ -263,6 +263,8 @@ export function activate(context: vscode.ExtensionContext) {
 		status.text = `$(debug-step-over) ${s.index + 1}/${s.steps.length} · ${callName(step.func)}${step.event === 'return' ? step.yielded ? ' yielding' : ' returning' : ''}${score}${pending ? ' · $(question) predict' : ''}`;
 		status.show();
 		updatePanel();
+		// Esc only stops a replay when no prediction is waiting: it is too easy to press by accident
+		void vscode.commands.executeCommand('setContext', 'mentor.questionsWaiting', unanswered(s));
 	};
 
 	const stop = async () => {
@@ -276,6 +278,7 @@ export function activate(context: vscode.ExtensionContext) {
 		await vscode.commands.executeCommand('_mentor.clearVisuals').then(undefined, () => undefined);
 		status.hide();
 		await vscode.commands.executeCommand('setContext', 'mentor.replaying', false);
+		await vscode.commands.executeCommand('setContext', 'mentor.questionsWaiting', false);
 		await restoreAi();
 		updatePanel();
 		if (s.answers.size) {

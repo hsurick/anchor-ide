@@ -8,7 +8,7 @@
 | `Alt+[` | Back one step |
 | `Alt+\` | Next line in this call, skipping over the calls it makes |
 | `Alt+Shift+\` | Finish this call and go back to the caller |
-| `Esc` | Stop |
+| `Esc` | Stop (not while a prediction is waiting, or while a hover or suggestion is open: use the Stop button) |
 
 The status bar shows the step number and the function. A failing test still replays up to the failure. If Python or pytest is missing, the error offers to open the `mentor.pythonPath` setting.
 

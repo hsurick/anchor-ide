@@ -211,7 +211,7 @@
       {
         "command": "mentor.stop",
         "key": "escape",
-        "when": "mentor.replaying && editorTextFocus && !suggestWidgetVisible && !findWidgetVisible"
+        "when": "mentor.replaying && !mentor.questionsWaiting && editorTextFocus && !suggestWidgetVisible && !findWidgetVisible && !editorHoverVisible && !parameterHintsVisible && !inlineSuggestionVisible && !renameInputVisible && !editorHasMultipleSelections && !notificationToastsVisible"
       }
     ],
     "configuration": {
