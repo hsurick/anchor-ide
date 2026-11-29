@@ -149,6 +149,8 @@ test('a value can be traced back to the line that set it, or to the call that pa
 test('lines this run never reached, inside the functions it called', () => {
 	const source = ['def f(x):', '    if x:', '        return 1', '    else:', '        return 2', '', 'def g():', '    pass'].join('\n');
 	assert.deepStrictEqual(unrunLines(source, [1], new Set([2, 3])), [5]);
+	const nested = ['def outer():', '    def inner():', '        return 1', '    return 2'].join('\n');
+	assert.deepStrictEqual(unrunLines(nested, [1], new Set([4])), []);
 });
 
 test('control-flow questions: where an if goes, and where a loop goes when it ends', () => {

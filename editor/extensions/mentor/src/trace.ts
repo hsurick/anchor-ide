@@ -433,6 +433,7 @@ export function unrunLines(source: string, defLines: number[], ranLines: Set<num
 			continue;
 		}
 		const indent = indentOf(header);
+		let nested = -1; // indent of a nested def or class being skipped: it has its own def_line if it ran
 		for (let i = def; i < lines.length; i++) {
 			const text = lines[i];
 			const code = text.trim();
@@ -441,6 +442,14 @@ export function unrunLines(source: string, defLines: number[], ranLines: Set<num
 			}
 			if (indentOf(text) <= indent) {
 				break;
+			}
+			if (nested !== -1 && indentOf(text) > nested) {
+				continue;
+			}
+			nested = -1;
+			if (/^(async\s+def|def|class)\s/.test(code)) {
+				nested = indentOf(text);
+				continue;
 			}
 			// Lines that never get a step of their own: `else:`/`try:`/`finally:`, docstrings and continuation lines
 			if (!ranLines.has(i + 1) && !/^(else|try|finally)\s*:/.test(code) && !/^["')\]}]/.test(code)) {
