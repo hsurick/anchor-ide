@@ -156,7 +156,7 @@ export function findQuestions(steps: Step[], max: number, sourceLine?: (file: st
 		// Control flow: where an `if` goes, or where a loop goes when it ends (going into the body is no puzzle)
 		const text = sourceLine?.(step.file, step.line);
 		const kind = branchKindOf(text);
-		if (after.event === 'line' && after.line !== step.line && (kind === 'if' || kind === 'loop' && after.line > step.line + 1)) {
+		if (after.event === 'line' && after.line !== step.line && (kind === 'if' || kind === 'loop' && leavesLoop(steps, index, next))) {
 			branches.push({ index, file: step.file, line: step.line, func: step.func, frame: step.frame, variable: NEXT_LINE, actual: String(after.line) });
 		}
 		const names = new Set([...Object.keys(step.locals), ...Object.keys(after.locals)]);
@@ -173,6 +173,20 @@ export function findQuestions(steps: Step[], max: number, sourceLine?: (file: st
 	const pickedBranches = branchCount ? Array.from({ length: branchCount }, (_, i) => freshBranches[Math.floor((i * freshBranches.length) / branchCount)]) : [];
 	const valueQuestions = pickValues(candidates.filter(q => !pickedBranches.some(b => b.index === q.index)), max - pickedBranches.length);
 	return [...pickedBranches, ...valueQuestions].sort((a, b) => a.index - b.index);
+}
+
+/** From a loop's first line at `index` to `next`: true if the run doesn't come back to that line before leaving it. */
+function leavesLoop(steps: Step[], index: number, next: number): boolean {
+	const { frame, line } = steps[index];
+	for (let j = next; j < steps.length; j++) {
+		if (steps[j].frame === frame && steps[j].event === 'line' && steps[j].line <= line) {
+			return steps[j].line !== line;
+		}
+		if (steps[j].frame === frame && steps[j].event === 'return') {
+			return true;
+		}
+	}
+	return true;
 }
 
 function pickValues(candidates: Question[], max: number): Question[] {

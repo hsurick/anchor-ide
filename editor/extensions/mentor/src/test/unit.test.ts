@@ -166,3 +166,10 @@ test('no questions whose answer is written on the line', () => {
 	const source = (_file: string, line: number) => ({ 2: '    total = 0  # start', 3: 'for x in xs:', 4: '    total += x' } as Record<number, string>)[line];
 	assert.deepStrictEqual(findQuestions(loop, 10, source).map(q => `${q.line}:${q.variable}`), ['3:x', '4:total', '3:x', '4:total', '3:next line', '5:return']);
 });
+
+test('a loop whose body starts after a blank line is not taken for a loop that ends', () => {
+	// for on 3, a comment on 4, body on 5, after the loop on 6
+	const steps = [step(3, { x: '1' }), step(5, { x: '1' }), step(3, { x: '2' }), step(5, { x: '2' }), step(3, { x: '2' }), step(6, { x: '2' })];
+	const source = (_file: string, line: number) => line === 3 ? 'for x in xs:' : undefined;
+	assert.deepStrictEqual(findQuestions(steps, 6, source).filter(q => q.variable === NEXT_LINE).map(q => `${q.index}:${q.actual}`), ['4:6']);
+});
