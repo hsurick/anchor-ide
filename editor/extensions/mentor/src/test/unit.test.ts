@@ -42,7 +42,7 @@ test('questions have one factual answer and are spread over different lines', ()
 	const asked = findQuestions(loop, 5).map(q => `${q.line}:${q.variable}=${q.actual}`);
 	assert.deepStrictEqual(asked, ['2:total=0', '3:x=1', '4:total=1', '3:x=2', '5:return=3']);
 	assert.deepStrictEqual(findQuestions(loop, 2).map(q => q.line), [2, 4]);
-	const unfair = [step(1, {}), step(2, { o: '<Foo object at 0x10a>' }), step(3, { o: '<Foo object at 0x10a>', big: '[0, 1, 2, ...]' }), step(4, {})];
+	const unfair = [step(1, {}), step(2, { o: '<Foo object at 0x10a>' }), step(3, { o: '<Foo object at 0x10a>', big: '[0, 1, 2, ...]' }), step(4, { o: '<Foo object at 0x10a>', big: '[0, 1, 2, ...]', l: '[1, <Broken instance object>]' }), step(5, { o: '<Foo object at 0x10a>', big: '[0, 1, 2, ...]', l: '[1, <Broken instance object>]', p: "PosixPath('/private/var/x')" }), step(6, {})];
 	assert.deepStrictEqual(findQuestions(unfair, 5), []);
 	const deletes = [step(1, { x: '1', y: '1' }), step(2, { y: '2' }), step(3, { y: '2' })];
 	assert.deepStrictEqual(findQuestions(deletes, 5), []);

@@ -138,7 +138,8 @@ export const NEXT_LINE = 'next line';
 
 /** Values that make unfair questions: cut short, or printed with a memory address. */
 function guessable(value: string): boolean {
-	return !/…|\.\.\.|<.* at 0x[0-9a-f]+>|^<.* object>$|^<repr failed/.test(value);
+	// Also machine-specific paths, like a pytest tmp_path: nobody can predict /private/var/folders/...
+	return !/…|\.\.\.|<.* at 0x[0-9a-f]+>|<[^<>]* object>|<repr failed|['"](\/(private|var|tmp|Users|home)\/|[A-Za-z]:\\)/.test(value);
 }
 
 /**
@@ -150,7 +151,7 @@ export function findQuestions(steps: Step[], max: number, sourceLine?: (file: st
 	const testStart = testFunc ? Math.max(0, steps.findIndex(s => s.func === testFunc)) : 0;
 	const all = collectQuestions(steps, sourceLine).map(list => list.filter(q => !seen?.(q)));
 	const own = all.map(list => list.filter(q => q.index >= testStart));
-	const [candidates, branches] = own[0].length + own[1].length >= max ? own : all;
+	const [candidates, branches] = own[0].length + own[1].length >= Math.min(2, max) ? own : all;
 	return pick(candidates, branches, max, attempt);
 }
 
@@ -171,9 +172,12 @@ function collectQuestions(steps: Step[], sourceLine?: (file: string, line: numbe
 		const kind = branchKindOf(text);
 		// Any other jump: an exception caught by `except`, `continue`, `break`. Needs the source to know the next line.
 		const expected = !kind && text !== undefined && sourceLine ? nextCodeLine(step.file, step.line, sourceLine) : -1;
-		// Going back up to a loop's first line is just the next pass, not a surprise
-		const backToLoop = after.line < step.line && branchKindOf(sourceLine?.(after.file, after.line)) === 'loop';
-		const jumps = expected !== -1 && after.event === 'line' && after.line !== expected && !backToLoop && !/^(return|raise|yield)\b/.test(text!.trim());
+		// Going back up to a loop's first line is just the next pass, not a surprise; leaving a `with` block
+		// passes through its `with` line again, which is Python bookkeeping nobody should be quizzed on
+		const afterText = sourceLine?.(after.file, after.line)?.trim() ?? '';
+		const backToLoop = after.line < step.line && branchKindOf(afterText) === 'loop';
+		const withBlock = /^(async\s+)?with\b/.test(afterText) || /^(async\s+)?with\b/.test(text?.trim() ?? '');
+		const jumps = expected !== -1 && after.event === 'line' && after.line !== expected && !backToLoop && !withBlock && !/^(return|raise|yield)\b/.test(text!.trim());
 		if (after.event === 'line' && after.line !== step.line && (kind === 'if' || kind === 'loop' && leavesLoop(steps, index, next) || jumps)) {
 			branches.push({ index, file: step.file, line: step.line, func: step.func, frame: step.frame, variable: NEXT_LINE, actual: String(after.line) });
 		}
