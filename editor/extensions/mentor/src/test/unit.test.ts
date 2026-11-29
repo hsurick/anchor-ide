@@ -2,7 +2,7 @@
 
 import * as assert from 'assert';
 import { test } from 'node:test';
-import { Step, inlineValues } from '../trace';
+import { Step, inlineValues, testAt } from '../trace';
 
 function step(line: number, locals: Record<string, string>, extra: Partial<Step> = {}): Step {
 	return { file: 'f.py', line, func: 'f', event: 'line', locals, frame: 1, depth: 0, def_line: 1, caller: null, ...extra };
@@ -29,4 +29,10 @@ test('values beside the code show the past, never the future', () => {
 	]);
 	assert.deepStrictEqual(inlineValues(loop, 8).at(-1), { line: 5, text: '↩ returns 3', current: true });
 	assert.deepStrictEqual(inlineValues(loop, 8).find(v => v.line === 4), { line: 4, text: '→ total = 3', current: false });
+});
+
+test('the test at the cursor is the one whose body holds it', () => {
+	const source = ['def test_a():', '    x = 1', '', '    assert x', 'def helper():', '    pass', 'class TestB:', '    def test_c(self):', '        pass', '    other = 1'].join('\n');
+	assert.deepStrictEqual([0, 1, 2, 3, 4, 5, 7, 8, 9].map(line => testAt(source, line)),
+		['test_a', 'test_a', 'test_a', 'test_a', undefined, undefined, 'TestB::test_c', 'TestB::test_c', undefined]);
 });

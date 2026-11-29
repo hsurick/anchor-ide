@@ -37,12 +37,16 @@ export async function recordTest(context: vscode.ExtensionContext, uri: vscode.U
 	const tracer = context.asAbsolutePath(path.join('tracer', 'record.py'));
 	const python = pythonPath(folder);
 
+	let cancelled = false;
 	const result = await vscode.window.withProgress(
 		{ location: vscode.ProgressLocation.Notification, title: `Mentor: recording ${selector}…`, cancellable: true },
 		(_progress, token) => new Promise<{ err: ExecFileException | null; output: string }>(resolve => {
 			const child = execFile(python, [tracer, out, nodeId], { cwd: root, maxBuffer: 10 * 1024 * 1024, timeout: TIMEOUT_MS },
 				(err, stdout, stderr) => resolve({ err, output: `${stdout}\n${stderr}`.trim() }));
-			token.onCancellationRequested(() => child.kill());
+			token.onCancellationRequested(() => {
+				cancelled = true;
+				child.kill();
+			});
 		}));
 
 	let steps: Step[] = [];
@@ -50,6 +54,9 @@ export async function recordTest(context: vscode.ExtensionContext, uri: vscode.U
 		steps = fs.existsSync(out) ? parseSteps(fs.readFileSync(out, 'utf8')) : [];
 	} finally {
 		fs.rmSync(path.dirname(out), { recursive: true, force: true });
+	}
+	if (cancelled) {
+		return undefined;
 	}
 	if (steps.length === 0) {
 		const missing = result.err?.code === 'ENOENT' || /No module named pytest/.test(result.output);

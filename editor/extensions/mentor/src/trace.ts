@@ -43,6 +43,23 @@ export function testSelectors(source: string): { selector: string; line: number 
 	return found;
 }
 
+/** The test whose body holds `line` (0-based): from its `def` to the next line indented no deeper than the `def`. */
+export function testAt(source: string, line: number): string | undefined {
+	const lines = source.split('\n');
+	const indentOf = (text: string) => text.length - text.trimStart().length;
+	for (const test of testSelectors(source)) {
+		const indent = indentOf(lines[test.line]);
+		let end = test.line + 1;
+		while (end < lines.length && (lines[end].trim() === '' || indentOf(lines[end]) > indent)) {
+			end++;
+		}
+		if (line >= test.line && line < end) {
+			return test.selector;
+		}
+	}
+	return undefined;
+}
+
 /** Index of the next step in the same call as `index` (skipping over the calls it makes), or -1. */
 export function nextInFrame(steps: Step[], index: number): number {
 	const frame = steps[index].frame;

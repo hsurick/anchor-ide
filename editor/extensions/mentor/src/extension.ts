@@ -6,7 +6,7 @@
 import * as vscode from 'vscode';
 import * as path from 'path';
 import { recordTest, Recording } from './recorder';
-import { Step, inlineValues, nextInFrame, stepOut, testSelectors } from './trace';
+import { Step, inlineValues, nextInFrame, stepOut, testAt, testSelectors } from './trace';
 
 interface Session {
 	recording: Recording;
@@ -115,7 +115,7 @@ export function activate(context: vscode.ExtensionContext) {
 		}
 		const editor = vscode.window.activeTextEditor;
 		const line = editor?.selection.active.line ?? 0;
-		const test = editor && testSelectors(editor.document.getText()).filter(t => t.line <= line).pop()?.selector;
+		const test = editor && testAt(editor.document.getText(), line);
 		if (!editor || !test) {
 			void vscode.window.showErrorMessage('Mentor: put the cursor inside a pytest test function (def test_...), or click "Replay" above one.');
 			return;
