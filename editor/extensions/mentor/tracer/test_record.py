@@ -1,0 +1,90 @@
+import json
+import pathlib
+import subprocess
+import sys
+
+HERE = pathlib.Path(__file__).parent
+
+
+def test_records_values_from_project_code_only(tmp_path):
+    out = tmp_path / "trace.jsonl"
+    subprocess.run(
+        [sys.executable, HERE / "record.py", out, "test_calc.py::test_running_total"],
+        cwd=HERE.parent / "sample",
+        check=True,
+    )
+    steps = [json.loads(line) for line in out.read_text().splitlines()]
+
+    totals = [s["locals"]["total"] for s in steps if s["func"] == "running_total" and "total" in s["locals"]]
+    # values before each line runs: (for, +=) per item, final for-check, return line, return event
+    assert totals == ["0", "0", "1", "1", "3", "3", "6", "6", "6"]
+    returns = [s for s in steps if s["event"] == "return" and s["func"] == "running_total"]
+    assert returns[0]["locals"]["return"] == "6"
+    assert all("site-packages" not in s["file"] for s in steps)
+    # the call into running_total is nested one level under the test and points back at its call site
+    inner = returns[0]
+    assert inner["depth"] == 1 and inner["def_line"] == 5
+    assert inner["caller"]["file"].endswith("test_calc.py") and inner["caller"]["line"] == 5
+    assert len({s["frame"] for s in steps}) == 5  # the test, running_total, and three calls to add
+    # a call made from the same file points back at the line that made it
+    first_add = next(s for s in steps if s["func"] == "add")
+    assert first_add["depth"] == 2 and first_add["caller"] == {"file": inner["file"], "line": 8}
+    assert not any(k.startswith("@") for s in steps for k in s["locals"])
+
+
+def record(tmp_path, source, test, env=None):
+    (tmp_path / "proj").mkdir(parents=True)
+    (tmp_path / "proj" / "test_x.py").write_text(source)
+    out = tmp_path / "trace.jsonl"
+    subprocess.run([sys.executable, HERE / "record.py", out, f"test_x.py::{test}"], cwd=tmp_path / "proj", env=env)
+    return [json.loads(line) for line in out.read_text().splitlines()]
+
+
+SOURCE = '''
+def divide(a, b):
+    return a / b
+
+def countdown(n):
+    while n:
+        yield n
+        n -= 1
+
+def test_raises():
+    try:
+        divide(1, 0)
+    except ZeroDivisionError:
+        pass
+
+def test_generator():
+    assert list(countdown(2)) == [2, 1]
+
+def test_big():
+    big = list(range(5000))
+    assert len(big) == 5000
+'''
+
+
+def both_engines():
+    import os
+    return [None, {**os.environ, "MENTOR_SETTRACE": "1"}]
+
+
+def test_exception_leaving_a_call_is_recorded(tmp_path):
+    for i, env in enumerate(both_engines()):
+        steps = record(tmp_path / str(i), SOURCE, "test_raises", env)
+        end = next(s for s in steps if s["func"] == "divide" and s["event"] == "return")
+        assert end["raised"] == "ZeroDivisionError: division by zero", env
+        assert "return" not in end["locals"]
+
+
+def test_each_generator_resume_is_its_own_call(tmp_path):
+    for i, env in enumerate(both_engines()):
+        steps = record(tmp_path / str(i), SOURCE, "test_generator", env)
+        yields = [s["locals"]["return"] for s in steps if s["func"] == "countdown" and s["event"] == "return"]
+        assert yields == ["2", "1", "None"], env
+
+
+def test_big_values_are_cut_short(tmp_path):
+    steps = record(tmp_path, SOURCE, "test_big")
+    big = [s["locals"]["big"] for s in steps if "big" in s["locals"]][0]
+    assert big.startswith("[0, 1, 2,") and len(big) <= 120

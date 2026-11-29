@@ -23,7 +23,7 @@
 
 | # | Step | Check | Status |
 |---|---|---|---|
-| 2.1 | Record one Python test | Recorder tests pass | todo |
+| 2.1 | Record one Python test | Recorder tests pass | done |
 | 2.2 | Replay with highlights, step forward and back | Smoke test steps through the sample | todo |
 | 2.3 | Values beside the code | Smoke test sees `total = 3` on the right line | todo |
 | 2.4 | Predict before reveal | Smoke test answers right and wrong | todo |

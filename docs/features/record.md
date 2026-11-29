@@ -1,0 +1,14 @@
+# Record a test
+
+**What the user sees:** nothing yet on its own. The recorder runs one pytest test in the project's own Python and writes every line it ran in the project's code, with the variable values just before each line, to a file the add-on replays.
+
+**How to check:** `extensions/mentor/.venv/bin/python -m pytest -q extensions/mentor/tracer` (from `editor/`).
+
+**Where the code is:** `editor/extensions/mentor/tracer/record.py`.
+
+**Notes**
+- Python 3.12+ uses `sys.monitoring`, which only fires events for project code. Older Pythons fall back to `sys.settrace`. Set `MENTOR_SETTRACE=1` to force the fallback.
+- Speed, measured 2026-11-30 on a test that parses 60,000 lines: 0.24 s plain pytest, 0.6 s recorded (2.5x). The first build took 4.3 s (17x): most of that was `repr()` of big lists, now cut short as they're built.
+- A call that ends in an exception gets `"raised": "ZeroDivisionError: division by zero"` instead of a return value.
+- Each time a generator resumes counts as a new call.
+- At most 20,000 steps and 120 characters per value.

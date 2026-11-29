@@ -1,0 +1,208 @@
+"""Record one pytest test as JSON lines: one step per line executed in the project's own code.
+
+Usage (cwd = project root):  python record.py OUT.jsonl NODE_ID
+Each step: {"file", "line", "func", "event": "line"|"return", "locals": {name: repr},
+"frame": id of this function call, "depth": nesting among recorded calls, "def_line": where the function starts,
+"caller": {"file", "line"} of the recorded call site, if any}.
+A "return" step has locals["return"], or "raised": "ErrorType: message" when the call ended in an exception.
+"line" steps show variable values *before* that line runs, like a debugger.
+"""
+import json
+import os
+import reprlib
+import sys
+
+MAX_STEPS = 20_000  # shortcut: hard cap keeps trace files small; make configurable if real tests hit it
+MAX_REPR = 120
+
+# Bounded repr: a 3,000-item list is summarised as "[1, 2, 3, ...]" without building the whole string first
+_repr = reprlib.Repr()
+_repr.maxlevel, _repr.maxlist, _repr.maxtuple, _repr.maxset, _repr.maxdict = 3, 10, 10, 10, 10
+_repr.maxstring, _repr.maxother, _repr.maxlong = MAX_REPR, MAX_REPR, 60
+
+
+def safe_repr(value):
+    try:
+        text = _repr.repr(value)
+    except Exception as e:  # user objects can have broken __repr__
+        text = f"<repr failed: {type(e).__name__}>"
+    return text if len(text) <= MAX_REPR else text[: MAX_REPR - 1] + "…"
+
+
+class Recorder:
+    def __init__(self):
+        self.root = os.path.realpath(os.getcwd()) + os.sep
+        self.me = os.path.realpath(__file__)
+        self.steps = []
+        self.frames = {}  # live frame -> (call id, depth, caller)
+        self.calls = 0
+        self._wanted = {}
+        self._paths = {}
+
+    @property
+    def full(self):
+        return len(self.steps) >= MAX_STEPS
+
+    def wanted(self, code):
+        # Project code only: skip libraries, this tracer, and code that runs on import.
+        # Module and class bodies are the only code objects without CO_OPTIMIZED (0x1).
+        if not code.co_flags & 0x1:
+            return False
+        f = code.co_filename
+        if f not in self._wanted:
+            p = os.path.realpath(f)
+            # isfile: pseudo-names like "<frozen importlib>" would otherwise resolve to a path under root
+            self._wanted[f] = os.path.isfile(p) and p.startswith(self.root) and "site-packages" not in p and p != self.me
+        return self._wanted[f]
+
+    def path(self, code):
+        f = code.co_filename
+        if f not in self._paths:
+            self._paths[f] = os.path.realpath(f)
+        return self._paths[f]
+
+    def enter(self, frame):
+        if frame in self.frames:
+            return
+        self.calls += 1
+        back = frame.f_back
+        parent = self.frames.get(back)
+        caller = {"file": self.path(back.f_code), "line": back.f_lineno} if parent else None
+        self.frames[frame] = (self.calls, parent[1] + 1 if parent else 0, caller)
+
+    def step(self, frame, event, line=None, returned=None, raised=None):
+        if self.full or frame not in self.frames:
+            return
+        # pytest's assertion rewriting adds "@py_assert" locals; hide them.
+        local_vars = {k: safe_repr(v) for k, v in frame.f_locals.items() if not k.startswith("@")}
+        call_id, depth, caller = self.frames[frame]
+        step = {
+            "file": self.path(frame.f_code),
+            "line": line or frame.f_lineno,
+            "func": frame.f_code.co_name,
+            "event": event,
+            "locals": local_vars,
+            "frame": call_id,
+            "depth": depth,
+            "def_line": frame.f_code.co_firstlineno,
+            "caller": caller,
+        }
+        if event == "return":
+            if raised is not None:
+                step["raised"] = f"{type(raised).__name__}: {raised}"[:MAX_REPR]
+            else:
+                local_vars["return"] = safe_repr(returned)  # "return" can't be a variable name, so no clash
+            del self.frames[frame]
+        self.steps.append(step)
+
+    def leave(self, frame):
+        self.frames.pop(frame, None)
+
+
+def trace_with_monitoring(rec, run):
+    """Python 3.12+: events only fire for project code, so libraries run at almost full speed."""
+    mon = sys.monitoring
+    E = mon.events
+    tool = next(i for i in range(6) if mon.get_tool(i) is None)
+    mon.use_tool_id(tool, "code-mentor")
+    traced = set()
+    LOCAL = E.LINE | E.PY_RETURN | E.PY_YIELD
+
+    def stop_all():
+        mon.set_events(tool, 0)
+        for code in traced:
+            mon.set_local_events(tool, code, 0)
+
+    def on_start(code, offset):
+        if not rec.wanted(code):
+            return mon.DISABLE
+        if rec.full:
+            return mon.DISABLE
+        if code not in traced:
+            traced.add(code)
+            mon.set_local_events(tool, code, LOCAL)
+        rec.enter(sys._getframe(1))
+
+    def on_line(code, line):
+        if rec.full:
+            stop_all()
+            return mon.DISABLE
+        rec.step(sys._getframe(1), "line", line=line)
+
+    def on_return(code, offset, value):
+        rec.step(sys._getframe(1), "return", returned=value)
+
+    def on_unwind(code, offset, exc):
+        frame = sys._getframe(1)
+        if frame in rec.frames:
+            rec.step(frame, "return", raised=exc)
+
+    mon.register_callback(tool, E.PY_START, on_start)
+    mon.register_callback(tool, E.PY_RESUME, on_start)  # a generator picking up again counts as a new call
+    mon.register_callback(tool, E.LINE, on_line)
+    mon.register_callback(tool, E.PY_RETURN, on_return)
+    mon.register_callback(tool, E.PY_YIELD, on_return)
+    mon.register_callback(tool, E.PY_UNWIND, on_unwind)
+    mon.set_events(tool, E.PY_START | E.PY_RESUME | E.PY_UNWIND)
+    try:
+        return run()
+    finally:
+        stop_all()
+        for event in (E.PY_START, E.PY_RESUME, E.LINE, E.PY_RETURN, E.PY_YIELD, E.PY_UNWIND):
+            mon.register_callback(tool, event, None)
+        mon.free_tool_id(tool)
+
+
+def trace_with_settrace(rec, run):
+    """Older Pythons: slower, because the trace function is called for every call, library code included."""
+    pending = {}  # frame -> exception raised in it, reported if the frame exits without handling it
+
+    def local_trace(frame, event, arg):
+        if rec.full:
+            return None
+        if event == "line":
+            pending.pop(frame, None)
+            rec.step(frame, "line")
+        elif event == "exception":
+            pending[frame] = arg[1]
+        elif event == "return":
+            raised = pending.pop(frame, None)
+            # settrace reports a return of None both for "return None" and for an exception leaving the frame
+            rec.step(frame, "return", returned=arg, raised=raised if arg is None else None)
+        return local_trace
+
+    def global_trace(frame, event, arg):
+        if rec.full or not rec.wanted(frame.f_code):
+            return None
+        rec.enter(frame)
+        return local_trace
+
+    sys.settrace(global_trace)
+    try:
+        return run()
+    finally:
+        sys.settrace(None)
+
+
+def main():
+    out_path, node_id = sys.argv[1], sys.argv[2]
+    rec = Recorder()
+    import pytest
+
+    def run():
+        return pytest.main(["-q", "-p", "no:cacheprovider", node_id])
+
+    use_monitoring = hasattr(sys, "monitoring") and not os.environ.get("MENTOR_SETTRACE")
+    try:
+        code = (trace_with_monitoring if use_monitoring else trace_with_settrace)(rec, run)
+    finally:
+        with open(out_path, "w") as f:
+            for step in rec.steps:
+                f.write(json.dumps(step) + "\n")
+    if rec.full:
+        print(f"mentor: trace truncated at {MAX_STEPS} steps", file=sys.stderr)
+    sys.exit(code)
+
+
+if __name__ == "__main__":
+    main()
