@@ -10,7 +10,7 @@
 | `Alt+Shift+\` | Finish this function and go back to the code that called it (panel: **Finish function**) |
 | `Esc` | Stop (not while a prediction is waiting, or while a hover or suggestion is open: use the Stop button) |
 
-The status bar shows the step number and the function. A failing test still replays up to the failure. If Python or pytest is missing, the error offers to open the `mentor.pythonPath` setting.
+The status bar shows the step number and the function. A failing test still replays up to the failure. If Python or pytest is missing, the error offers **Set Up Python** (a `.venv` with pytest) or **Choose a Python** (opens the `mentor.pythonPath` setting). Starting another replay while one is still recording stops the first, so two test runs never overlap. The step keys don't fire while the prediction box has focus.
 
 **How to check:** `extensions/mentor/test.sh` records `test_running_total` from the sample through the code lens's command and steps forward, over, out and back.
 

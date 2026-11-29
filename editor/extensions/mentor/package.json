@@ -197,22 +197,22 @@
       {
         "command": "mentor.next",
         "key": "alt+]",
-        "when": "mentor.replaying"
+        "when": "mentor.replaying && !inQuickInput"
       },
       {
         "command": "mentor.prev",
         "key": "alt+[",
-        "when": "mentor.replaying"
+        "when": "mentor.replaying && !inQuickInput"
       },
       {
         "command": "mentor.over",
         "key": "alt+\\",
-        "when": "mentor.replaying"
+        "when": "mentor.replaying && !inQuickInput"
       },
       {
         "command": "mentor.out",
         "key": "alt+shift+\\",
-        "when": "mentor.replaying"
+        "when": "mentor.replaying && !inQuickInput"
       },
       {
         "command": "mentor.stop",

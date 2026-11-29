@@ -24,6 +24,10 @@ export interface Recording {
 }
 
 const TIMEOUT_MS = 120_000;
+// pytest prints captured output for failing tests; a chatty test must not hit the limit and get killed mid-run
+const MAX_OUTPUT = 64 * 1024 * 1024;
+/** The recording in progress: a new replay stops it, so two test runs never overlap. */
+let running: { kill: () => void } | undefined;
 
 /** Records `selector` (pytest's name for a test in `uri`). Says what went wrong and returns undefined if nothing was recorded. */
 export async function recordTest(context: vscode.ExtensionContext, uri: vscode.Uri, selector: string): Promise<Recording | undefined> {
@@ -47,11 +51,18 @@ export async function recordTest(context: vscode.ExtensionContext, uri: vscode.U
 	const result = await vscode.window.withProgress(
 		{ location: vscode.ProgressLocation.Notification, title: `Mentor: recording ${selector}…`, cancellable: true },
 		(_progress, token) => new Promise<{ err: ExecFileException | null; output: string }>(resolve => {
-			const child = execFile(python, [tracer, out, nodeId], { cwd: root, maxBuffer: 10 * 1024 * 1024, timeout: TIMEOUT_MS },
-				(err, stdout, stderr) => resolve({ err, output: `${stdout}\n${stderr}`.trim() }));
+			running?.kill();
+			const child = execFile(python, [tracer, out, nodeId], { cwd: root, maxBuffer: MAX_OUTPUT, timeout: TIMEOUT_MS },
+				(err, stdout, stderr) => {
+					if (running === stop) {
+						running = undefined;
+					}
+					resolve({ err, output: `${stdout}\n${stderr}`.trim() });
+				});
+			const stop = { kill: () => { cancelled = true; child.kill(); } };
+			running = stop;
 			token.onCancellationRequested(() => {
-				cancelled = true;
-				child.kill();
+				stop.kill();
 			});
 		}));
 

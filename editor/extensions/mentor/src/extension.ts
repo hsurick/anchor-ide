@@ -811,6 +811,7 @@ export function activate(context: vscode.ExtensionContext) {
 		vscode.workspace.onDidSaveTextDocument(onSave),
 		vscode.commands.registerCommand('mentor.tour', tour),
 		vscode.window.registerWebviewViewProvider(MentorPanel.viewId, panel),
+		vscode.workspace.onDidChangeWorkspaceFolders(() => session ? undefined : updatePanel()),
 		watchAgentEdits(files => void offerAfterAgentEdit(files)),
 		vscode.commands.registerCommand('mentor.copySummary', copySummary),
 		vscode.commands.registerCommand('mentor.postSummary', postSummary),

@@ -64,8 +64,10 @@ export function watchAgentEdits(onEdits: (files: string[]) => void): vscode.Disp
 			const buffer = Buffer.alloc(size - start);
 			fs.readSync(fd, buffer, 0, buffer.length, start);
 			fs.closeSync(fd);
-			read.set(log.fsPath, size);
-			text = buffer.toString('utf8');
+			// Only whole lines: a line still being written is read again next time
+			const whole = buffer.lastIndexOf(0x0a) + 1;
+			read.set(log.fsPath, start + whole);
+			text = buffer.subarray(0, whole).toString('utf8');
 		} catch {
 			return;
 		}
