@@ -12,3 +12,4 @@ test.sh
 sample/.mentor/**
 sample/.venv/**
 test-projects/**
+tools/**

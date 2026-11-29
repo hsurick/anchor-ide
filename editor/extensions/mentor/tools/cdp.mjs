@@ -1,0 +1,31 @@
+// Tiny CDP driver for the editor window: node cdp.mjs <port> <script.json>
+// Script: list of [action, ...args]: ["eval", js], ["key", key, code, keyCode, modifiers], ["type", text], ["click", x, y], ["clickText", selector, text], ["wait", ms], ["shot", file], ["log", js]
+import fs from 'fs';
+const [port, scriptFile] = process.argv.slice(2);
+const script = JSON.parse(fs.readFileSync(scriptFile, 'utf8'));
+let target;
+for (let i = 0; i < 120 && !target; i++) {
+	try { target = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find(t => t.type === 'page' && t.url.includes('workbench')); } catch {}
+	if (!target) await new Promise(r => setTimeout(r, 500));
+}
+const ws = new WebSocket(target.webSocketDebuggerUrl);
+await new Promise(r => ws.onopen = r);
+let id = 0; const pending = new Map();
+ws.onmessage = e => { const m = JSON.parse(e.data); pending.get(m.id)?.(m); };
+const send = (method, params = {}) => new Promise(r => { pending.set(++id, r); ws.send(JSON.stringify({ id, method, params })); });
+const evaluate = async expr => (await send('Runtime.evaluate', { expression: expr, returnByValue: true, awaitPromise: true })).result?.result?.value;
+const click = async (x, y) => { for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 }); };
+for (const [action, ...args] of script) {
+	if (action === 'eval' || action === 'log') { const v = await evaluate(args[0]); if (action === 'log') console.log(args[1] ?? 'value', JSON.stringify(v)); }
+	else if (action === 'key') { const [key, code, keyCode, modifiers = 0] = args; for (const type of ['keyDown', 'keyUp']) await send('Input.dispatchKeyEvent', { type: type === 'keyDown' ? 'rawKeyDown' : 'keyUp', key, code, windowsVirtualKeyCode: keyCode, nativeVirtualKeyCode: keyCode, modifiers }); }
+	else if (action === 'type') await send('Input.insertText', { text: args[0] });
+	else if (action === 'click') await click(args[0], args[1]);
+	else if (action === 'clickText') {
+		const box = await evaluate(`(() => { const el = [...document.querySelectorAll(${JSON.stringify(args[0])})].find(e => e.textContent.includes(${JSON.stringify(args[1])})); if (!el) return null; const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+		console.log('clickText', args[1], JSON.stringify(box));
+		if (box) await click(box.x, box.y);
+	}
+	else if (action === 'wait') await new Promise(r => setTimeout(r, args[0]));
+	else if (action === 'shot') { const r = await send('Page.captureScreenshot', { format: 'png' }); fs.writeFileSync(args[0], Buffer.from(r.result.data, 'base64')); console.log('shot', args[0]); }
+}
+ws.close();

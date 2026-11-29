@@ -55,3 +55,7 @@ A="$PWD/../VSCode-darwin-arm64/Code Mentor.app"; T=/tmp/cmfr; rm -rf $T; mkdir -
 ```
 
 Exit code 0 means it passed.
+
+## Real-UI check
+
+`extensions/mentor/tools/ui-check.sh` drives a source build through its real UI over CDP (keys, clicks, typing): opens `test_calc.py` with Cmd+P, clicks the code lens, presses Alt+], answers in the prediction box, clicks the panel's Next button and answers in the panel's own box. It prints the status bar at each point and saves `/tmp/cmui/ui-check.png`. The panel clicks use coordinates, so they assume the default window size on a Retina screen. It's a check to read, not a pass/fail test.
