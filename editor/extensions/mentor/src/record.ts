@@ -119,3 +119,44 @@ export function recordMarkdown(r: SessionRecord): string {
 		'',
 	].join('\n');
 }
+
+/** Totals over saved records: overall, and per person (records can come from teammates who chose to share theirs). */
+export function totals(records: SessionRecord[]): { sessions: number; correct: number; answered: number; people: Map<string, { sessions: number; correct: number; answered: number }> } {
+	const people = new Map<string, { sessions: number; correct: number; answered: number }>();
+	for (const r of records) {
+		const who = r.author || 'unknown';
+		const t = people.get(who) ?? { sessions: 0, correct: 0, answered: 0 };
+		people.set(who, { sessions: t.sessions + 1, correct: t.correct + r.correct, answered: t.answered + r.answered });
+	}
+	return {
+		sessions: records.length,
+		correct: records.reduce((n, r) => n + r.correct, 0),
+		answered: records.reduce((n, r) => n + r.answered, 0),
+		people,
+	};
+}
+
+/** A readable report of every saved session in a project. */
+export function historyMarkdown(records: SessionRecord[]): string {
+	const t = totals(records);
+	const pct = (correct: number, answered: number) => answered ? ` (${Math.round(100 * correct / answered)}%)` : '';
+	const cell = (text: string) => String(text).replace(/\|/g, '\\|');
+	return [
+		'# Code Mentor sessions in this folder',
+		'',
+		`${t.sessions} sessions, ${t.correct} of ${t.answered} predictions right${pct(t.correct, t.answered)}.`,
+		'',
+		'## By person',
+		'',
+		'| Who | Sessions | Predictions right |',
+		'|---|---|---|',
+		...[...t.people].map(([who, p]) => `| ${cell(who)} | ${p.sessions} | ${p.correct} of ${p.answered}${pct(p.correct, p.answered)} |`),
+		'',
+		'## Every session, newest first',
+		'',
+		'| When | Who | Test | Right | Skipped | Editor AI | Commit |',
+		'|---|---|---|---|---|---|---|',
+		...records.map(r => `| ${r.startedAt.slice(0, 16).replace('T', ' ')} | ${cell(r.author || 'unknown')} | \`${cell(r.test)}\` | ${r.correct} of ${r.answered} | ${r.skipped} | ${r.aiSuggestionsOff ? 'off' : 'on'} | ${r.commit} |`),
+		'',
+	].join('\n');
+}

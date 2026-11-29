@@ -93,6 +93,10 @@ export async function run(): Promise<void> {
 		gitIgnored: fs.readFileSync(path.join(root, '.mentor', 'records', '.gitignore'), 'utf8').includes('*'),
 	};
 
+	// 4.8 Past sessions: the idle panel and the report
+	const idle = api.panel();
+	result.pastSessions = { summary: idle.summary, recent: idle.recent?.map((r: { test: string; score: string }) => `${r.test} ${r.score}`) };
+
 	// 4.2 An agent edit: the hook notes it, the add-on notices, and a session starts on a test that uses the file
 	const calc = path.join(root, 'calc.py');
 	execFileSync('python3', [path.join(extension.extensionPath, 'tracer', 'agent_edit_hook.py')],
@@ -184,6 +188,7 @@ export async function run(): Promise<void> {
 			],
 		},
 		verdictShownInsideTheCall: true,
+		pastSessions: { summary: '1 session, 4 of 5 predictions right.', recent: ['test_calc.py::test_running_total 4 of 5'] },
 		recordAgain: { comparison: 'add() now returns 2 (it returned 1 before).', at: '4:add:2', panel: 'add() now returns 2 (it returned 1 before).' },
 		aiOff: { during: { record: true, setting: false }, after: undefined },
 		agent: { noticed: ['calc.py'], sessionStartsIn: 'test_running_total' },

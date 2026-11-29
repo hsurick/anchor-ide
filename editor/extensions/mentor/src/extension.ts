@@ -10,7 +10,7 @@ import { setupAgentHook, testsFor, watchAgentEdits } from './agent';
 import { copySummary, postSummary } from './share';
 import { Provider, ask as askAi } from './ai';
 import { explainPrompt, numberedSource, parseTour, tourPrompt } from './prompts';
-import { newRecord, saveRecord, SessionRecord } from './record';
+import { historyMarkdown, loadRecords, newRecord, saveRecord, SessionRecord, totals } from './record';
 import { MentorPanel, PanelState } from './panel';
 import { Block, Question, Step, callStack, callVisuals, changes, compareRuns, matchingStep, valueHistory, findQuestions, loopBlock, inlineValues, isCorrect, nextInFrame, stepOut, testAt, testSelectors } from './trace';
 
@@ -57,7 +57,14 @@ export function activate(context: vscode.ExtensionContext) {
 	const updatePanel = () => {
 		const s = session;
 		if (!s) {
-			panelState = {};
+			// Between replays: how it has gone so far in this folder, and the latest sessions to try again
+			const root = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+			const records = root ? loadRecords(root).filter(r => r.record.answered > 0) : [];
+			const t = totals(records.map(r => r.record));
+			panelState = records.length ? {
+				summary: `${t.sessions} session${t.sessions === 1 ? '' : 's'}, ${t.correct} of ${t.answered} predictions right.`,
+				recent: records.slice(0, 6).map(r => ({ test: r.record.test, score: `${r.record.correct} of ${r.record.answered}`, when: r.record.startedAt.slice(0, 10), file: r.file })),
+			} : {};
 			panel.update(panelState);
 			return;
 		}
@@ -526,7 +533,34 @@ export function activate(context: vscode.ExtensionContext) {
 		},
 	};
 
+	const showHistory = async () => {
+		const root = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+		const records = root ? loadRecords(root).map(r => r.record) : [];
+		if (records.length === 0) {
+			void vscode.window.showInformationMessage('Mentor: no saved sessions in this folder yet. Replay a test and make a prediction first.');
+			return;
+		}
+		const document = await vscode.workspace.openTextDocument({ language: 'markdown', content: historyMarkdown(records) });
+		await vscode.commands.executeCommand('markdown.showPreview', document.uri).then(undefined, () => vscode.window.showTextDocument(document));
+	};
+
+	// From a saved record: the same test again, with fresh questions
+	const replayRecord = async (file?: unknown) => {
+		if (typeof file !== 'string') {
+			return;
+		}
+		const root = path.resolve(file, '..', '..', '..');
+		const record = loadRecords(root).find(r => r.file === file)?.record;
+		if (!record) {
+			return;
+		}
+		const [testFile, ...selector] = record.test.split('::');
+		await start(vscode.Uri.file(path.join(root, testFile)), selector.join('::'));
+	};
+
 	context.subscriptions.push(
+		vscode.commands.registerCommand('mentor.history', showHistory),
+		vscode.commands.registerCommand('mentor.replayRecord', replayRecord),
 		vscode.languages.registerHoverProvider({ language: 'python', scheme: 'file' }, hovers),
 		vscode.commands.registerCommand('mentor.explain', explain),
 		vscode.commands.registerCommand('mentor.recordAgain', recordAgain),
@@ -550,6 +584,7 @@ export function activate(context: vscode.ExtensionContext) {
 	);
 
 	void restoreAi(); // a previous window may have closed mid-check
+	updatePanel();
 
 	// For tests: a read-only view of what the add-on is doing
 	return {

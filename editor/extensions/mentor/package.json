@@ -93,6 +93,11 @@
         "title": "Record Again and Compare",
         "category": "Mentor",
         "icon": "$(refresh)"
+      },
+      {
+        "command": "mentor.history",
+        "title": "Show Past Sessions",
+        "category": "Mentor"
       }
     ],
     "menus": {

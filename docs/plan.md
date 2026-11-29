@@ -51,7 +51,7 @@ Built ahead of the gate at Rick's request (decision 006). Unvalidated with junio
 | 4.5 | AI explanation and tour | Online smoke test | done |
 | 4.6 | Edit and record again | Smoke test | done |
 | 4.7 | Value history | Unit test, smoke test | done |
-| 4.8 | Past sessions | Smoke test | todo |
+| 4.8 | Past sessions | Smoke test | done |
 | 4.9 | Terminal test links | Unit test | todo |
 
 ## Later
