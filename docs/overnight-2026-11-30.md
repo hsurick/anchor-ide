@@ -1,12 +1,12 @@
 # Overnight build, 30 Nov 2026
 
-Rick asked for an unattended overnight build: as much done and polished as possible, with Codex as a critic. Everything is on the branch `overnight-1130`, one step per commit, nothing pushed. This file is updated as the night goes on.
+Rick asked for an unattended overnight build: as much done and polished as possible, with Codex as a critic. Everything is on the branch `overnight-1130`, one step per commit, nothing pushed or merged. Final as of the code freeze at 06:20; the last code commit is `218d7e0d`.
 
 ## In one minute
 
 - **Done:** plan sections 1, 2 and 4, plus extras (section 5). Every step has its check; one commit each on `overnight-1130`.
 - **Try it:** open the packaged app on a fresh profile (command below); the walkthrough takes you from a practice project to your first prediction.
-- **Checked:** unit, recorder and in-editor smoke tests, the packaged app, the real UI driven by keys and clicks, a clean checkout, Python 3.9 to 3.13. Codex reviewed every commit and audited for answer leaks.
+- **Checked:** unit, recorder and in-editor smoke tests, the packaged app (`tools/release-check.sh`, all green on the final build), the real UI driven by keys and clicks, a clean checkout, Python 3.9 to 3.13 on the final recorder. Codex reviewed every commit and audited for answer leaks, security, accessibility, Windows, wording and doc accuracy.
 - **Not checked by a person yet.** Next is the junior sessions: [junior-sessions.md](junior-sessions.md).
 
 ## Try it
@@ -32,13 +32,13 @@ Plan sections 1, 2 and 4 are done, each with its check passing; section 5 lists 
 
 - **Make it ours (1.1–1.4):** app named Code Mentor with its icon, Open VSX store, no Copilot packaged, built-in mentor add-on, built-in AI hidden. The Chat side bar no longer opens on a fresh profile's first window (one more upstream line, see `lessons.md`).
 - **Core loop (2.1–2.5):** record a pytest test (now 2.5x pytest's own time, was 17x), replay with highlights and step forward, back, over and out, values beside the code, predict before reveal, private saved records.
-- **Section 4:** loop tables and call arrows drawn into the code, an offer to replay after Claude Code edits, AI off during checks, the Mentor side panel, pull request summaries, AI hints/explanations/tour that don't give answers away, record again after an edit and compare, value history, past sessions, terminal test links.
-- **Extras (section 5):** failing tests (pytest's reason, red exception line, jump to the failure), "which line runs next?" questions, go back to where a value came from, dim lines a test never ran, a run timeline, answering in the panel, getting-started walkthrough with a practice project and Python setup.
+- **Section 4:** loop tables and call arrows drawn into the code, an offer to replay after Claude Code edits, AI off during checks, the Mentor side panel, pull request summaries, AI hints, explanations and a tour that are checked so they don't give waiting answers away, record again after an edit and compare, value history, past sessions, terminal test links.
+- **Extras (section 5):** failing tests (pytest's reason, red exception line, jump to the failure), "which line runs next?" questions, go back to where a value came from, dim lines a test never ran, a run timeline, answering in the panel, a getting-started walkthrough with a practice project and Python setup, **Explain the Failure**, a switch for the in-code visuals (`mentor.inCodeVisuals`, for testing whether they help), and a keyboard and screen-reader pass on the panel.
 
 ## How it was checked
 
 - `editor/extensions/mentor/test.sh`: recorder tests (pytest), unit tests of the pure logic (`node --test`), and a smoke test that drives whole sessions in a real editor window and compares one big result object. About 20 seconds.
-- `MENTOR_SMOKE_ONLINE=1` also calls Claude Haiku for hints, explanations and a tour, and sets up Python with pip. Passed.
+- `MENTOR_SMOKE_ONLINE=1` also calls Claude Haiku for a hint, a "why", a tour and a failure explanation, and sets up Python with pip. Passed.
 - `MENTOR_APP=…` runs the same smoke test in the packaged app. Passed; it found a real bug (symlinked project paths), now fixed.
 - Screenshots were taken over CDP of the editor window only.
 - Codex reviewed every feature commit; its real findings were fixed in follow-up commits named "From Codex's review". A few it raised were checked and rejected, with the reason in the commit message.
@@ -60,10 +60,10 @@ From about 2:40 the work turned from features to checking, on the advisor's advi
 - **Realistic code.** Four projects in agent style (a `src/` layout with `conftest` fixtures, `parametrize`, classes and inheritance, generators, recursion, `asyncio`, dataclasses, `try/except`, comprehensions, closures, `tmp_path` and `monkeypatch`, a broken `__repr__`, a run past the step limit) were recorded headless and their questions read. Fixed from that: objects' attributes (`self.items`) are recorded so changes show and get asked; memory addresses dropped; `yield` asked as "yield next"; the step limit is announced; questions come from the test before its fixtures; exceptions jumping to `except` make "which line runs next?" questions; no questions about functions, `with`/`def` bookkeeping, machine-specific paths, or a variable copied from another; `3.14` counts for `3.141592653589793` but floating-point noise stays strict.
 - **First launch.** The packaged app's first window on a fresh profile showed a "Welcome to VS Code, sign in to use GitHub Copilot" modal. Fixed with one more upstream default (built-in AI hidden in the core); the first window is now the Welcome page, and the Code Mentor walkthrough opens by itself.
 - **Speed.** At 20,000 steps (the recorder's limit), working out what to show for one step takes about 20 ms.
-- **The real UI.** Driven over CDP with real clicks and keys: the code lens, Alt+], the prediction box, the panel's Next button and answer box, and Cmd+click on a failing test's name in pytest's terminal output (`editor/extensions/mentor/tools/`). This found two bugs, both fixed: the status bar showed the run's length while predictions waited, and answering in the panel while the top box was open could later be overwritten.
+- **The real UI.** Driven over CDP with real clicks and keys: the code lens, Alt+], the prediction box, the panel's Next button and answer box, and Cmd+click on a failing test's name in pytest's terminal output (`editor/extensions/mentor/tools/`). This found bugs, all fixed: the status bar showed the run's length while predictions waited; answering in the panel while the top box was open could later be overwritten; and an answer typed when a question appeared went into the code (the box now opens on arrival).
 - **First run, end to end.** In the packaged app: Set Up Python with macOS's own Python 3.9, then a full session on the practice project. Passed (`docs/dev.md`, "First-run check").
 - **Question snapshot.** Four agent-style projects live in `editor/extensions/mentor/test-projects`; `test.sh` compares the questions picked for their 22 tests with a saved snapshot, so changes to the picker show up as a diff to read.
-- **No flakiness.** `test.sh` passed 15 runs in a row.
+- **No flakiness.** `test.sh` passed 15, then 10, then 8 runs in a row after the changes that touched timing; 5 in a row in the packaged app.
 - **Clean checkout.** A fresh worktree following `docs/dev.md` word for word (install, venv, `test.sh`) passed.
 - **Python versions.** The recorder's tests pass on 3.9 (macOS's own), 3.10, 3.11, 3.12 and 3.13.
 - **AI hints and explanations.** 12 Claude Haiku hints per run on three real questions: the answer-leak check withheld 1 of 12 after a fix for false alarms on quoted code. 2 of 12 "Why?" replies mentioned a later question's answer (the final total); explanations are now checked against waiting answers too, ignoring line numbers (details in `features/ai.md`).
@@ -85,7 +85,7 @@ Applied: at most two questions per line, none inside lambdas or comprehensions, 
 
 ## Next: the juniors
 
-[junior-sessions.md](junior-sessions.md) is a guide for plan step 3.1 using the tool as it is now: two agent-style projects from `test-projects/`, one with predictions and one with a plain explanation, a five-question quiz after each, alternating the order between juniors.
+[junior-sessions.md](junior-sessions.md) is a guide for plan step 3.1, with ready quizzes and answer keys in [junior-quizzes.md](junior-quizzes.md), using the tool as it is now: two agent-style projects from `test-projects/`, one with predictions and one with a plain explanation, a five-question quiz after each, alternating the order between juniors.
 
 ## Open questions about the look
 
