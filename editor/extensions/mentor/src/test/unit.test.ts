@@ -107,6 +107,7 @@ test('AI prompts hide secrets and never ask the model to give a pending answer a
 	const hint = explainPrompt(step(4, { total: '1' }), '4: total += x', 'what total will be after line 4 runs', undefined);
 	assert.ok(hint.includes('Do NOT state or compute the answer'));
 	assert.ok(!explainPrompt(step(4, {}), '', undefined, undefined).includes('Do NOT'));
+	assert.ok(!explainPrompt(step(4, {}), '', undefined, { variable: 'api_token', predicted: "'guess'", actual: "'real'" }).includes('real'));
 	assert.deepStrictEqual([...parseTour('1: Starts.\n- 3) Loops.\nnoise\n3: duplicate')], [[1, 'Starts.'], [3, 'Loops.']]);
 });
 

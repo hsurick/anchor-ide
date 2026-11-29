@@ -8,8 +8,11 @@ import { Step } from './trace';
 
 /** Hides values whose names look like credentials before anything is sent to an AI model. */
 export function redact(locals: Record<string, string>): Record<string, string> {
-	return Object.fromEntries(Object.entries(locals).map(([name, value]) =>
-		[name, /key|token|secret|passw|credential|auth|cookie|session/i.test(name) ? '<hidden>' : value]));
+	return Object.fromEntries(Object.entries(locals).map(([name, value]) => [name, isSecret(name) ? '<hidden>' : value]));
+}
+
+export function isSecret(name: string): boolean {
+	return /key|token|secret|passw|credential|auth|cookie|session/i.test(name);
 }
 
 /** The file around `line`, numbered, so the model can refer to lines. Long files are cut to a window. */
@@ -30,7 +33,7 @@ export function explainPrompt(step: Step, source: string, pending: string | unde
 		pending
 			? `They are about to predict ${pending}. Give a hint in at most 3 short plain sentences: what to look at on line ${step.line} and why it matters. Do NOT state or compute the answer, and do not give any value the line produces.`
 			: `Explain in at most 5 short plain sentences what line ${step.line} does at this moment of the run and why the values are what they are. Do not restate the whole program.`,
-		wrong ? `They predicted ${wrong.variable === 'return' ? 'the return value' : wrong.variable} would be ${wrong.predicted}; it was actually ${wrong.actual}. Address that misunderstanding directly.` : '',
+		wrong ? `They predicted ${wrong.variable === 'return' ? 'the return value' : wrong.variable} would be ${isSecret(wrong.variable) ? '<hidden>' : wrong.predicted}; it was actually ${isSecret(wrong.variable) ? '<hidden>' : wrong.actual}. Address that misunderstanding directly.` : '',
 		'They will be asked to predict values later in the run, so talk only about this line and what came before it: never say what later lines or the function will produce.',
 		'Plain text, no markdown, no code blocks.',
 		`File ${path.basename(step.file)}:`,

@@ -14,4 +14,4 @@ Commands: **Mentor: Explain This Step with AI**, **Mentor: Narrate This Run with
 
 **Where the code is:** `editor/extensions/mentor/src/ai.ts` (runs the CLI), `src/prompts.ts` (what is sent), `explain` and `tour` in `src/extension.ts`.
 
-**Known gap:** the "don't reveal" rule is an instruction to the model, not a guarantee.
+**Known gaps:** the "don't reveal" rule is an instruction to the model, not a guarantee. Claude runs with every tool off; Codex has no such switch, so it runs in its read-only sandbox, which can still read files on the machine. The consent dialog says so when Codex is chosen.

@@ -415,7 +415,8 @@ export function activate(context: vscode.ExtensionContext) {
 		const name = provider === 'claude' ? 'Claude (your Claude Code login)' : 'ChatGPT (your Codex login)';
 		const choice = await vscode.window.showWarningMessage(`Send this code and its recorded values to ${name}?`, {
 			modal: true,
-			detail: 'Only the file being replayed and the values on screen are sent. Values of variables named like passwords, keys or tokens are hidden first. It counts against your own subscription.',
+			detail: 'The file being replayed and the values on screen are sent. Values of variables named like passwords, keys or tokens are hidden first. It counts against your own subscription.'
+				+ (provider === 'codex' ? ' Codex runs in its read-only sandbox, which can still read other files on this machine while answering; Claude is run with every tool switched off.' : ''),
 		}, 'Send Once', 'Always in This Folder');
 		if (choice === 'Always in This Folder') {
 			await context.workspaceState.update('mentor.aiAllowed', true);
