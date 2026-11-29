@@ -87,6 +87,9 @@ export function stepOut(steps: Step[], index: number): number {
 /** One line for a step's values, e.g. `total = 3, x = 2`, or what a return step gave back. */
 export function describeValues(step: Step): string {
 	if (step.event === 'return') {
+		if (!step.raised && step.depth === 0 && step.func.startsWith('test') && step.locals.return === 'None') {
+			return 'test passed'; // a test function's "returns None" reads like something is missing
+		}
 		return step.raised ? `raised ${step.raised.split('\n')[0]}` : `${step.yielded ? 'yields' : 'returns'} ${step.locals.return}`;
 	}
 	const values = Object.entries(step.locals).filter(([name, value]) => !uninformative(name, value)).map(([name, value]) => `${name} = ${value}`);

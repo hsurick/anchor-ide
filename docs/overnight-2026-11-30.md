@@ -85,6 +85,13 @@ Applied: at most two questions per line, none inside lambdas or comprehensions, 
 
 [junior-sessions.md](junior-sessions.md) is a guide for plan step 3.1 using the tool as it is now: two agent-style projects from `test-projects/`, one with predictions and one with a plain explanation, a five-question quiz after each, alternating the order between juniors.
 
+## Open questions about the look
+
+Codex, shown screenshots and the demo's frames as a first-time junior ([codex-visual-ux.md](evidence/2026-11-30/codex-visual-ux.md)), found two cheap things, now fixed (a shorter answer-box hint; a finished test says "test passed", not "returns None"), and some design calls left for you:
+- Too much at once: arrows, call labels, values on several lines, the highlight and the panel all compete. Maybe only the current line's change in the code, the rest in the panel, with the visuals switchable.
+- The floating-point failing test needs a nudge towards *why* (that's what Why? and Explain are for, but nothing points there).
+- The walkthrough layout (VS Code's own) leaves the explanation far from the step.
+
 ## Not done, or not verified
 
 - Nothing has been tried by a person, and section 3 (juniors) hasn't happened. Decision 006 records building past that gate.

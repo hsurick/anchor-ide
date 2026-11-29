@@ -329,7 +329,7 @@ export function activate(context: vscode.ExtensionContext) {
 		const predicted = typeof given === 'string' ? given : await vscode.window.showInputBox({
 			title: `Predict (${s.answers.size + 1} of ${s.questions.size})`,
 			prompt: q.variable === NEXT_LINE ? `${askText(q)} Answer with the number of the line that runs next: it may not be the next line in the file.` : `${askText(q)} Type the value you expect; quotes around text are optional.`,
-			placeHolder: 'Your prediction. Leave empty and press Enter to skip; Esc to keep looking.',
+			placeHolder: 'Your answer. An empty answer skips the question.',
 			ignoreFocusOut: true,
 		});
 		if (predicted === undefined || session !== s) {

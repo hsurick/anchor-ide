@@ -269,3 +269,8 @@ test('a record reads honestly in a pull request and in the history', () => {
 	]);
 	assert.ok(historyMarkdown([record]).includes('| Ada | 1 | 1 of 2 (50%) |'));
 });
+
+test('a finished test says it passed, not that it returned None', () => {
+	assert.strictEqual(describeValues(step(5, { return: 'None' }, { event: 'return', func: 'test_total', depth: 0 })), 'test passed');
+	assert.strictEqual(describeValues(step(5, { return: 'None' }, { event: 'return', func: 'helper', depth: 1 })), 'returns None');
+});
