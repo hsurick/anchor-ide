@@ -108,7 +108,7 @@ export function activate(context: vscode.ExtensionContext) {
 			question: pending ? askText(pending) : undefined,
 			questionHint: pending?.variable === NEXT_LINE ? 'The line that runs next (maybe not the next line in the file)' : 'The value you expect (quotes around text are optional)',
 			verdict: justAnswered ? { correct: justAnswered.correct, text: verdictText(justAnswered), sentence: verdictSentence(justAnswered), index: justAnswered.question.index } : undefined,
-			values: step.event === 'return' && !step.raised
+			values: step.event === 'return' && !step.raised && !step.awaiting
 				? [{ name: 'returns', value: step.locals.return }]
 				: Object.entries(step.locals).filter(([name, value]) => name !== 'return' && !uninformative(name, value)).map(([name, value]) => ({ name, value })),
 			changes: changes(s.steps, s.index),
@@ -530,7 +530,7 @@ export function activate(context: vscode.ExtensionContext) {
 	// "Replay" above every pytest test, so nobody has to find the command
 	const lenses: vscode.CodeLensProvider = {
 		provideCodeLenses: document => {
-			if (!/(^|[\\/])(test_[^\\/]*|[^\\/]*_test)\.py$/.test(document.fileName)) {
+			if (!/(^|[\\/])(test_[^\\/]*|[^\\/]*_test|tests)\.py$/.test(document.fileName)) {
 				return [];
 			}
 			return testSelectors(document.getText()).map(t => new vscode.CodeLens(new vscode.Range(t.line, 0, t.line, 0), {

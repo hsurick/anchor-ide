@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import { explainPrompt, failurePrompt, givesAway, parseTour, redact } from '../prompts';
 import { shellQuote, withMentorHook } from '../hookSettings';
 import { SessionRecord, historyMarkdown, recordMarkdown } from '../record';
-import { NEXT_LINE, Step, branchKindOf, callName, callStack, describeValues, callVisuals, changes, compareRuns, matchingStep, testsInTerminalLine, unrunLines, valueHistory, valueOrigin, findQuestions, inlineValues, isCorrect, loopBlock, testAt } from '../trace';
+import { NEXT_LINE, Step, branchKindOf, callName, callStack, describeValues, testSelectors, callVisuals, changes, compareRuns, matchingStep, testsInTerminalLine, unrunLines, valueHistory, valueOrigin, findQuestions, inlineValues, isCorrect, loopBlock, testAt } from '../trace';
 
 function step(line: number, locals: Record<string, string>, extra: Partial<Step> = {}): Step {
 	return { file: 'f.py', line, func: 'f', event: 'line', locals, frame: 1, depth: 0, def_line: 1, caller: null, ...extra };
@@ -284,4 +284,16 @@ test('the hook command quotes its path so the shell runs nothing else', () => {
 test('a failure explanation hides pytest lines that mention secret-looking names', () => {
 	const prompt = failurePrompt(step(3, {}), '', ["AssertionError: assert 'abc123' == 'x'", "+  where 'abc123' = get_api_token()"]);
 	assert.ok(prompt.includes("assert 'abc123' == 'x'") && !prompt.includes('get_api_token') && prompt.includes('<line hidden'));
+});
+
+test('unittest-style classes are found whatever their name', () => {
+	const source = ['import unittest', 'class CartTests(unittest.TestCase):', '    def test_total(self):', '        pass', 'class Helper:', '    def test_not_collected(self):', '        pass'].join('\n');
+	assert.deepStrictEqual(testSelectors(source).map(t => t.selector), ['CartTests::test_total']);
+});
+
+test('a coroutine pausing at await is not a return', () => {
+	const pause = step(4, { n: '21' }, { event: 'return', func: 'fetch', awaiting: true });
+	assert.strictEqual(describeValues(pause), 'pauses at await');
+	assert.strictEqual(describeValues({ ...pause, func: 'test_fetch', depth: 0 }), 'pauses at await');
+	assert.deepStrictEqual(findQuestions([step(4, { n: '21' }, { func: 'fetch' }), pause], 5), []);
 });

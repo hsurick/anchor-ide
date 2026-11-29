@@ -182,3 +182,20 @@ def test_xdist_in_addopts_still_records(tmp_path):
     (tmp_path / "proj" / "pyproject.toml").write_text('[tool.pytest.ini_options]\naddopts = "-n 2"\n')
     steps = record(tmp_path, source, "test_add")
     assert [s["func"] for s in steps if s["event"] == "return"] == ["add", "test_add"]
+
+
+def test_an_await_is_a_pause_not_a_return(tmp_path):
+    source = """
+import asyncio
+
+async def fetch(n):
+    await asyncio.sleep(0)
+    return n * 2
+
+def test_fetch():
+    assert asyncio.run(fetch(21)) == 42
+"""
+    for i, env in enumerate(both_engines()):
+        steps = record(tmp_path / str(i), source, "test_fetch", env)
+        ends = [("await" if s.get("awaiting") else s["locals"].get("return")) for s in steps if s["func"] == "fetch" and s["event"] == "return"]
+        assert ends == ["await", "42"], env

@@ -5,16 +5,19 @@ Each step: {"file", "line", "func", "event": "line"|"return", "locals": {name: r
 "frame": id of this function call, "depth": nesting among recorded calls, "def_line": where the function starts,
 "caller": {"file", "line"} of the recorded call site, if any}.
 A "return" step has locals["return"], or "raised": "ErrorType: message" when the call ended in an exception,
-and "yielded": true when a generator handed out a value (and will carry on later).
+and "yielded": true when a generator handed out a value (and will carry on later),
+or "awaiting": true when a coroutine paused at an `await` (it carries on later; nothing was returned).
 In methods, the attributes of `self` are recorded too, as "self.name" (up to 12), so changes to an object show.
 "line" steps show variable values *before* that line runs, like a debugger.
 """
+import dis
 import json
 import os
 import re
 import reprlib
 import sys
 
+CO_GENERATOR, CO_COROUTINE, CO_ITERABLE_COROUTINE = 0x20, 0x80, 0x100
 MAX_STEPS = 20_000  # shortcut: hard cap keeps trace files small; make configurable if real tests hit it
 MAX_REPR = 120
 
@@ -35,6 +38,14 @@ def safe_repr(value):
     # Memory addresses change every run and mean nothing to a reader: "<Stock object at 0x10a>" becomes "<Stock object>"
     text = _ADDRESS.sub(">", text)
     return text if len(text) <= MAX_REPR else text[: MAX_REPR - 1] + "…"
+
+
+def finished(frame):
+    """True if the frame's last instruction was a real return, not a pause at a yield or an await."""
+    try:
+        return dis.opname[frame.f_code.co_code[frame.f_lasti]] in ("RETURN_VALUE", "RETURN_CONST")
+    except IndexError:
+        return True
 
 
 def frame_values(frame):
@@ -89,7 +100,7 @@ class Recorder:
         caller = {"file": self.path(back.f_code), "line": back.f_lineno} if parent else None
         self.frames[frame] = (self.calls, parent[1] + 1 if parent else 0, caller)
 
-    def step(self, frame, event, line=None, returned=None, raised=None, yielded=False):
+    def step(self, frame, event, line=None, returned=None, raised=None, yielded=False, awaiting=False):
         if self.full or frame not in self.frames:
             return
         local_vars = frame_values(frame)
@@ -108,6 +119,8 @@ class Recorder:
         if event == "return":
             if raised is not None:
                 step["raised"] = f"{type(raised).__name__}: {raised}"[:MAX_REPR]
+            elif awaiting:
+                step["awaiting"] = True
             else:
                 local_vars["return"] = safe_repr(returned)  # "return" can't be a variable name, so no clash
                 if yielded:
@@ -161,7 +174,12 @@ def trace_with_monitoring(rec, run):
     mon.register_callback(tool, E.PY_RESUME, on_start)  # a generator picking up again counts as a new call
     mon.register_callback(tool, E.LINE, on_line)
     mon.register_callback(tool, E.PY_RETURN, on_return)
-    mon.register_callback(tool, E.PY_YIELD, lambda code, offset, value: rec.step(sys._getframe(1), "return", returned=value, yielded=True))
+    def on_yield(code, offset, value):
+        # A coroutine "yields" when it pauses at an await; a generator yields a value
+        coroutine = code.co_flags & (CO_COROUTINE | CO_ITERABLE_COROUTINE)
+        rec.step(sys._getframe(1), "return", returned=value, yielded=not coroutine, awaiting=bool(coroutine))
+
+    mon.register_callback(tool, E.PY_YIELD, on_yield)
     mon.register_callback(tool, E.PY_UNWIND, on_unwind)
     mon.set_events(tool, E.PY_START | E.PY_RESUME | E.PY_UNWIND)
     try:
@@ -189,10 +207,12 @@ def trace_with_settrace(rec, run):
             pending[frame] = arg[1]
         elif event == "return":
             raised = pending.pop(frame, None)
-            # settrace reports a return of None both for "return None" and for an exception leaving the frame.
-            # shortcut: a generator's "return" with a value is taken as a yield; a generator returning a value (rare) is mislabelled
-            generator = frame.f_code.co_flags & 0x20
-            rec.step(frame, "return", returned=arg, raised=raised if arg is None else None, yielded=bool(generator and arg is not None))
+            # settrace reports a return of None both for "return None" and for an exception leaving the frame,
+            # and calls a pause (a yield, or an await in a coroutine) a "return" too: the last instruction tells them apart
+            paused = frame.f_code.co_flags & (CO_GENERATOR | CO_COROUTINE | CO_ITERABLE_COROUTINE) and raised is None and not finished(frame)
+            coroutine = frame.f_code.co_flags & (CO_COROUTINE | CO_ITERABLE_COROUTINE)
+            rec.step(frame, "return", returned=arg, raised=raised if arg is None and not paused else None,
+                     yielded=bool(paused and not coroutine), awaiting=bool(paused and coroutine))
         return local_trace
 
     def global_trace(frame, event, arg):

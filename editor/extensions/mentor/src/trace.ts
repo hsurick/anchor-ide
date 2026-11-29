@@ -14,6 +14,8 @@ export interface Step {
 	raised?: string;
 	/** Set on a return step when a generator handed out a value and will carry on later. */
 	yielded?: boolean;
+	/** Set on a return step when a coroutine paused at an `await`: it carries on later and returned nothing. */
+	awaiting?: boolean;
 	frame: number;
 	depth: number;
 	def_line: number;
@@ -30,13 +32,14 @@ export function testSelectors(source: string): { selector: string; line: number 
 	const found: { selector: string; line: number }[] = [];
 	let currentClass: string | undefined;
 	source.split('\n').forEach((text, line) => {
-		const m = /^(?<indent>\s*)(?:(?<isClass>class)|(?:async\s+)?def)\s+(?<name>\w+)/.exec(text);
+		const m = /^(?<indent>\s*)(?:(?<isClass>class)|(?:async\s+)?def)\s+(?<name>\w+)(?<bases>\([^)]*\))?/.exec(text);
 		if (!m) {
 			return;
 		}
 		const { indent, isClass, name } = m.groups!;
 		if (indent.length === 0) {
-			currentClass = isClass && name.startsWith('Test') ? name : undefined;
+			// pytest collects Test* classes, and unittest TestCase subclasses whatever their name
+			currentClass = isClass && (name.startsWith('Test') || /TestCase/.test(m.groups!.bases ?? '')) ? name : undefined;
 		}
 		if (!isClass && name.startsWith('test') && (indent.length === 0 || currentClass)) {
 			found.push({ selector: indent.length === 0 ? name : `${currentClass}::${name}`, line });
@@ -87,6 +90,9 @@ export function stepOut(steps: Step[], index: number): number {
 /** One line for a step's values, e.g. `total = 3, x = 2`, or what a return step gave back. */
 export function describeValues(step: Step): string {
 	if (step.event === 'return') {
+		if (step.awaiting) {
+			return 'pauses at await';
+		}
 		if (!step.raised && step.depth === 0 && step.func.startsWith('test') && step.locals.return === 'None') {
 			return 'test passed'; // a test function's "returns None" reads like something is missing
 		}
@@ -168,7 +174,7 @@ function collectQuestions(steps: Step[], sourceLine?: (file: string, line: numbe
 			return;
 		}
 		const after = steps[next];
-		if (after.raised) {
+		if (after.raised || after.awaiting) {
 			return;
 		}
 		// Control flow: where an `if` goes, or where a loop goes when it ends (going into the body is no puzzle)
@@ -421,7 +427,7 @@ export function callStack(steps: Step[], index: number): { frame: number; func: 
 
 /** One plain sentence on how a new recording differs from the previous one, judged by what each call returned or raised. */
 export function compareRuns(before: Step[], after: Step[]): string {
-	const ends = (steps: Step[]) => steps.filter(s => s.event === 'return').map(s => ({ func: callName(s.func), value: s.raised ? `raises ${s.raised.split('\n')[0]}` : `${s.yielded ? 'yields' : 'returns'} ${s.locals.return}` }));
+	const ends = (steps: Step[]) => steps.filter(s => s.event === 'return' && !s.awaiting).map(s => ({ func: callName(s.func), value: s.raised ? `raises ${s.raised.split('\n')[0]}` : `${s.yielded ? 'yields' : 'returns'} ${s.locals.return}` }));
 	const was = ends(before);
 	const now = ends(after);
 	const i = now.findIndex((r, n) => !was[n] || was[n].func !== r.func || was[n].value !== r.value);

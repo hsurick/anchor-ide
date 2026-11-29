@@ -107,8 +107,8 @@ export function watchAgentEdits(onEdits: (files: string[]) => void): vscode.Disp
 /** Tests worth recording for an edited file: the tests inside it, or tests in files that mention its module name. */
 export async function testsFor(edited: string): Promise<(vscode.QuickPickItem & { uri: vscode.Uri; selector: string })[]> {
 	const module = path.basename(edited, '.py');
-	const isTestFile = /^test_|_test$/.test(module);
-	const files = isTestFile ? [vscode.Uri.file(edited)] : await vscode.workspace.findFiles('**/{test_*.py,*_test.py}', EXCLUDE, 200);
+	const isTestFile = /^test_|_test$|^tests$/.test(module);
+	const files = isTestFile ? [vscode.Uri.file(edited)] : await vscode.workspace.findFiles('**/{test_*.py,*_test.py,tests.py}', EXCLUDE, 200);
 	const mentions = new RegExp(`\\b${module.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`);
 	const found: (vscode.QuickPickItem & { uri: vscode.Uri; selector: string })[] = [];
 	for (const uri of files) {
