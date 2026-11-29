@@ -70,6 +70,7 @@ function buildBlock(editor: ICodeEditor, block: IMentorBlock): HTMLElement {
 
 	if (block.header.length) {
 		const table = doc.createElement('table');
+		table.setAttribute('aria-label', block.title);
 		const addRow = (cells: string[], tag: 'th' | 'td', className?: string) => {
 			const tr = doc.createElement('tr');
 			if (className) {
@@ -77,6 +78,9 @@ function buildBlock(editor: ICodeEditor, block: IMentorBlock): HTMLElement {
 			}
 			for (const text of cells) {
 				const cell = doc.createElement(tag);
+				if (tag === 'th') {
+					cell.scope = 'col';
+				}
 				cell.textContent = text; // textContent, never innerHTML: values come from the user's running program
 				cell.title = text;
 				tr.appendChild(cell);
@@ -140,6 +144,7 @@ function apply(editor: ICodeEditor, visuals: IMentorVisuals): number {
 		const doc = container.ownerDocument;
 		const svg = doc.createElementNS(SVG_NS, 'svg');
 		svg.setAttribute('class', 'mentor-arrows');
+		svg.setAttribute('aria-hidden', 'true'); // the Mentor panel lists the calls in progress as text
 		const markerId = `mentor-arrow-head-${nextArrowId++}`; // one per editor: ids are shared across the window
 		const defs = doc.createElementNS(SVG_NS, 'defs');
 		const marker = doc.createElementNS(SVG_NS, 'marker');

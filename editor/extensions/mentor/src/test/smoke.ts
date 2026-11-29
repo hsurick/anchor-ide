@@ -85,7 +85,7 @@ export async function run(): Promise<void> {
 			verdictsSeen.add(`${api.state().func}: ${api.panel().verdict.text}`);
 		}
 	}
-	result.verdictShownInsideTheCall = verdictsSeen.has('add: ✓ total = 1');
+	result.verdictShownInsideTheCall = verdictsSeen.has('add: ✓ right: total = 1');
 	result.predict = { outJumpsStopAtQuestions, questions: api.state().questions, answers: api.state().answers };
 	const recordFile: string = api.state().recordFile;
 	const firstAsked: string[] = api.state().asked;

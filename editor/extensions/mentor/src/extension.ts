@@ -904,7 +904,7 @@ function aiProvider(): Provider | 'off' {
 function verdictText(a: Answer): string {
 	const q = a.question;
 	const truth = q.variable === NEXT_LINE ? `next: line ${q.actual}` : `${q.variable === 'return' ? q.yields ? 'yields' : 'returns' : `${q.variable} =`} ${q.actual}`;
-	return a.correct ? `✓ ${truth}` : a.skipped ? `– skipped: ${truth}` : `✗ you said ${a.predicted}: ${truth}`;
+	return a.correct ? `✓ right: ${truth}` : a.skipped ? `– skipped: ${truth}` : `✗ you said ${a.predicted}: ${truth}`;
 }
 
 /**
@@ -924,7 +924,7 @@ function unanswered(s: Session): boolean {
 
 /** The verdict as a sentence, for the panel and screen readers: "Not quite. You said 5; x = 1." */
 function verdictSentence(a: Answer): string {
-	const truth = verdictText({ ...a, correct: true }).replace(/^✓ /, '');
+	const truth = verdictText({ ...a, correct: true }).replace(/^✓ right: /, '');
 	return a.correct ? `Right: ${truth}.` : a.skipped ? `Skipped. ${truth[0].toUpperCase()}${truth.slice(1)}.` : `Not quite. You said ${a.predicted}; ${truth}.`;
 }
 

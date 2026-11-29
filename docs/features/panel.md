@@ -10,6 +10,8 @@ During a replay it shows:
 
 With no replay running it explains how to start one, with buttons.
 
+**Keyboard and screen readers:** every control is a button or input (the call entries and recent sessions included), the question and verdict are announced, tables are labelled with row headers, and focus (with a half-typed answer) survives the panel updating. The timeline is decorative; the slider is the keyboard control for the same thing. From a Codex accessibility review, 2026-11-30.
+
 **How to check:** `extensions/mentor/test.sh` checks the panel's state at the sample's last loop check and after stopping. Screenshot with `demo.ts`.
 
 **Where the code is:** `editor/extensions/mentor/src/panel.ts` (the view), `media/panel.js` and `media/panel.css` (the page), `updatePanel` in `src/extension.ts`. Values are inserted with `textContent`, never as HTML.

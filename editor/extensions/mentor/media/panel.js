@@ -25,17 +25,19 @@
 			el('div', { class: 'controls' }, button('Replay Test at Cursor', 'mentor.record', undefined, true), button('Tests for This File', 'mentor.sessionForFile')),
 			...(data && data.summary ? section('Your sessions in this folder', el('div', {},
 				el('div', { text: data.summary }),
-				el('div', { class: 'recent' }, ...data.recent.map(r => el('div', { class: 'stack', title: 'Replay this test for another attempt' },
-					el('div', { onclick: () => send('command', { command: 'mentor.replayRecord', args: [r.file] }) },
-						document.createTextNode(`↻ ${r.test.split('::').pop()} `), el('span', { class: 'muted', text: `${r.score} · ${r.when}` }))))),
+				el('div', { class: 'recent stack' }, ...data.recent.map(r => el('button', {
+					class: 'link', title: 'Replay this test for another attempt',
+					'aria-label': `Replay ${r.test.split('::').pop()} again. Last time ${r.score} right, ${r.when}`,
+					onclick: () => send('command', { command: 'mentor.replayRecord', args: [r.file] }),
+				}, document.createTextNode(`↻ ${r.test.split('::').pop()} `), el('span', { class: 'muted', text: `${r.score} · ${r.when}` })))),
 				el('div', { class: 'controls' }, button('All Sessions', 'mentor.history')))) : []),
 			...(data && data.extra ? data.extra.map(line => el('p', { class: 'muted', text: line })) : []),
 		));
 	}
 
-	function table(rows, cells) {
+	function table(rows, cells, label) {
 		if (!rows.length) { return undefined; }
-		const t = el('table');
+		const t = el('table', label ? { 'aria-label': label } : {});
 		for (const row of rows) { t.appendChild(el('tr', {}, ...cells(row))); }
 		return t;
 	}
@@ -48,8 +50,7 @@
 		const svg = document.createElementNS(NS, 'svg');
 		svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
 		svg.setAttribute('class', 'timeline');
-		svg.setAttribute('role', 'img');
-		svg.setAttribute('aria-label', 'The run, from start to end: how deep the calls go. Click to go to that point.');
+		svg.setAttribute('aria-hidden', 'true'); // the slider below is the keyboard and screen reader control for the same thing
 		const x = index => (index / Math.max(1, s.total - 1)) * (width - 4) + 2;
 		const columnWidth = (width - 4) / depths.length;
 		depths.forEach((depth, i) => {
@@ -142,14 +143,15 @@
 		if (s.narration) {
 			parts.push(...section('What is happening', el('div', { class: 'narration', text: s.narration })));
 		}
-		parts.push(...section('Values now', table(s.values, v => [el('th', { class: 'mono', text: v.name }), el('td', { class: 'mono', text: v.value })]) || el('div', { class: 'muted', text: 'No variables yet.' })));
-		parts.push(...section('What the last line changed', table(s.changes, c => [el('th', { class: 'mono', text: c.name }), el('td', { class: 'mono', text: c.before }), el('td', { class: 'arrow', text: '→' }), el('td', { class: 'mono', text: c.after })]) || el('div', { class: 'muted', text: 'Nothing yet.' })));
+		parts.push(...section('Values now', table(s.values, v => [el('th', { class: 'mono', scope: 'row', text: v.name }), el('td', { class: 'mono', text: v.value })], 'Variables and their values now') || el('div', { class: 'muted', text: 'No variables yet.' })));
+		parts.push(...section('What the last line changed', table(s.changes, c => [el('th', { class: 'mono', scope: 'row', text: c.name }), el('td', { class: 'mono', text: c.before }), el('td', { class: 'arrow', 'aria-hidden': 'true', text: '→' }), el('td', { class: 'mono', text: c.after })], 'Variables the last line changed: before, then after') || el('div', { class: 'muted', text: 'Nothing yet.' })));
 		if (s.history && s.history.length) {
 			parts.push(...section('How each value got here', table(s.history, h => [el('th', { class: 'mono', text: h.name }), el('td', { class: 'mono history' }, ...h.values.map((v, i) => el('span', { class: i === h.values.length - 1 ? 'now' : 'past', title: `line ${v.line}`, text: (i ? ' → ' : '') + v.value })))])));
 		}
-		parts.push(...section('Functions running', el('div', { class: 'stack' }, ...s.stack.map((c, i) => el('div', {
-			class: i === s.stack.length - 1 ? 'current' : '',
+		parts.push(...section('Functions running', el('div', { class: 'stack' }, ...s.stack.map((c, i) => el('button', {
+			class: 'link' + (i === s.stack.length - 1 ? ' current' : ''),
 			title: `Go to step ${c.index + 1}`,
+			'aria-label': `${c.func} at ${c.file} line ${c.line}${i === s.stack.length - 1 ? ', running now' : ''}. Go to step ${c.index + 1}`,
 			onclick: () => send('goto', { index: c.index }),
 		}, document.createTextNode(`${'\u00a0\u00a0'.repeat(i)}${i ? '└ ' : ''}${c.func} `), el('span', { class: 'muted', text: `${c.file}:${c.line}` }))))));
 		if (s.comparison) {
@@ -158,6 +160,19 @@
 		root.replaceChildren(...parts);
 	}
 
-	window.addEventListener('message', event => render(event.data));
+	// Re-rendering replaces the page: keep focus (and a half-typed answer) on the same control
+	window.addEventListener('message', event => {
+		const active = document.activeElement;
+		const key = active && active !== document.body ? (active.getAttribute('aria-label') || active.textContent) + '|' + active.tagName : undefined;
+		const typed = active && active.tagName === 'INPUT' && active.type === 'text' ? active.value : undefined;
+		render(event.data);
+		if (key) {
+			const again = [...document.querySelectorAll('button, input')].find(e => (e.getAttribute('aria-label') || e.textContent) + '|' + e.tagName === key);
+			if (again) {
+				again.focus();
+				if (typed !== undefined) { again.value = typed; }
+			}
+		}
+	});
 	send('ready');
 }());
