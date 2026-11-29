@@ -7,3 +7,5 @@ We finish sections 1 and 2 first, each step with its check passing, then build s
 **Why:** Rick asked for it explicitly.
 **Cost:** section 4 work is unvalidated. If the juniors' sessions show predict-before-reveal doesn't help, some of it gets dropped.
 **Kept:** Python only, AI never grades, ask before sending anything to AI, small commits with a check each.
+
+**Update, same night:** section 4 finished early, so a few extras were built too (plan section 5). Then the work turned to checking: answer leaks, honest records, and realistic Python code.

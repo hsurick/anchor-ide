@@ -54,6 +54,16 @@ Built ahead of the gate at Rick's request (decision 006). Unvalidated with junio
 | 4.8 | Past sessions | Smoke test | done |
 | 4.9 | Terminal test links | Unit test | done |
 
+## 5. Extras built overnight (decision 006)
+
+| # | Step | Check | Status |
+|---|---|---|---|
+| 5.1 | Failing tests: reason, red exception line, jump to the failure | Smoke test | done |
+| 5.2 | "Which line runs next?" questions | Unit and smoke tests | done |
+| 5.3 | Go back to where a value came from; dim lines a test never ran | Unit and smoke tests | done |
+| 5.4 | Run timeline and answering in the panel | Screenshot | done |
+| 5.5 | Getting started: walkthrough, practice project, Python setup | Online smoke test, screenshot | done |
+
 ## Later
 
 Tamper-proof records · visuals over the terminal · team dashboard · signed self-updating app · monthly merge routine

@@ -1,0 +1,44 @@
+# Overnight build, 30 Nov 2026
+
+Rick asked for an unattended overnight build: as much done and polished as possible, with Codex as a critic. Everything is on the branch `overnight-1130`, one step per commit, nothing pushed. This file is updated as the night goes on.
+
+## Try it
+
+```
+cd editor
+./scripts/code.sh extensions/mentor/sample
+```
+
+Set `mentor.pythonPath` to `extensions/mentor/.venv/bin/python` for the sample (or use **Mentor: Set Up Python for This Project**). Click **Replay with Mentor** above a test.
+
+Or open the packaged app: `VSCode-darwin-arm64/Code Mentor.app` (built from this branch; see "Packaged app" below for which commit).
+
+## What's built
+
+Plan sections 1, 2 and 4 are done, each with its check passing; section 5 lists extras. One file per feature in `features/`.
+
+- **Make it ours (1.1–1.4):** app named Code Mentor with its icon, Open VSX store, no Copilot packaged, built-in mentor add-on, built-in AI hidden. The Chat side bar no longer opens on a fresh profile's first window (one more upstream line, see `lessons.md`).
+- **Core loop (2.1–2.5):** record a pytest test (now 2.5x pytest's own time, was 17x), replay with highlights and step forward, back, over and out, values beside the code, predict before reveal, private saved records.
+- **Section 4:** loop tables and call arrows drawn into the code, an offer to replay after Claude Code edits, AI off during checks, the Mentor side panel, pull request summaries, AI hints/explanations/tour that don't give answers away, record again after an edit and compare, value history, past sessions, terminal test links.
+- **Extras (section 5):** failing tests (pytest's reason, red exception line, jump to the failure), "which line runs next?" questions, go back to where a value came from, dim lines a test never ran, a run timeline, answering in the panel, getting-started walkthrough with a practice project and Python setup.
+
+## How it was checked
+
+- `editor/extensions/mentor/test.sh`: recorder tests (pytest), unit tests of the pure logic (`node --test`), and a smoke test that drives whole sessions in a real editor window and compares one big result object. About 20 seconds.
+- `MENTOR_SMOKE_ONLINE=1` also calls Claude Haiku for hints, explanations and a tour, and sets up Python with pip. Passed.
+- `MENTOR_APP=…` runs the same smoke test in the packaged app. Passed; it found a real bug (symlinked project paths), now fixed.
+- Screenshots were taken over CDP of the editor window only.
+- Codex reviewed every feature commit; its real findings were fixed in follow-up commits named "From Codex's review". A few it raised were checked and rejected, with the reason in the commit message.
+
+## Not done, or not verified
+
+- Nothing has been tried by a person, and section 3 (juniors) hasn't happened. Decision 006 records building past that gate.
+- Clicking a terminal link, the hook-setup dialog and posting to a pull request were not exercised (dialogs can't be driven in test mode; posting would really post).
+- Windows and Linux were not run.
+
+## Decisions made on the way
+
+- Records live in `.mentor/records`, which ignores itself in git: private unless someone shares.
+- The Claude Code hook goes in `.claude/settings.local.json` (personal), not the shared settings.
+- Codex as the AI tool can still read local files in its read-only sandbox; the consent dialog says so. Claude runs with all tools off.
+- Questions avoid answers written on the line (`total = 0`), values cut short, and memory addresses. About a third are about control flow when the run has any.
