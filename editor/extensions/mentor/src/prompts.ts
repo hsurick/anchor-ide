@@ -42,6 +42,19 @@ export function explainPrompt(step: Step, source: string, pending: string | unde
 	].filter(Boolean).join('\n\n');
 }
 
+/** The prompt to explain why a test failed: pytest's message, the line that raised, and the code. Explains; doesn't fix. */
+export function failurePrompt(step: Step, source: string, errors: string[]): string {
+	return [
+		'You are a patient mentor for a junior engineer whose Python test just failed. They have already stepped through the run.',
+		'In at most 5 short plain sentences, explain why the code produced this result and what the failure means. If the test\'s expectation is what is wrong (for example comparing floats exactly), say so and name the usual remedy, but do not write the fix for them.',
+		'Plain text, no markdown, no code blocks.',
+		`pytest said:\n${errors.join('\n')}`,
+		`File ${path.basename(step.file)}, failing at line ${step.line}:`,
+		source,
+		`Values there: ${JSON.stringify(redact(step.locals))}`,
+	].join('\n\n');
+}
+
 /** The prompt for a tour: one sentence per key moment, never mentioning a value not listed for that moment. */
 export function tourPrompt(moments: { n: number; step: Step }[], sources: string[]): string {
 	return [

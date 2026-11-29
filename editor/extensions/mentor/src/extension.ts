@@ -11,7 +11,7 @@ import { EXCLUDE, setupAgentHook, testsFor, watchAgentEdits } from './agent';
 import { copySummary, postSummary } from './share';
 import { continuePractice, openSample, setupPython } from './setup';
 import { Provider, ask as askAi } from './ai';
-import { explainPrompt, givesAway, numberedSource, parseTour, tourPrompt } from './prompts';
+import { explainPrompt, failurePrompt, givesAway, numberedSource, parseTour, tourPrompt } from './prompts';
 import { historyMarkdown, loadRecords, newRecord, saveRecord, SessionRecord, totals } from './record';
 import { MentorPanel, PanelState } from './panel';
 import { Block, NEXT_LINE, Question, Step, callName, callStack, callVisuals, changes, compareRuns, failureStep, matchingStep, pytestErrors, testsInTerminalLine, uninformative, unrunLines, valueHistory, valueOrigin, findQuestions, loopBlock, inlineValues, isCorrect, nextInFrame, stepOut, testAt, testSelectors } from './trace';
@@ -669,6 +669,27 @@ export function activate(context: vscode.ExtensionContext) {
 		}
 	};
 
+	const explainFailure = async () => {
+		const s = session;
+		const at = s ? failureStep(s.steps) : -1;
+		if (!s || !s.recording.failed || at === -1) {
+			void vscode.window.showInformationMessage('Mentor: this run did not fail.');
+			return;
+		}
+		if (unanswered(s)) {
+			void vscode.window.showInformationMessage('Mentor: make your predictions first. Explaining the failure would show where the run goes.');
+			return;
+		}
+		const step = s.steps[at];
+		const text = await runAi('Mentor: asking why the test failed…', failurePrompt(step, numberedSource(step.file, step.line), pytestErrors(s.recording.output)));
+		if (text && session === s) {
+			countHelp(s, 'explanations');
+			s.narration.set(s.index, `Failure: ${text}`);
+			panel.reveal();
+			updatePanel();
+		}
+	};
+
 	const tour = async () => {
 		const s = session;
 		if (!s) {
@@ -783,6 +804,7 @@ export function activate(context: vscode.ExtensionContext) {
 		vscode.commands.registerCommand('mentor.explain', explain),
 		vscode.commands.registerCommand('mentor.recordAgain', recordAgain),
 		vscode.commands.registerCommand('mentor.toFailure', toFailure),
+		vscode.commands.registerCommand('mentor.explainFailure', explainFailure),
 		vscode.commands.registerCommand('mentor.goToStep', (index: unknown, given?: unknown) => typeof index === 'number' ? goTo(index, given) : undefined),
 		vscode.commands.registerCommand('mentor.whereSet', whereSet),
 		vscode.commands.registerCommand('mentor.toggleUnrun', toggleUnrun),

@@ -127,6 +127,12 @@
         "command": "mentor.setupPython",
         "title": "Set Up Python for This Project",
         "category": "Mentor"
+      },
+      {
+        "command": "mentor.explainFailure",
+        "title": "Explain Why the Test Failed with AI",
+        "category": "Mentor",
+        "enablement": "mentor.replaying"
       }
     ],
     "menus": {

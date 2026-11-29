@@ -104,7 +104,9 @@
 			parts.push(el('div', { class: 'failure' },
 				el('div', { class: 'q', text: 'This test failed' }),
 				...s.failure.errors.map(line => el('div', { class: 'mono', text: line })),
-				s.failure.at >= 0 && s.index !== s.failure.at ? el('div', { class: 'controls' }, button('Jump to the Failure', 'mentor.toFailure')) : undefined));
+				s.failure.at >= 0 ? el('div', { class: 'controls' },
+					s.index !== s.failure.at ? button('Jump to the Failure', 'mentor.toFailure') : undefined,
+					s.canExplain ? button('Explain the Failure', 'mentor.explainFailure', 'Ask AI why the test failed') : undefined) : undefined));
 		}
 		if (s.score) {
 			parts.push(el('div', { class: 'score muted', text: s.score }));

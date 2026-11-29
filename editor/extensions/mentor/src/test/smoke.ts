@@ -240,6 +240,14 @@ export async function run(): Promise<void> {
 		(result as { online: Record<string, unknown> }).online = { hint: hint.startsWith('Hint: '), hintKeepsTheAnswer: !/total\s*(=|is|becomes|will be)\s*0\b/i.test(hint), why: why.startsWith('Why: ') && (/999|0/.test(why) || why.includes('not shown')), whyKeepsTheFuture: !/(?<!line )\b6\b/i.test(why), tourAddedMoments: api.state().narrated > 2 };
 		console.log('mentor smoke online:', JSON.stringify({ hint, why }));
 		await vscode.commands.executeCommand('mentor.stop');
+		// Why a failing test failed
+		await vscode.workspace.getConfiguration('mentor').update('questionsPerSession', 0, vscode.ConfigurationTarget.Global);
+		await vscode.commands.executeCommand('mentor.record', vscode.Uri.file(path.join(root, 'test_cart.py')), 'test_three_pens_cost_thirty_cents');
+		await vscode.commands.executeCommand('mentor.explainFailure');
+		const failureWhy = String(api.panel().narration ?? '');
+		console.log('mentor smoke online failure:', failureWhy);
+		await vscode.commands.executeCommand('mentor.stop');
+		(result as { online: Record<string, unknown> }).online.failureExplained = failureWhy.startsWith('Failure: ') && /float|decimal|precis|round/i.test(failureWhy);
 		// Python setup: a .venv with pytest in the project, used from then on
 		const ready = await vscode.commands.executeCommand<boolean>('mentor.setupPython');
 		const python = vscode.workspace.getConfiguration('mentor', vscode.workspace.workspaceFolders![0].uri).inspect<string>('pythonPath')?.workspaceFolderValue;
@@ -308,7 +316,7 @@ export async function run(): Promise<void> {
 		recordAgain: { comparison: 'add() now returns 2 (it returned 1 before).', at: '4:add:2', panel: 'add() now returns 2 (it returned 1 before).' },
 		aiOff: { during: { record: true, setting: false }, after: undefined, file: false },
 		agent: { noticed: ['calc.py'], sessionStartsIn: 'test_running_total' },
-		...(process.env.MENTOR_SMOKE_ONLINE ? { online: { hint: true, hintKeepsTheAnswer: true, why: true, whyKeepsTheFuture: true, tourAddedMoments: true, setupPython: { ready: true, usesVenv: true } } } : {}),
+		...(process.env.MENTOR_SMOKE_ONLINE ? { online: { hint: true, hintKeepsTheAnswer: true, why: true, whyKeepsTheFuture: true, tourAddedMoments: true, failureExplained: true, setupPython: { ready: true, usesVenv: true } } } : {}),
 		saved: {
 			test: 'test_calc.py::test_running_total', questions: 5, answered: 5, correct: 4, skipped: 0,
 			attempt: 1, sawRunBefore: true,
