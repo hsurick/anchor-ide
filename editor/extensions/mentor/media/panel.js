@@ -15,7 +15,7 @@
 		for (const child of children) { if (child) { node.appendChild(child); } }
 		return node;
 	}
-	const button = (label, command, title, primary) => el('button', { class: primary ? 'primary' : '', title: title || label, onclick: () => send('command', { command }) }, document.createTextNode(label));
+	const button = (label, command, title, primary, args) => el('button', { class: primary ? 'primary' : '', title: title || label, onclick: () => send('command', { command, args }) }, document.createTextNode(label));
 	const section = (title, body) => body ? [el('h2', { text: title }), body] : [];
 
 	function idle(data) {
@@ -57,6 +57,12 @@
 		}
 		if (s.verdict) {
 			parts.push(el('div', { class: s.verdict.correct ? 'right' : 'wrong', text: s.verdict.text }));
+		}
+		if (s.canExplain) {
+			parts.push(el('div', { class: 'controls' },
+				s.verdict && !s.verdict.correct ? button('Why?', 'mentor.explain', 'Explain with AI why the real value is what it is', false, [s.verdict.index]) : undefined,
+				button(s.question ? 'Hint' : 'Explain', 'mentor.explain', s.question ? 'A hint from AI that does not give the answer away' : 'Explain this line with AI'),
+				button('Tour', 'mentor.tour', 'Narrate the key moments of this run with AI')));
 		}
 		if (s.narration) {
 			parts.push(...section('What is happening', el('div', { class: 'narration', text: s.narration })));

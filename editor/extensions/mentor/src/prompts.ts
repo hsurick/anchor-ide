@@ -1,0 +1,63 @@
+/*---------------------------------------------------------------------------------------------
+ *  What is sent to an AI model, and reading its replies. No editor imports, so it can be unit tested.
+ *--------------------------------------------------------------------------------------------*/
+
+import * as fs from 'fs';
+import * as path from 'path';
+import { Step } from './trace';
+
+/** Hides values whose names look like credentials before anything is sent to an AI model. */
+export function redact(locals: Record<string, string>): Record<string, string> {
+	return Object.fromEntries(Object.entries(locals).map(([name, value]) =>
+		[name, /key|token|secret|passw|credential|auth|cookie|session/i.test(name) ? '<hidden>' : value]));
+}
+
+/** The file around `line`, numbered, so the model can refer to lines. Long files are cut to a window. */
+export function numberedSource(file: string, around: number): string {
+	const lines = fs.readFileSync(file, 'utf8').split('\n');
+	const long = lines.length > 300;
+	const from = long ? Math.max(0, around - 80) : 0;
+	return lines.slice(from, long ? around + 80 : undefined).map((text, i) => `${from + i + 1}: ${text}`).join('\n');
+}
+
+/**
+ * The prompt for one step. With a prediction waiting on this line, it asks for a hint that doesn't give the answer away.
+ * `wrong` is a prediction the person got wrong here, so the explanation can address the misunderstanding.
+ */
+export function explainPrompt(step: Step, source: string, pending: string | undefined, wrong: { variable: string; predicted: string; actual: string } | undefined): string {
+	return [
+		'You are a patient mentor for a junior engineer who is stepping through a recorded run of their Python code.',
+		pending
+			? `They are about to predict ${pending}. Give a hint in at most 3 short plain sentences: what to look at on line ${step.line} and why it matters. Do NOT state or compute the answer, and do not give any value the line produces.`
+			: `Explain in at most 5 short plain sentences what line ${step.line} does at this moment of the run and why the values are what they are. Do not restate the whole program.`,
+		wrong ? `They predicted ${wrong.variable === 'return' ? 'the return value' : wrong.variable} would be ${wrong.predicted}; it was actually ${wrong.actual}. Address that misunderstanding directly.` : '',
+		'They will be asked to predict values later in the run, so talk only about this line and what came before it: never say what later lines or the function will produce.',
+		'Plain text, no markdown, no code blocks.',
+		`File ${path.basename(step.file)}:`,
+		source,
+		`Function: ${step.func}. Values just before line ${step.line} runs: ${JSON.stringify(redact(step.locals))}`,
+	].filter(Boolean).join('\n\n');
+}
+
+/** The prompt for a tour: one sentence per key moment, never mentioning a value not listed for that moment. */
+export function tourPrompt(moments: { n: number; step: Step }[], sources: string[]): string {
+	return [
+		'You are narrating a guided tour of one recorded run of Python code for a junior engineer.',
+		'For each numbered moment below, write exactly one line in the form `N: sentence`. One plain sentence each, at most 25 words, saying what happens and why it matters. Never mention a value that is not listed for that moment or an earlier one. Output only those lines.',
+		...sources,
+		'Moments:',
+		...moments.map(({ n, step }) => `${n}: ${step.event === 'return' ? 'returning from' : 'in'} ${step.func}, line ${step.line} of ${path.basename(step.file)}, values ${JSON.stringify(redact(step.locals))}`),
+	].join('\n\n');
+}
+
+/** Reads `N: sentence` lines back. */
+export function parseTour(text: string): Map<number, string> {
+	const found = new Map<number, string>();
+	for (const line of text.split('\n')) {
+		const match = /^\W*(?<n>\d+)\s*[:.)]\s*(?<sentence>.+)$/.exec(line.trim());
+		if (match && !found.has(Number(match.groups!.n))) {
+			found.set(Number(match.groups!.n), match.groups!.sentence.trim());
+		}
+	}
+	return found;
+}

@@ -29,11 +29,11 @@ export class MentorPanel implements vscode.WebviewViewProvider {
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${view.webview.cspSource}; script-src 'nonce-${nonce}';">
 <link rel="stylesheet" href="${css}">
 </head><body><div id="root"></div><script nonce="${nonce}" src="${js}"></script></body></html>`;
-		view.webview.onDidReceiveMessage((message: { type: string; command?: string; index?: number }) => {
+		view.webview.onDidReceiveMessage((message: { type: string; command?: string; index?: number; args?: unknown[] }) => {
 			if (message.type === 'ready') {
 				this.post();
 			} else if (message.type === 'command' && message.command?.startsWith('mentor.')) {
-				void vscode.commands.executeCommand(message.command);
+				void vscode.commands.executeCommand(message.command, ...(message.args ?? []));
 			} else if (message.type === 'goto' && typeof message.index === 'number') {
 				this.onGoTo(message.index);
 			}

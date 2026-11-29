@@ -75,6 +75,18 @@
         "command": "mentor.postSummary",
         "title": "Post Session Summary to Pull Request",
         "category": "Mentor"
+      },
+      {
+        "command": "mentor.explain",
+        "title": "Explain This Step with AI",
+        "category": "Mentor",
+        "enablement": "mentor.replaying"
+      },
+      {
+        "command": "mentor.tour",
+        "title": "Narrate This Run with AI",
+        "category": "Mentor",
+        "enablement": "mentor.replaying"
       }
     ],
     "menus": {
@@ -167,6 +179,31 @@
           "type": "boolean",
           "default": true,
           "description": "Switch off the editor's AI suggestions and chat while predictions are being asked, then switch them back."
+        },
+        "mentor.ai.provider": {
+          "type": "string",
+          "enum": [
+            "claude",
+            "codex",
+            "off"
+          ],
+          "enumDescriptions": [
+            "Your installed Claude Code command-line tool and its login",
+            "Your installed Codex command-line tool and its ChatGPT login",
+            "Never send anything to an AI model"
+          ],
+          "default": "claude",
+          "description": "Which AI writes explanations, hints and tours. Predictions are always checked against the recording, never by AI."
+        },
+        "mentor.ai.model": {
+          "type": "string",
+          "default": "",
+          "description": "Model name passed to the AI tool. Empty: sonnet for Claude, your Codex default for Codex."
+        },
+        "mentor.ai.confirmBeforeSending": {
+          "type": "boolean",
+          "default": true,
+          "description": "Ask before sending code and recorded values to the AI tool."
         }
       }
     },

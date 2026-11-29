@@ -2,6 +2,7 @@
 
 import * as assert from 'assert';
 import { test } from 'node:test';
+import { explainPrompt, parseTour, redact } from '../prompts';
 import { Step, callStack, callVisuals, changes, findQuestions, inlineValues, isCorrect, loopBlock, testAt } from '../trace';
 
 function step(line: number, locals: Record<string, string>, extra: Partial<Step> = {}): Step {
@@ -99,4 +100,12 @@ test('the panel shows what the last line changed and the calls in progress', () 
 	];
 	assert.deepStrictEqual(callStack(steps, 2).map(c => `${c.func}:${c.line}`), ['test:5', 'outer:8', 'inner:2']);
 	assert.deepStrictEqual(callStack(steps, 3).map(c => `${c.func}:${c.line}`), ['test:5', 'outer:9']);
+});
+
+test('AI prompts hide secrets and never ask the model to give a pending answer away', () => {
+	assert.deepStrictEqual(redact({ api_key: "'abc'", total: '3', password: "'x'" }), { api_key: '<hidden>', total: '3', password: '<hidden>' });
+	const hint = explainPrompt(step(4, { total: '1' }), '4: total += x', 'what total will be after line 4 runs', undefined);
+	assert.ok(hint.includes('Do NOT state or compute the answer'));
+	assert.ok(!explainPrompt(step(4, {}), '', undefined, undefined).includes('Do NOT'));
+	assert.deepStrictEqual([...parseTour('1: Starts.\n- 3) Loops.\nnoise\n3: duplicate')], [[1, 'Starts.'], [3, 'Loops.']]);
 });

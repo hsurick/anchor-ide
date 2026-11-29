@@ -95,6 +95,26 @@ export async function run(): Promise<void> {
 	result.agent = { noticed: api.lastAgentEdits().map((f: string) => path.basename(f)), sessionStartsIn: api.state()?.firstFunc };
 	await vscode.commands.executeCommand('mentor.stop');
 
+	// 4.5 AI, only when asked for: it uses the network and the person's subscription
+	if (process.env.MENTOR_SMOKE_ONLINE) {
+		const ai = vscode.workspace.getConfiguration('mentor.ai');
+		await ai.update('confirmBeforeSending', false, vscode.ConfigurationTarget.Global);
+		await ai.update('provider', process.env.MENTOR_SMOKE_AI ?? 'claude', vscode.ConfigurationTarget.Global);
+		await ai.update('model', process.env.MENTOR_SMOKE_MODEL ?? 'haiku', vscode.ConfigurationTarget.Global);
+		await vscode.workspace.getConfiguration('mentor').update('questionsPerSession', 5, vscode.ConfigurationTarget.Global);
+		await vscode.commands.executeCommand('mentor.record', testFile, 'test_running_total');
+		await vscode.commands.executeCommand('mentor.next'); // to the first question
+		await vscode.commands.executeCommand('mentor.explain');
+		const hint = String(api.panel().narration ?? '');
+		await vscode.commands.executeCommand('mentor.next', '999'); // wrong on purpose
+		await vscode.commands.executeCommand('mentor.explain', api.panel().verdict.index); // the panel's "Why?" button
+		const why = String(api.panel().narration ?? '');
+		await vscode.commands.executeCommand('mentor.tour');
+		result.online = { hint: hint.startsWith('Hint: '), hintKeepsTheAnswer: !/total\s*(=|is|becomes|will be)\s*0\b/i.test(hint), why: why.startsWith('Why: ') && /999|0/.test(why), whyKeepsTheFuture: !/(?<!line )\b6\b/i.test(why), tourAddedMoments: api.state().narrated > 2 };
+		console.log('mentor smoke online:', JSON.stringify({ hint, why }));
+		await vscode.commands.executeCommand('mentor.stop');
+	}
+
 	assert.deepStrictEqual(result, {
 		appName: 'Code Mentor',
 		store: 'https://open-vsx.org/vscode/gallery',
@@ -136,6 +156,7 @@ export async function run(): Promise<void> {
 		},
 		aiOff: { during: { record: true, setting: false }, after: undefined },
 		agent: { noticed: ['calc.py'], sessionStartsIn: 'test_running_total' },
+		...(process.env.MENTOR_SMOKE_ONLINE ? { online: { hint: true, hintKeepsTheAnswer: true, why: true, whyKeepsTheFuture: true, tourAddedMoments: true } } : {}),
 		saved: {
 			test: 'test_calc.py::test_running_total', questions: 5, answered: 5, correct: 4, skipped: 0,
 			firstAnswer: { file: 'calc.py', line: 6, variable: 'total', predicted: '999', actual: '0', correct: false, skipped: false },

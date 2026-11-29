@@ -8,6 +8,8 @@ import * as path from 'path';
 import { recordTest, Recording } from './recorder';
 import { setupAgentHook, testsFor, watchAgentEdits } from './agent';
 import { copySummary, postSummary } from './share';
+import { Provider, ask as askAi } from './ai';
+import { explainPrompt, numberedSource, parseTour, tourPrompt } from './prompts';
 import { newRecord, saveRecord, SessionRecord } from './record';
 import { MentorPanel, PanelState } from './panel';
 import { Block, Question, Step, callStack, callVisuals, changes, findQuestions, loopBlock, inlineValues, isCorrect, nextInFrame, stepOut, testAt, testSelectors } from './trace';
@@ -27,6 +29,8 @@ interface Session {
 	answers: Map<number, Answer>;
 	/** Where answers are saved; only sessions with questions have one. */
 	saved?: { file: string; record: SessionRecord };
+	/** AI text per step index: tour sentences, explanations and hints. */
+	narration: Map<number, string>;
 	/** What the last step asked the editor core to draw, and how many it drew (0 in plain VS Code). */
 	visuals: { blocks: number; arrows: number; drawn: number };
 }
@@ -74,11 +78,14 @@ export function activate(context: vscode.ExtensionContext) {
 			failed: s.recording.failed,
 			score: s.questions.size ? `Predictions: ${answers.filter(a => a.correct).length} right of ${answers.length} answered · ${s.questions.size} in this run` : '',
 			question: pending ? askText(pending) : undefined,
-			verdict: justAnswered ? { correct: justAnswered.correct, text: verdictText(justAnswered) } : undefined,
+			verdict: justAnswered ? { correct: justAnswered.correct, text: verdictText(justAnswered), index: justAnswered.question.index } : undefined,
 			values: step.event === 'return'
 				? [{ name: step.raised ? 'raised' : 'returns', value: step.raised ?? step.locals.return }]
 				: Object.entries(step.locals).map(([name, value]) => ({ name, value })),
 			changes: changes(s.steps, s.index),
+			// A tour sentence could give the answer away, so it waits until the prediction is made
+			narration: pending && !/^(Hint|Why): /.test(s.narration.get(s.index) ?? '') ? undefined : s.narration.get(s.index),
+			canExplain: aiProvider() !== 'off',
 			stack: callStack(s.steps, s.index).map(c => ({ func: c.func, file: path.basename(c.file), line: c.line, index: c.index })),
 		};
 		panel.update(panelState);
@@ -296,7 +303,7 @@ export function activate(context: vscode.ExtensionContext) {
 		if (saved && vscode.workspace.getConfiguration('mentor').get<boolean>('aiOffDuringChecks', true)) {
 			saved.record.aiSuggestionsOff = await turnAiOff();
 		}
-		session = { recording, steps: recording.steps, index: 0, questions: new Map(questions.map(q => [q.index, q])), answers: new Map(), saved, visuals: { blocks: 0, arrows: 0, drawn: 0 } };
+		session = { recording, steps: recording.steps, index: 0, questions: new Map(questions.map(q => [q.index, q])), answers: new Map(), saved, narration: new Map(), visuals: { blocks: 0, arrows: 0, drawn: 0 } };
 		await vscode.commands.executeCommand('setContext', 'mentor.replaying', true);
 		panel.reveal();
 		await show();
@@ -365,7 +372,109 @@ export function activate(context: vscode.ExtensionContext) {
 		}
 	};
 
+	// ---- AI: explanations, hints and the narrated tour ----
+
+	// Nothing leaves the machine without the person seeing what and agreeing to it
+	const allowedToSend = async (provider: Provider): Promise<boolean> => {
+		if (context.workspaceState.get<boolean>('mentor.aiAllowed') || !vscode.workspace.getConfiguration('mentor.ai').get<boolean>('confirmBeforeSending', true)) {
+			return true;
+		}
+		const name = provider === 'claude' ? 'Claude (your Claude Code login)' : 'ChatGPT (your Codex login)';
+		const choice = await vscode.window.showWarningMessage(`Send this code and its recorded values to ${name}?`, {
+			modal: true,
+			detail: 'Only the file being replayed and the values on screen are sent. Values of variables named like passwords, keys or tokens are hidden first. It counts against your own subscription.',
+		}, 'Send Once', 'Always in This Folder');
+		if (choice === 'Always in This Folder') {
+			await context.workspaceState.update('mentor.aiAllowed', true);
+		}
+		return !!choice;
+	};
+
+	const runAi = async (title: string, prompt: string): Promise<string | undefined> => {
+		const provider = aiProvider();
+		if (provider === 'off') {
+			const choice = await vscode.window.showInformationMessage('Mentor: AI is switched off.', 'Choose an AI Tool');
+			if (choice) {
+				await vscode.commands.executeCommand('workbench.action.openSettings', 'mentor.ai.provider');
+			}
+			return undefined;
+		}
+		if (!await allowedToSend(provider)) {
+			return undefined;
+		}
+		const model = vscode.workspace.getConfiguration('mentor.ai').get<string>('model', '');
+		try {
+			return await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title, cancellable: true }, (_progress, token) => askAi(prompt, provider, model, token));
+		} catch (err) {
+			if (!(err instanceof vscode.CancellationError)) {
+				void vscode.window.showErrorMessage(`Mentor: ${err instanceof Error ? err.message : err}`);
+			}
+			return undefined;
+		}
+	};
+
+	const explain = async (index?: unknown) => {
+		const s = session;
+		if (!s) {
+			void vscode.window.showErrorMessage('Mentor: replay a test first.');
+			return;
+		}
+		const at = typeof index === 'number' ? index : s.index;
+		const step = s.steps[at];
+		const pending = s.questions.get(at);
+		const isPending = pending && !s.answers.has(at);
+		// A wrong answer on the line just run (or on this one) is what most needs explaining
+		let answer = s.answers.get(at);
+		for (let j = at - 1; j >= 0 && !answer; j--) {
+			if (s.steps[j].frame === step.frame) {
+				answer = s.answers.get(j);
+				break;
+			}
+		}
+		const wrong = answer && !answer.correct && !answer.skipped ? { variable: answer.question.variable, predicted: answer.predicted, actual: answer.question.actual } : undefined;
+		const prompt = explainPrompt(step, numberedSource(step.file, step.line), isPending ? (pending.variable === 'return' ? `what ${pending.func}() returns` : `the value of ${pending.variable} after line ${pending.line} runs`) : undefined, wrong);
+		const text = await runAi(isPending ? 'Mentor: asking for a hint…' : 'Mentor: asking for an explanation…', prompt);
+		if (text && session === s) {
+			// Explaining an earlier line (a wrong answer) is shown where the person is now
+			s.narration.set(s.index, isPending ? `Hint: ${text}` : at !== s.index ? `Why: ${text}` : text);
+			panel.reveal();
+			updatePanel();
+		}
+	};
+
+	const tour = async () => {
+		const s = session;
+		if (!s) {
+			void vscode.window.showErrorMessage('Mentor: replay a test first.');
+			return;
+		}
+		// The moments that matter: each call starting, each question, each return. At most 20.
+		const seen = new Set<number>();
+		const moments = s.steps.map((step, i) => ({ step, i }))
+			.filter(({ step, i }) => step.event === 'return' || s.questions.has(i) || (!seen.has(step.frame) && !!seen.add(step.frame)))
+			.slice(0, 20)
+			.map(({ step, i }) => ({ n: i + 1, step }));
+		const files = [...new Set(moments.map(m => m.step.file))];
+		const sources = files.map(file => `File ${path.basename(file)}:\n${numberedSource(file, moments.find(m => m.step.file === file)!.step.line)}`);
+		const text = await runAi('Mentor: writing a tour of this run…', tourPrompt(moments, sources));
+		if (!text || session !== s) {
+			return;
+		}
+		let added = 0;
+		for (const [n, sentence] of parseTour(text)) {
+			if (s.steps[n - 1] && !s.narration.has(n - 1)) {
+				s.narration.set(n - 1, sentence);
+				added++;
+			}
+		}
+		panel.reveal();
+		updatePanel();
+		void vscode.window.showInformationMessage(added ? `Mentor: tour ready, ${added} moments narrated in the Mentor panel. Step through to read them.` : 'Mentor: the AI reply could not be read as a tour. Try again.');
+	};
+
 	context.subscriptions.push(
+		vscode.commands.registerCommand('mentor.explain', explain),
+		vscode.commands.registerCommand('mentor.tour', tour),
 		vscode.window.registerWebviewViewProvider(MentorPanel.viewId, panel),
 		watchAgentEdits(files => void offerAfterAgentEdit(files)),
 		vscode.commands.registerCommand('mentor.copySummary', copySummary),
@@ -403,9 +512,15 @@ export function activate(context: vscode.ExtensionContext) {
 			visuals: session.visuals,
 			aiOff: session.saved?.record.aiSuggestionsOff,
 			firstFunc: session.steps[0].func,
+			narrated: session.narration.size,
 			answers: [...session.answers.values()].map(a => ({ variable: a.question.variable, predicted: a.predicted, actual: a.question.actual, correct: a.correct })),
 		},
 	};
+}
+
+function aiProvider(): Provider | 'off' {
+	const provider = vscode.workspace.getConfiguration('mentor.ai').get<string>('provider', 'claude');
+	return provider === 'claude' || provider === 'codex' ? provider : 'off';
 }
 
 function verdictText(a: Answer): string {

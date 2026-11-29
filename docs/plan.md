@@ -48,7 +48,7 @@ Built ahead of the gate at Rick's request (decision 006). Unvalidated with junio
 | 4.2 | Offer a session after an agent edit; AI off during checks | Smoke test | done |
 | 4.3 | Side panel | Smoke test | done |
 | 4.4 | PR summary | Smoke test | done |
-| 4.5 | AI explanation and tour | Online smoke test | todo |
+| 4.5 | AI explanation and tour | Online smoke test | done |
 | 4.6 | Edit and record again | Smoke test | todo |
 | 4.7 | Value history | Unit test | todo |
 | 4.8 | Past sessions | Smoke test | todo |
