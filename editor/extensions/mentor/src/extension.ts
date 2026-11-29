@@ -260,7 +260,7 @@ export function activate(context: vscode.ExtensionContext) {
 		const drawn = await vscode.commands.executeCommand<number>('_mentor.setVisuals', editor.document.uri, { blocks, arrows }).then(n => n ?? 0, () => 0);
 		s.visuals = { blocks: blocks.length, arrows: arrows.length, drawn };
 		const score = s.answers.size ? ` · ${[...s.answers.values()].filter(a => a.correct).length} of ${s.answers.size} right` : '';
-		status.text = `$(debug-step-over) ${s.index + 1}/${s.steps.length} · ${callName(step.func)}${step.event === 'return' ? step.yielded ? ' yielding' : ' returning' : ''}${score}${pending ? ' · $(question) predict' : ''}`;
+		status.text = `$(debug-step-over) ${unanswered(s) ? `Step ${s.index + 1}` : `${s.index + 1}/${s.steps.length}`} · ${callName(step.func)}${step.event === 'return' ? step.yielded ? ' yielding' : ' returning' : ''}${score}${pending ? ' · $(question) predict' : ''}`;
 		status.show();
 		updatePanel();
 		// Esc only stops a replay when no prediction is waiting: it is too easy to press by accident
@@ -321,6 +321,12 @@ export function activate(context: vscode.ExtensionContext) {
 		});
 		if (predicted === undefined || session !== s) {
 			return false;
+		}
+		if (s.answers.has(q.index)) {
+			return true; // answered meanwhile in the panel while this box was open: the first answer stands
+		}
+		if (typeof given === 'string') {
+			void vscode.commands.executeCommand('workbench.action.closeQuickOpen'); // a box asking the same question may be open
 		}
 		const skipped = predicted.trim() === '';
 		s.answers.set(q.index, { question: q, predicted: predicted.trim(), skipped, correct: !skipped && isCorrect(predicted, q.actual) });
