@@ -59,6 +59,7 @@ From about 2:40 the work turned from features to checking, on the advisor's advi
 - **Python versions.** The recorder's tests pass on 3.9 (macOS's own), 3.10, 3.11, 3.12 and 3.13.
 - **AI hints.** 12 Claude Haiku hints per run on three real questions: the answer-leak check withheld 1 of 12 after a fix for false alarms on quoted code (details in `features/ai.md`).
 - **Real Claude Code.** The edit hook was run with `claude -p` making a real edit: it works.
+- **No pytest yet.** Through the real UI: replaying with a Python that lacks pytest offers **Set Up Python**; clicking it and then the code lens again works. This found that Python's real error text wasn't recognised, so the button was never offered (fixed).
 - **Bugs found by testing:** two checks in a row left inline AI suggestions switched off (settings read back stale values; fixed); project paths through a symlink broke records (fixed); `test.sh` ran stale code when the add-on didn't compile (fixed).
 
 ## Open questions about questions

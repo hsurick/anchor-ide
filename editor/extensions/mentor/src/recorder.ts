@@ -62,7 +62,7 @@ export async function recordTest(context: vscode.ExtensionContext, uri: vscode.U
 		return undefined;
 	}
 	if (steps.length === 0) {
-		const missing = result.err?.code === 'ENOENT' || /No module named pytest/.test(result.output);
+		const missing = result.err?.code === 'ENOENT' || /No module named '?pytest/.test(result.output);
 		const detail = missing
 			? `Python "${python}" was not found or has no pytest. Set up a .venv with pytest for this project, or choose a Python that has it.`
 			: result.output.split('\n').slice(-5).join('\n') || result.err?.message || 'no output';

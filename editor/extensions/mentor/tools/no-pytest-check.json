@@ -1,0 +1,11 @@
+[
+ ["wait", 6000],
+ ["key", "p", "KeyP", 80, 4], ["wait", 800], ["type", "test_cart.py"], ["wait", 800], ["key", "Enter", "Enter", 13], ["wait", 2500],
+ ["clickText", ".codelens-decoration a", "Replay with Mentor"], ["wait", 5000],
+ ["log", "[...document.querySelectorAll('.notification-toast')].map(e => e.innerText.replace(/\\s+/g, ' ')).join(' | ')", "toast"],
+ ["clickText", ".notification-toast .monaco-button", "Set Up Python"], ["wait", 45000],
+ ["log", "[...document.querySelectorAll('.notification-toast')].map(e => e.innerText.replace(/\\s+/g, ' ')).join(' | ')", "toast after setup"],
+ ["clickText", ".codelens-decoration a", "Replay with Mentor"], ["wait", 6000],
+ ["log", "[...document.querySelectorAll('.statusbar-item')].map(e => e.textContent).filter(t => t.includes('Step') || t.includes('/')).join(' | ')", "status after replaying again"],
+ ["shot", "/tmp/cmui/no-pytest-check.png"]
+]

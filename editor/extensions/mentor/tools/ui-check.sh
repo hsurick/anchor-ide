@@ -11,7 +11,7 @@ cd "$(dirname "$0")/../../.."
 eval "$(fnm env)"; fnm use 24.22.1 >/dev/null
 E=$PWD/extensions/mentor; T=/tmp/cmui
 pkill -9 -f "user-data-dir=$T"; sleep 1; rm -rf $T; mkdir -p $T/ud/User; cp -R "$E/sample" $T/sample
-printf '{"mentor.pythonPath": "%s", "mentor.questionsPerSession": 3, "workbench.startupEditor": "none", "terminal.integrated.gpuAcceleration": "off"}' "$E/.venv/bin/python" > $T/ud/User/settings.json
+printf '{"mentor.pythonPath": "%s", "mentor.questionsPerSession": 3, "workbench.startupEditor": "none", "terminal.integrated.gpuAcceleration": "off"}' "${MENTOR_UI_PYTHON:-$E/.venv/bin/python}" > $T/ud/User/settings.json
 SCRIPT="${ARG:-$E/tools/ui-check.json}"; sed "s#EXTENSION#$E#g" "$SCRIPT" > $T/script.json
 ./scripts/code.sh --user-data-dir=$T/ud --extensions-dir=$T/ed --disable-workspace-trust --remote-debugging-port=9337 $T/sample > $T/log.txt 2>&1 &
 sleep 3
