@@ -64,10 +64,15 @@ export async function run(): Promise<void> {
 	const aiOffDuring = { record: api.state().aiOff, setting: inlineSuggestions() };
 	const outJumpsStopAtQuestions = await run('mentor.out');
 	let wrongOnce = false;
+	const verdictsSeen = new Set<string>();
 	for (let i = 0; i < 100 && api.state() && api.state().index < api.state().steps - 1; i++) {
 		const pending = api.state().pending;
 		await vscode.commands.executeCommand('mentor.next', pending === undefined ? undefined : wrongOnce ? pending : (wrongOnce = true, '999'));
+		if (api.panel().verdict) {
+			verdictsSeen.add(`${api.state().func}: ${api.panel().verdict.text}`);
+		}
 	}
+	result.verdictShownInsideTheCall = verdictsSeen.has('add: ✓ total = 1');
 	result.predict = { outJumpsStopAtQuestions, questions: api.state().questions, answers: api.state().answers };
 	const recordFile: string = api.state().recordFile;
 	await vscode.commands.executeCommand('mentor.stop');
@@ -154,6 +159,7 @@ export async function run(): Promise<void> {
 				{ variable: 'return', predicted: '6', actual: '6', correct: true },
 			],
 		},
+		verdictShownInsideTheCall: true,
 		aiOff: { during: { record: true, setting: false }, after: undefined },
 		agent: { noticed: ['calc.py'], sessionStartsIn: 'test_running_total' },
 		...(process.env.MENTOR_SMOKE_ONLINE ? { online: { hint: true, hintKeepsTheAnswer: true, why: true, whyKeepsTheFuture: true, tourAddedMoments: true } } : {}),

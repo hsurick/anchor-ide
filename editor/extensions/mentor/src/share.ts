@@ -5,16 +5,18 @@
 
 import * as vscode from 'vscode';
 import { execFile } from 'child_process';
+import * as path from 'path';
 import { loadRecords, recordMarkdown, SessionRecord } from './record';
 
 /** Asks which saved record to use (the newest is first and preselected). `file` skips the question. */
 async function pickRecord(file?: unknown): Promise<{ root: string; record: SessionRecord } | undefined> {
-	const folder = vscode.workspace.workspaceFolders?.[0];
-	if (!folder) {
+	// A record's own path says which project it belongs to: <root>/.mentor/records/<name>.json
+	const root = typeof file === 'string' ? path.resolve(file, '..', '..', '..') : vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+	if (!root) {
 		void vscode.window.showErrorMessage('Mentor: open a project folder first.');
 		return undefined;
 	}
-	const records = loadRecords(folder.uri.fsPath).filter(r => r.record.answered > 0);
+	const records = loadRecords(root).filter(r => r.record.answered > 0);
 	if (records.length === 0) {
 		void vscode.window.showInformationMessage('Mentor: no saved sessions yet. Replay a test and answer at least one prediction first.');
 		return undefined;
@@ -27,7 +29,7 @@ async function pickRecord(file?: unknown): Promise<{ root: string; record: Sessi
 				detail: `${new Date(r.record.startedAt).toLocaleString()}${r.record.commit ? ` · ${r.record.commit}` : ''}`,
 				r,
 			})), { title: 'Which session?' }))?.r;
-	return chosen && { root: folder.uri.fsPath, record: chosen.record };
+	return chosen && { root, record: chosen.record };
 }
 
 export async function copySummary(file?: unknown): Promise<string | undefined> {

@@ -59,14 +59,10 @@ export function activate(context: vscode.ExtensionContext) {
 		const step = s.steps[s.index];
 		const answers = [...s.answers.values()];
 		const pending = pendingQuestion(s);
-		// The prediction made on the line just run, if any: shown once, right after answering
-		let previous = -1;
-		for (let j = s.index - 1; j >= 0 && previous === -1; j--) {
-			if (s.steps[j].frame === step.frame) {
-				previous = j;
-			}
-		}
-		const justAnswered = s.answers.get(previous);
+		// The latest prediction stays shown until its line has finished running, calls it makes included
+		const latest = [...s.answers.values()].sort((a, b) => b.question.index - a.question.index)[0];
+		const after = latest && nextInFrame(s.steps, latest.question.index);
+		const justAnswered = latest && s.index > latest.question.index && (after === -1 || s.index <= after) ? latest : undefined;
 		panelState = {
 			test: s.recording.nodeId,
 			index: s.index,
