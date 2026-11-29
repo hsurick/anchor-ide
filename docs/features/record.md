@@ -16,3 +16,4 @@
 - Memory addresses are dropped: `<Stock object at 0x10a>` is recorded as `<Stock object>`.
 - A run that hits the step limit says so when the replay starts.
 - At most 20,000 steps and 120 characters per value.
+- With `pytest-cov` installed, recording adds `--no-cov`: coverage's own tracer replaced the recorder on Pythons before 3.12 (an `addopts = "--cov"` project recorded nothing). Found and fixed 2026-11-30; tested on 3.10 and 3.12.

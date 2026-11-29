@@ -217,8 +217,15 @@ def main():
     rec = Recorder()
     import pytest
 
+    args = ["-q", "-p", "no:cacheprovider", node_id]
+    import importlib.util
+
+    if importlib.util.find_spec("pytest_cov"):
+        # Coverage installs its own tracer, which replaces ours on Pythons before 3.12; a replay doesn't need it
+        args.append("--no-cov")
+
     def run():
-        return pytest.main(["-q", "-p", "no:cacheprovider", node_id])
+        return pytest.main(args)
 
     use_monitoring = hasattr(sys, "monitoring") and not os.environ.get("MENTOR_SETTRACE")
     try:

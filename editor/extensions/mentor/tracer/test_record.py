@@ -33,7 +33,7 @@ def test_records_values_from_project_code_only(tmp_path):
 
 
 def record(tmp_path, source, test, env=None):
-    (tmp_path / "proj").mkdir(parents=True)
+    (tmp_path / "proj").mkdir(parents=True, exist_ok=True)
     (tmp_path / "proj" / "test_x.py").write_text(source)
     out = tmp_path / "trace.jsonl"
     subprocess.run([sys.executable, HERE / "record.py", out, f"test_x.py::{test}"], cwd=tmp_path / "proj", env=env)
@@ -155,3 +155,17 @@ def test_agent_edit_hook_never_writes_through_a_linked_mentor_folder(tmp_path):
     event = {"tool_name": "Edit", "tool_input": {"file_path": "a.py"}, "cwd": str(project)}
     done = subprocess.run([sys.executable, HERE / "agent_edit_hook.py"], input=json.dumps(event), text=True, cwd=project)
     assert done.returncode == 0 and list(elsewhere.iterdir()) == []
+
+
+def test_coverage_in_addopts_does_not_empty_the_recording(tmp_path):
+    import importlib.util
+    import pytest as _pytest
+
+    if not importlib.util.find_spec("pytest_cov"):
+        _pytest.skip("pytest-cov is not installed in this Python")
+    source = "def add(a, b):\n    return a + b\n\ndef test_add():\n    assert add(1, 2) == 3\n"
+    for i, env in enumerate(both_engines()):
+        (tmp_path / str(i) / "proj").mkdir(parents=True)
+        (tmp_path / str(i) / "proj" / "pyproject.toml").write_text('[tool.pytest.ini_options]\naddopts = "--cov=."\n')
+        steps = record(tmp_path / str(i), source, "test_add", env)
+        assert [s["func"] for s in steps if s["event"] == "return"] == ["add", "test_add"], env
