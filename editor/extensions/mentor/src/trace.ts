@@ -328,6 +328,11 @@ export function matchingStep(before: Step[], at: number, after: Step[]): number 
 			return i;
 		}
 	}
+	// The line is gone or ran fewer times: the closest line of the same function, then the function's first step
+	const sameFunc = after.map((s, i) => ({ s, i })).filter(({ s }) => s.file === target.file && s.func === target.func);
+	if (sameFunc.length) {
+		return sameFunc.reduce((best, c) => Math.abs(c.s.line - target.line) < Math.abs(best.s.line - target.line) ? c : best).i;
+	}
 	return Math.min(at, after.length - 1);
 }
 

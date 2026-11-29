@@ -117,6 +117,8 @@ test('a new recording is compared with the old one', () => {
 	assert.deepStrictEqual(compareRuns([ret('add', '1')], [step(9, {}, { event: 'return', func: 'add', raised: 'ValueError: x' })]), 'add() now raises ValueError: x (it returned 1 before).');
 	assert.deepStrictEqual(compareRuns([ret('add', '1')], [ret('add', '1')]), 'Same results as before your edit.');
 	assert.deepStrictEqual(matchingStep(loop, 4, [loop[0], ...loop]), 5);
+	const otherFirst = [step(1, {}, { func: 'other' }), step(2, {}), step(5, {})];
+	assert.deepStrictEqual(matchingStep(loop, 4, otherFirst), 2); // line 4 is gone: closest line of f()
 });
 
 test('value history lists each value a variable held, with the line that produced it', () => {
