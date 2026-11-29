@@ -129,11 +129,13 @@
 			parts.push(el('div', { class: 'controls' },
 				s.verdict && !s.verdict.correct ? button('Why?', 'mentor.explain', 'Explain with AI why the real value is what it is', false, [s.verdict.index]) : undefined,
 				button(s.question ? 'Hint' : 'Explain', 'mentor.explain', s.question ? 'A hint from AI that does not give the answer away' : 'Explain this line with AI'),
-				button('Tour', 'mentor.tour', 'Narrate the key moments of this run with AI')));
+				s.totalKnown ? button('Tour', 'mentor.tour', 'Narrate the key moments of this run with AI') : undefined));
 		}
-		parts.push(el('div', { class: 'controls' },
-			button('Dim Unrun Lines', 'mentor.toggleUnrun', 'Fade the lines this test never ran (after your predictions)'),
-			button('Record Again', 'mentor.recordAgain', 'Record the test again after an edit and compare')));
+		if (s.totalKnown) { // these show the run ahead, so they wait until the predictions are made
+			parts.push(el('div', { class: 'controls' },
+				button('Dim Unrun Lines', 'mentor.toggleUnrun', 'Fade the lines this test never ran'),
+				button('Record Again', 'mentor.recordAgain', 'Record the test again after an edit and compare')));
+		}
 		if (s.narration) {
 			parts.push(...section('What is happening', el('div', { class: 'narration', text: s.narration })));
 		}
