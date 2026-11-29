@@ -67,11 +67,14 @@ export function saveRecord(file: string, record: SessionRecord, answers: Recorde
 	const folder = path.dirname(file);
 	fs.mkdirSync(folder, { recursive: true });
 	// Records are private by default: the folder tells git to ignore it, unless the person removes this file
-	const ignore = path.join(path.dirname(folder), '.gitignore');
+	const ignore = path.join(folder, '.gitignore');
 	if (!fs.existsSync(ignore)) {
 		fs.writeFileSync(ignore, '# Code Mentor records stay on this machine unless you choose to share them.\n*\n');
 	}
-	fs.writeFileSync(file, JSON.stringify(record, null, 2) + '\n');
+	// Write then rename, so quitting mid-write never leaves a half-written record
+	const temporary = `${file}.${process.pid}.tmp`;
+	fs.writeFileSync(temporary, JSON.stringify(record, null, 2) + '\n');
+	fs.renameSync(temporary, file);
 }
 
 /** Every saved record in the project, newest first. Files that can't be read are skipped. */

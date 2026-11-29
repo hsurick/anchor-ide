@@ -69,7 +69,7 @@ export async function run(): Promise<void> {
 	result.saved = {
 		test: saved.test, questions: saved.questions, answered: saved.answered, correct: saved.correct, skipped: saved.skipped,
 		firstAnswer: saved.answers[0], codeFiles: Object.keys(saved.code).sort(), testFailed: saved.testFailed,
-		gitIgnored: fs.readFileSync(path.join(root, '.mentor', '.gitignore'), 'utf8').includes('*'),
+		gitIgnored: fs.readFileSync(path.join(root, '.mentor', 'records', '.gitignore'), 'utf8').includes('*'),
 	};
 
 	assert.deepStrictEqual(result, {

@@ -149,9 +149,10 @@ export function findQuestions(steps: Step[], max: number): Question[] {
 		if (after.raised) {
 			return;
 		}
-		const changed = Object.keys(after.locals).filter(name => after.locals[name] !== step.locals[name]);
+		const names = new Set([...Object.keys(step.locals), ...Object.keys(after.locals)]);
+		const changed = [...names].filter(name => after.locals[name] !== step.locals[name]); // a deleted name counts as a change
 		// A function that returns nothing makes a pointless question
-		if (changed.length === 1 && guessable(after.locals[changed[0]]) && !(changed[0] === 'return' && after.locals.return === 'None')) {
+		if (changed.length === 1 && changed[0] in after.locals && guessable(after.locals[changed[0]]) && !(changed[0] === 'return' && after.locals.return === 'None')) {
 			candidates.push({ index, file: step.file, line: step.line, func: step.func, frame: step.frame, variable: changed[0], actual: after.locals[changed[0]] });
 		}
 	});
@@ -175,6 +176,10 @@ export function isCorrect(predicted: string, actual: string): boolean {
 	const unquote = (text: string) => text.replace(/^(['"])(.*)\1$/, '$2');
 	if (unquote(p) === unquote(actual)) {
 		return true;
+	}
+	const integer = /^[-+]?\d+$/;
+	if (integer.test(p) && integer.test(actual.trim())) {
+		return BigInt(p) === BigInt(actual.trim()); // exact: Python ints can be bigger than a JavaScript number holds
 	}
 	const decimal = /^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i;
 	if (decimal.test(p) && decimal.test(actual.trim()) && Number(p) === Number(actual)) {
