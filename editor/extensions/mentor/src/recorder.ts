@@ -108,8 +108,24 @@ export async function trusted(why: string): Promise<boolean> {
 		return true;
 	}
 	const choice = await vscode.window.showWarningMessage(`Mentor: ${why}, so the folder must be trusted first.`, 'Trust Folder');
-	if (choice) {
-		await vscode.commands.executeCommand('workbench.trust.manage');
+	if (!choice) {
+		return false;
 	}
-	return vscode.workspace.isTrusted;
+	// The trust page opens without waiting for the decision: carry on once the folder is trusted (or give up after 2 minutes)
+	const granted = new Promise<boolean>(resolve => {
+		const listener = vscode.workspace.onDidGrantWorkspaceTrust(() => {
+			listener.dispose();
+			resolve(true);
+		});
+		setTimeout(() => {
+			listener.dispose();
+			resolve(vscode.workspace.isTrusted);
+		}, 120_000);
+	});
+	await vscode.commands.executeCommand('workbench.trust.manage');
+	if (!await granted) {
+		void vscode.window.showInformationMessage('Mentor: once you trust the folder, try again.');
+		return false;
+	}
+	return true;
 }

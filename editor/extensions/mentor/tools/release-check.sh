@@ -27,3 +27,4 @@ NAME="first window on a fresh profile (screenshot: $OUT/first-window.png)"
 check bash -c "T=/tmp/cmfw; rm -rf \$T; mkdir -p \$T; '$APP/Contents/MacOS/Code Mentor' --user-data-dir=\$T/ud --extensions-dir=\$T/ed --remote-debugging-port=9339 > \$T/log.txt 2>&1 & sleep 3; node '$E/tools/cdp.mjs' 9339 '$E/tools/first-window.json' > $OUT/first-window.log 2>&1; pkill -f \"user-data-dir=\$T\"; sleep 2; pkill -9 -f \"user-data-dir=\$T\"; rm -rf \$T; grep -q 'no sign-in modal true' $OUT/first-window.log"
 
 printf '%s\n' "${results[@]}" | tee $OUT/summary.txt
+! printf '%s\n' "${results[@]}" | grep -q '^FAIL'

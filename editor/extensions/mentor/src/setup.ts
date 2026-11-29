@@ -18,10 +18,14 @@ export async function openSample(context: vscode.ExtensionContext, open = true):
 			recursive: true,
 			filter: source => !/(__pycache__|\.mentor|\.venv|\.pytest_cache)$/.test(source),
 		});
-		// A marker, so the window that opens on it knows to show the next step
+	}
+	// A marker, so the window that opens on it knows to show the next step (also for a copy made by an earlier version)
+	if (!fs.existsSync(path.join(target, '.mentor', 'practice'))) {
 		fs.mkdirSync(path.join(target, '.mentor'), { recursive: true });
 		fs.writeFileSync(path.join(target, '.mentor', 'practice'), 'Code Mentor practice project\n');
-		fs.writeFileSync(path.join(target, '.mentor', '.gitignore'), '*\n');
+		if (!fs.existsSync(path.join(target, '.mentor', '.gitignore'))) {
+			fs.writeFileSync(path.join(target, '.mentor', '.gitignore'), '*\n');
+		}
 	}
 	if (open) {
 		await vscode.commands.executeCommand('vscode.openFolder', vscode.Uri.file(target), { forceNewWindow: !!vscode.workspace.workspaceFolders?.length });
