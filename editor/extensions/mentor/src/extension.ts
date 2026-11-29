@@ -201,8 +201,10 @@ export function activate(context: vscode.ExtensionContext) {
 	status.command = 'mentor.next';
 	status.tooltip = new vscode.MarkdownString('**Mentor replay**\n\nNext: `Alt+]` · Back: `Alt+[`\n\nSkip over calls: `Alt+\\` · Finish this call: `Alt+Shift+\\`\n\nStop: `Esc`');
 
+	// Editors decorated during the session, visible or not, so stopping clears all of them
+	const decorated = new Set<vscode.TextEditor>();
 	const clearDecorations = () => {
-		for (const editor of vscode.window.visibleTextEditors) {
+		for (const editor of new Set([...vscode.window.visibleTextEditors, ...decorated])) {
 			editor.setDecorations(lineDeco, []);
 			editor.setDecorations(valueDeco, []);
 			editor.setDecorations(trailDeco, []);
@@ -212,6 +214,7 @@ export function activate(context: vscode.ExtensionContext) {
 			editor.setDecorations(askDeco, []);
 			editor.setDecorations(unrunDeco, []);
 		}
+		decorated.clear();
 	};
 
 	const show = async () => {
@@ -225,6 +228,7 @@ export function activate(context: vscode.ExtensionContext) {
 			return; // stopped while the file was opening
 		}
 		clearDecorations();
+		decorated.add(editor);
 		const line = editor.document.lineAt(Math.min(Math.max(step.line, 1), editor.document.lineCount) - 1);
 		editor.setDecorations(lineDeco, [line.range]);
 		const values = inlineValues(s.steps, s.index).filter(v => v.line >= 1 && v.line <= editor.document.lineCount);
@@ -322,8 +326,8 @@ export function activate(context: vscode.ExtensionContext) {
 		if (predicted === undefined || session !== s) {
 			return false;
 		}
-		if (s.answers.has(q.index)) {
-			return true; // answered meanwhile in the panel while this box was open: the first answer stands
+		if (s.answers.has(q.index) || s.index !== q.index) {
+			return false; // answered or moved on meanwhile (in the panel) while this box was open: the first answer stands
 		}
 		if (typeof given === 'string') {
 			void vscode.commands.executeCommand('workbench.action.closeQuickOpen'); // a box asking the same question may be open
@@ -371,10 +375,13 @@ export function activate(context: vscode.ExtensionContext) {
 	const out = () => session && goTo(orNext(stepOut(session.steps, session.index), session));
 
 	// `replayOnly` records without asking for predictions (used after an edit, when the person already knows the answers)
+	// A newer start wins: a recording that finishes after another replay began is dropped, not installed over it
+	let starting = 0;
 	const start = async (uri: vscode.Uri, selector: string, replayOnly = false) => {
+		const token = ++starting;
 		await stop();
 		const recording = await recordTest(context, uri, selector);
-		if (!recording) {
+		if (!recording || token !== starting) {
 			return;
 		}
 		const max = replayOnly ? 0 : vscode.workspace.getConfiguration('mentor', uri).get<number>('questionsPerSession', 5);
@@ -402,6 +409,9 @@ export function activate(context: vscode.ExtensionContext) {
 		const saved = questions.length ? await newRecord(recording.root, recording.nodeId, files, recording.steps.length, recording.failed, questions.length, watched.includes(recording.nodeId)) : undefined;
 		if (saved && vscode.workspace.getConfiguration('mentor').get<boolean>('aiOffDuringChecks', true)) {
 			saved.record.aiSuggestionsOff = await turnAiOff();
+		}
+		if (token !== starting) {
+			return; // another replay started meanwhile; AI settings are restored when that one stops
 		}
 		session = { recording, steps: recording.steps, index: 0, questions: new Map(questions.map(q => [q.index, q])), answers: new Map(), saved, narration: new Map(), visuals: { blocks: 0, arrows: 0, drawn: 0 }, furthest: 0 };
 		await vscode.commands.executeCommand('setContext', 'mentor.replaying', true);

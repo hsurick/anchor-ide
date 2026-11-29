@@ -137,6 +137,15 @@ export async function run(): Promise<void> {
 	result.failingTest = { errors: failure?.errors.slice(0, 1), at: at(), inline: api.state()?.inline.at(-1) };
 	await vscode.commands.executeCommand('mentor.stop');
 
+	// Two replays started at once: the later one wins and the earlier recording is dropped
+	await vscode.workspace.getConfiguration('mentor').update('questionsPerSession', 0, vscode.ConfigurationTarget.Global);
+	await Promise.all([
+		vscode.commands.executeCommand('mentor.record', testFile, 'test_running_total'),
+		vscode.commands.executeCommand('mentor.record', testFile, 'TestAdd::test_add'),
+	]);
+	result.twoStarts = api.state()?.firstFunc;
+	await vscode.commands.executeCommand('mentor.stop');
+
 	// 4.8 Past sessions: the idle panel and the report
 	const idle = api.panel();
 	result.pastSessions = { summary: idle.summary, recent: idle.recent?.map((r: { test: string; score: string }) => `${r.test} ${r.score}`) };
@@ -275,6 +284,7 @@ export async function run(): Promise<void> {
 			],
 		},
 		verdictShownInsideTheCall: true,
+		twoStarts: 'test_add',
 		monorepo: { recorded: 18 },
 		practiceProject: ['calc.py', 'cart.py', 'test_calc.py', 'test_cart.py'],
 		secondAttempt: { repeats: 0, jumpStoppedAtNextQuestion: true },
