@@ -55,6 +55,16 @@
         "category": "Mentor",
         "icon": "$(debug-stop)",
         "enablement": "mentor.replaying"
+      },
+      {
+        "command": "mentor.setupAgentHook",
+        "title": "Offer a Replay After Claude Code Edits",
+        "category": "Mentor"
+      },
+      {
+        "command": "mentor.sessionForFile",
+        "title": "Replay a Test That Uses This File",
+        "category": "Mentor"
       }
     ],
     "menus": {
@@ -83,6 +93,20 @@
           "command": "mentor.stop",
           "when": "mentor.replaying",
           "group": "navigation@5"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "mentor.sessionForFile",
+          "when": "resourceExtname == .py",
+          "group": "mentor@1"
+        }
+      ],
+      "editor/context": [
+        {
+          "command": "mentor.sessionForFile",
+          "when": "resourceExtname == .py && !mentor.replaying",
+          "group": "mentor@1"
         }
       ]
     },
@@ -128,6 +152,11 @@
           "minimum": 0,
           "maximum": 20,
           "description": "How many predictions to ask for when replaying a test. 0 replays without questions."
+        },
+        "mentor.aiOffDuringChecks": {
+          "type": "boolean",
+          "default": true,
+          "description": "Switch off the editor's AI suggestions and chat while predictions are being asked, then switch them back."
         }
       }
     },

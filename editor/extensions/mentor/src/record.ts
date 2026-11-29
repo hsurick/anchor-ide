@@ -27,6 +27,8 @@ export interface SessionRecord {
 	author: string;
 	stepsRecorded: number;
 	testFailed: boolean;
+	/** Editor AI suggestions and chat were switched off while predicting. */
+	aiSuggestionsOff: boolean;
 	/** sha256 of each recorded file when the test ran, so a record can be matched to the code it was about. */
 	code: Record<string, string>;
 	questions: number;
@@ -55,7 +57,7 @@ export async function newRecord(root: string, test: string, files: string[], ste
 	const name = `${startedAt.replace(/[:.]/g, '-')}-${test.replace(/[^\w.-]+/g, '-')}.json`;
 	return {
 		file: path.join(recordsFolder(root), name),
-		record: { version: 1, test, startedAt, commit, author, stepsRecorded, testFailed, code, questions, answered: 0, correct: 0, skipped: 0, answers: [] },
+		record: { version: 1, test, startedAt, commit, author, stepsRecorded, testFailed, aiSuggestionsOff: false, code, questions, answered: 0, correct: 0, skipped: 0, answers: [] },
 	};
 }
 

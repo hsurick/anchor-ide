@@ -6,6 +6,7 @@
 import * as vscode from 'vscode';
 import * as path from 'path';
 import { recordTest, Recording } from './recorder';
+import { setupAgentHook, testsFor, watchAgentEdits } from './agent';
 import { newRecord, saveRecord, SessionRecord } from './record';
 import { Block, Question, Step, callVisuals, findQuestions, loopBlock, inlineValues, isCorrect, nextInFrame, stepOut, testAt, testSelectors } from './trace';
 
@@ -28,8 +29,44 @@ interface Session {
 	visuals: { blocks: number; arrows: number; drawn: number };
 }
 
+// Settings switched off while predictions are being asked, so the answers are the person's own.
+// shortcut: user-level settings only; a workspace setting that turns suggestions back on wins, and an agent in a terminal is untouched. Enforce in the core if records must be tamper-resistant.
+const AI_SETTINGS: [section: string, key: string, valueDuringCheck: boolean][] = [
+	['editor.inlineSuggest', 'enabled', false],
+	['chat', 'disableAIFeatures', true],
+];
+const AI_RESTORE_KEY = 'mentor.aiRestore';
+
 export function activate(context: vscode.ExtensionContext) {
 	let session: Session | undefined;
+	let lastAgentEdits: string[] = [];
+
+	const restoreAi = async () => {
+		const saved = context.globalState.get<Record<string, boolean | undefined>>(AI_RESTORE_KEY);
+		if (!saved) {
+			return;
+		}
+		for (const [section, key] of AI_SETTINGS) {
+			await vscode.workspace.getConfiguration(section).update(key, saved[`${section}.${key}`], vscode.ConfigurationTarget.Global).then(undefined, () => undefined);
+		}
+		await context.globalState.update(AI_RESTORE_KEY, undefined);
+	};
+
+	const turnAiOff = async (): Promise<boolean> => {
+		const saved: Record<string, boolean | undefined> = {};
+		for (const [section, key] of AI_SETTINGS) {
+			saved[`${section}.${key}`] = vscode.workspace.getConfiguration(section).inspect<boolean>(key)?.globalValue;
+		}
+		// Saved before changing anything, so a crash mid-check still restores on the next start
+		await context.globalState.update(AI_RESTORE_KEY, saved);
+		let allOff = true;
+		for (const [section, key, value] of AI_SETTINGS) {
+			if (vscode.workspace.getConfiguration(section).get<boolean>(key) !== value) {
+				await vscode.workspace.getConfiguration(section).update(key, value, vscode.ConfigurationTarget.Global).then(undefined, () => allOff = false);
+			}
+		}
+		return allOff;
+	};
 
 	const lineDeco = vscode.window.createTextEditorDecorationType({
 		backgroundColor: new vscode.ThemeColor('editor.stackFrameHighlightBackground'),
@@ -129,6 +166,7 @@ export function activate(context: vscode.ExtensionContext) {
 		await vscode.commands.executeCommand('_mentor.clearVisuals').then(undefined, () => undefined);
 		status.hide();
 		await vscode.commands.executeCommand('setContext', 'mentor.replaying', false);
+		await restoreAi();
 		if (s.answers.size) {
 			const answers = [...s.answers.values()];
 			const saved = s.saved?.file;
@@ -205,6 +243,9 @@ export function activate(context: vscode.ExtensionContext) {
 		const questions = findQuestions(recording.steps, max);
 		const files = [...new Set(recording.steps.map(step => step.file))];
 		const saved = questions.length ? await newRecord(recording.root, recording.nodeId, files, recording.steps.length, recording.failed, questions.length) : undefined;
+		if (saved && vscode.workspace.getConfiguration('mentor').get<boolean>('aiOffDuringChecks', true)) {
+			saved.record.aiSuggestionsOff = await turnAiOff();
+		}
 		session = { recording, steps: recording.steps, index: 0, questions: new Map(questions.map(q => [q.index, q])), answers: new Map(), saved, visuals: { blocks: 0, arrows: 0, drawn: 0 } };
 		await vscode.commands.executeCommand('setContext', 'mentor.replaying', true);
 		await show();
@@ -239,7 +280,45 @@ export function activate(context: vscode.ExtensionContext) {
 		},
 	};
 
+	// Starts a session on a test that covers `file` (default: the file on screen). `selector` skips the choice of test.
+	const sessionForFile = async (file?: unknown, selector?: unknown) => {
+		const target = typeof file === 'string' ? file : file instanceof vscode.Uri ? file.fsPath : vscode.window.activeTextEditor?.document.uri.fsPath;
+		if (!target || !target.endsWith('.py')) {
+			void vscode.window.showErrorMessage('Mentor: open a Python file first.');
+			return;
+		}
+		const tests = (await testsFor(target)).filter(t => typeof selector !== 'string' || t.selector === selector);
+		if (tests.length === 0) {
+			void vscode.window.showInformationMessage(`Mentor: no test mentions ${path.basename(target)}. Write one, then click "Replay with Mentor" above it.`);
+			return;
+		}
+		const pick = tests.length === 1 ? tests[0] : await vscode.window.showQuickPick(tests, { title: `Replay a test that uses ${path.basename(target)}`, placeHolder: 'Which test?', matchOnDescription: true });
+		if (pick) {
+			await start(pick.uri, pick.selector);
+		}
+	};
+
+	const offerAfterAgentEdit = async (files: string[]) => {
+		lastAgentEdits = files;
+		if (session) {
+			return; // don't interrupt a session in progress
+		}
+		const names = files.map(f => path.basename(f));
+		const what = names.length === 1 ? names[0] : `${names[0]} and ${names.length - 1} more file${names.length > 2 ? 's' : ''}`;
+		const choice = await vscode.window.showInformationMessage(`Claude Code edited ${what}. Replay a test to check you understand the change?`, 'Replay a Test', 'Not Now');
+		if (choice === 'Replay a Test') {
+			const file = files.length === 1 ? files[0] : (await vscode.window.showQuickPick(files.map(f => ({ label: path.basename(f), description: vscode.workspace.asRelativePath(f), file: f })), { placeHolder: 'Which edited file?' }))?.file;
+			if (file) {
+				await sessionForFile(file);
+			}
+		}
+	};
+
 	context.subscriptions.push(
+		watchAgentEdits(files => void offerAfterAgentEdit(files)),
+		vscode.commands.registerCommand('mentor.setupAgentHook', () => setupAgentHook(context)),
+		vscode.commands.registerCommand('mentor.sessionForFile', sessionForFile),
+		{ dispose: () => void restoreAi() },
 		lineDeco, valueDeco, trailDeco, rightDeco, wrongDeco, askDeco, status,
 		vscode.languages.registerCodeLensProvider({ language: 'python', scheme: 'file' }, lenses),
 		vscode.commands.registerCommand('mentor.record', recordAtCursor),
@@ -250,8 +329,11 @@ export function activate(context: vscode.ExtensionContext) {
 		vscode.commands.registerCommand('mentor.stop', stop),
 	);
 
+	void restoreAi(); // a previous window may have closed mid-check
+
 	// For tests: a read-only view of what the add-on is doing
 	return {
+		lastAgentEdits: () => lastAgentEdits,
 		state: () => session && {
 			index: session.index,
 			steps: session.steps.length,
@@ -264,6 +346,8 @@ export function activate(context: vscode.ExtensionContext) {
 			questions: session.questions.size,
 			recordFile: session.saved?.file,
 			visuals: session.visuals,
+			aiOff: session.saved?.record.aiSuggestionsOff,
+			firstFunc: session.steps[0].func,
 			answers: [...session.answers.values()].map(a => ({ variable: a.question.variable, predicted: a.predicted, actual: a.question.actual, correct: a.correct })),
 		},
 	};

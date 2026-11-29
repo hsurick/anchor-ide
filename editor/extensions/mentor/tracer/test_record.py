@@ -104,3 +104,14 @@ def test_threads():
     for i, env in enumerate(both_engines()):
         steps = record(tmp_path / str(i), source, "test_threads", env)
         assert [s["locals"]["return"] for s in steps if s["func"] == "square" and s["event"] == "return"] == ["9"], env
+
+
+def test_agent_edit_hook_notes_the_file_and_never_fails(tmp_path):
+    hook = HERE / "agent_edit_hook.py"
+    event = {"tool_name": "Edit", "tool_input": {"file_path": "calc.py"}, "cwd": str(tmp_path)}
+    done = subprocess.run([sys.executable, hook], input=json.dumps(event), text=True, cwd=tmp_path)
+    assert done.returncode == 0
+    note = json.loads((tmp_path / ".mentor" / "agent-edits.jsonl").read_text())
+    assert note["file"] == str(tmp_path / "calc.py") and note["tool"] == "Edit"
+    assert (tmp_path / ".mentor" / ".gitignore").read_text().endswith("*\n")
+    assert subprocess.run([sys.executable, hook], input="not json", text=True, cwd=tmp_path).returncode == 0

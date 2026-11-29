@@ -2,6 +2,7 @@
 // and compares what happened against expected values. Run it with ../test.sh (see docs/dev.md).
 
 import * as assert from 'assert';
+import { execFileSync } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as vscode from 'vscode';
@@ -57,6 +58,8 @@ export async function run(): Promise<void> {
 	// 2.4 Predict before reveal: every question answered, the first one wrong on purpose
 	await vscode.workspace.getConfiguration('mentor').update('questionsPerSession', 5, vscode.ConfigurationTarget.Global);
 	await vscode.commands.executeCommand('mentor.record', testFile, 'test_running_total');
+	const inlineSuggestions = () => vscode.workspace.getConfiguration('editor.inlineSuggest').inspect('enabled')?.globalValue;
+	const aiOffDuring = { record: api.state().aiOff, setting: inlineSuggestions() };
 	const outJumpsStopAtQuestions = await run('mentor.out');
 	let wrongOnce = false;
 	for (let i = 0; i < 100 && api.state() && api.state().index < api.state().steps - 1; i++) {
@@ -66,6 +69,7 @@ export async function run(): Promise<void> {
 	result.predict = { outJumpsStopAtQuestions, questions: api.state().questions, answers: api.state().answers };
 	const recordFile: string = api.state().recordFile;
 	await vscode.commands.executeCommand('mentor.stop');
+	result.aiOff = { during: aiOffDuring, after: inlineSuggestions() };
 
 	// 2.5 The saved record matches the session, and keeps itself out of git
 	const saved = JSON.parse(fs.readFileSync(recordFile, 'utf8'));
@@ -74,6 +78,18 @@ export async function run(): Promise<void> {
 		firstAnswer: saved.answers[0], codeFiles: Object.keys(saved.code).sort(), testFailed: saved.testFailed,
 		gitIgnored: fs.readFileSync(path.join(root, '.mentor', 'records', '.gitignore'), 'utf8').includes('*'),
 	};
+
+	// 4.2 An agent edit: the hook notes it, the add-on notices, and a session starts on a test that uses the file
+	const calc = path.join(root, 'calc.py');
+	execFileSync('python3', [path.join(extension.extensionPath, 'tracer', 'agent_edit_hook.py')],
+		{ input: JSON.stringify({ tool_name: 'Edit', tool_input: { file_path: 'calc.py' }, cwd: root }), env: { ...process.env, CLAUDE_PROJECT_DIR: root } });
+	for (let i = 0; i < 50 && !api.lastAgentEdits().length; i++) {
+		await new Promise(resolve => setTimeout(resolve, 200));
+	}
+	await vscode.workspace.getConfiguration('mentor').update('questionsPerSession', 0, vscode.ConfigurationTarget.Global);
+	await vscode.commands.executeCommand('mentor.sessionForFile', calc, 'test_running_total');
+	result.agent = { noticed: api.lastAgentEdits().map((f: string) => path.basename(f)), sessionStartsIn: api.state()?.firstFunc };
+	await vscode.commands.executeCommand('mentor.stop');
 
 	assert.deepStrictEqual(result, {
 		appName: 'Code Mentor',
@@ -107,6 +123,8 @@ export async function run(): Promise<void> {
 				{ variable: 'return', predicted: '6', actual: '6', correct: true },
 			],
 		},
+		aiOff: { during: { record: true, setting: false }, after: undefined },
+		agent: { noticed: ['calc.py'], sessionStartsIn: 'test_running_total' },
 		saved: {
 			test: 'test_calc.py::test_running_total', questions: 5, answered: 5, correct: 4, skipped: 0,
 			firstAnswer: { file: 'calc.py', line: 6, variable: 'total', predicted: '999', actual: '0', correct: false, skipped: false },
