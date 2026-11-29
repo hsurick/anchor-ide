@@ -9,6 +9,7 @@ import * as fs from 'fs';
 import { recordTest, Recording } from './recorder';
 import { EXCLUDE, setupAgentHook, testsFor, watchAgentEdits } from './agent';
 import { copySummary, postSummary } from './share';
+import { openSample, setupPython } from './setup';
 import { Provider, ask as askAi } from './ai';
 import { explainPrompt, numberedSource, parseTour, tourPrompt } from './prompts';
 import { historyMarkdown, loadRecords, newRecord, saveRecord, SessionRecord, totals } from './record';
@@ -667,6 +668,8 @@ export function activate(context: vscode.ExtensionContext) {
 	context.subscriptions.push(
 		vscode.window.registerTerminalLinkProvider(terminalLinks),
 		vscode.commands.registerCommand('mentor.history', showHistory),
+		vscode.commands.registerCommand('mentor.openSample', () => openSample(context)),
+		vscode.commands.registerCommand('mentor.setupPython', setupPython),
 		vscode.commands.registerCommand('mentor.replayRecord', replayRecord),
 		vscode.languages.registerHoverProvider({ language: 'python', scheme: 'file' }, hovers),
 		vscode.commands.registerCommand('mentor.explain', explain),

@@ -61,10 +61,12 @@ export async function recordTest(context: vscode.ExtensionContext, uri: vscode.U
 	if (steps.length === 0) {
 		const missing = result.err?.code === 'ENOENT' || /No module named pytest/.test(result.output);
 		const detail = missing
-			? `Python "${python}" was not found or has no pytest. Set "mentor.pythonPath" to a Python with pytest installed.`
+			? `Python "${python}" was not found or has no pytest. Set up a .venv with pytest for this project, or choose a Python that has it.`
 			: result.output.split('\n').slice(-5).join('\n') || result.err?.message || 'no output';
-		const choice = await vscode.window.showErrorMessage(`Mentor: nothing was recorded. ${detail}`, ...(missing ? ['Open Settings'] : []));
-		if (choice) {
+		const choice = await vscode.window.showErrorMessage(`Mentor: nothing was recorded. ${detail}`, ...(missing ? ['Set Up Python', 'Choose a Python'] : []));
+		if (choice === 'Set Up Python') {
+			await vscode.commands.executeCommand('mentor.setupPython');
+		} else if (choice) {
 			await vscode.commands.executeCommand('workbench.action.openSettings', 'mentor.pythonPath');
 		}
 		return undefined;

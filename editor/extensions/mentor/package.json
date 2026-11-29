@@ -117,6 +117,16 @@
         "category": "Mentor",
         "enablement": "mentor.replaying",
         "icon": "$(eye-closed)"
+      },
+      {
+        "command": "mentor.openSample",
+        "title": "Open the Practice Project",
+        "category": "Mentor"
+      },
+      {
+        "command": "mentor.setupPython",
+        "title": "Set Up Python for This Project",
+        "category": "Mentor"
       }
     ],
     "menus": {
@@ -272,7 +282,82 @@
           "name": "Replay"
         }
       ]
-    }
+    },
+    "walkthroughs": [
+      {
+        "id": "start",
+        "title": "Get Started with Code Mentor",
+        "description": "Replay tests line by line and predict what the code does.",
+        "steps": [
+          {
+            "id": "practice",
+            "title": "Open a project to practise on",
+            "description": "A small shopping cart, as an agent might write it.\n[Open the Practice Project](command:mentor.openSample)",
+            "media": {
+              "markdown": "media/walkthrough/practice.md"
+            },
+            "completionEvents": [
+              "onCommand:mentor.openSample"
+            ]
+          },
+          {
+            "id": "python",
+            "title": "Set up Python",
+            "description": "Recording needs pytest in the project's Python.\n[Set Up Python](command:mentor.setupPython)",
+            "media": {
+              "markdown": "media/walkthrough/python.md"
+            },
+            "completionEvents": [
+              "onCommand:mentor.setupPython"
+            ]
+          },
+          {
+            "id": "replay",
+            "title": "Replay a test and predict",
+            "description": "Open a test file and click **Replay with Mentor** above a test.\n[Replay the Test at the Cursor](command:mentor.record)",
+            "media": {
+              "markdown": "media/walkthrough/replay.md"
+            },
+            "completionEvents": [
+              "onCommand:mentor.record"
+            ]
+          },
+          {
+            "id": "panel",
+            "title": "Use the Mentor panel",
+            "description": "Values, changes, calls, and AI help that never gives answers away.\n[Show the Panel](command:mentor.panel.focus)",
+            "media": {
+              "markdown": "media/walkthrough/panel.md"
+            },
+            "completionEvents": [
+              "onView:mentor.panel"
+            ]
+          },
+          {
+            "id": "agent",
+            "title": "Check Claude Code's edits",
+            "description": "Get offered a replay whenever Claude Code edits a Python file.\n[Set Up the Hook](command:mentor.setupAgentHook)",
+            "media": {
+              "markdown": "media/walkthrough/agent.md"
+            },
+            "completionEvents": [
+              "onCommand:mentor.setupAgentHook"
+            ]
+          },
+          {
+            "id": "share",
+            "title": "Show what you understood",
+            "description": "Turn a session into a pull request summary.\n[Copy a Summary](command:mentor.copySummary)",
+            "media": {
+              "markdown": "media/walkthrough/share.md"
+            },
+            "completionEvents": [
+              "onCommand:mentor.copySummary"
+            ]
+          }
+        ]
+      }
+    ]
   },
   "scripts": {
     "compile": "gulp compile-extension:mentor",

@@ -1,7 +1,6 @@
 src/**
 tsconfig*.json
 **/*.tsbuildinfo
-sample/**
 tracer/test_*.py
 out/test/**
 .venv/**
@@ -10,3 +9,5 @@ out/test/**
 .pytest_cache/**
 .gitignore
 test.sh
+sample/.mentor/**
+sample/.venv/**
