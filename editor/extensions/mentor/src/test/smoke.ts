@@ -87,8 +87,8 @@ export async function run(): Promise<void> {
 	const saved = JSON.parse(fs.readFileSync(recordFile, 'utf8'));
 	result.saved = {
 		test: saved.test, questions: saved.questions, answered: saved.answered, correct: saved.correct, skipped: saved.skipped,
-		firstAnswer: saved.answers[0], codeFiles: Object.keys(saved.code).sort(), testFailed: saved.testFailed,
-		summary: (await vscode.commands.executeCommand<string>('mentor.copySummary', recordFile))?.split('\n').filter(l => /^Predicted|^\| `calc.py:7`/.test(l)),
+		firstAnswer: saved.answers[0], attempt: saved.attempt, sawRunBefore: saved.sawRunBefore, codeFiles: Object.keys(saved.code).sort(), testFailed: saved.testFailed,
+		summary: (await vscode.commands.executeCommand<string>('mentor.copySummary', recordFile))?.split('\n').filter(l => /^Predicted|^Note|^\| `calc.py:7`/.test(l)),
 		clipboardMatches: (await vscode.env.clipboard.readText()).startsWith('### Code Mentor'),
 		gitIgnored: fs.readFileSync(path.join(root, '.mentor', 'records', '.gitignore'), 'utf8').includes('*'),
 	};
@@ -234,10 +234,12 @@ export async function run(): Promise<void> {
 		...(process.env.MENTOR_SMOKE_ONLINE ? { online: { hint: true, hintKeepsTheAnswer: true, why: true, whyKeepsTheFuture: true, tourAddedMoments: true, setupPython: { ready: true, usesVenv: true } } } : {}),
 		saved: {
 			test: 'test_calc.py::test_running_total', questions: 5, answered: 5, correct: 4, skipped: 0,
+			attempt: 1, sawRunBefore: true,
 			firstAnswer: { file: 'calc.py', line: 7, variable: 'x', predicted: '999', actual: '1', correct: false, skipped: false },
 			codeFiles: ['calc.py', 'test_calc.py'], testFailed: false, gitIgnored: true,
 			summary: [
-				'Predicted **4 of 5** values correctly before seeing them, with editor AI switched off. Answers were checked against a recording of the test run, not by AI.',
+				'Predicted **4 of 5** correctly before seeing them, with editor AI suggestions switched off. Answers were checked against a recording of the test run, not by AI.',
+				'Note: had already watched this run before predicting.',
 				'| `calc.py:7` | `x` | `999` | `1` | ❌ wrong |',
 				'| `calc.py:7` | which line runs next | `9` | `9` | ✅ right |',
 			],

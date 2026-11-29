@@ -173,3 +173,12 @@ test('a loop whose body starts after a blank line is not taken for a loop that e
 	const source = (_file: string, line: number) => line === 3 ? 'for x in xs:' : undefined;
 	assert.deepStrictEqual(findQuestions(steps, 6, source).filter(q => q.variable === NEXT_LINE).map(q => `${q.index}:${q.actual}`), ['4:6']);
 });
+
+test('a second attempt at the same test asks different questions when there are enough', () => {
+	const many = Array.from({ length: 20 }, (_, i) => step(10 + i, { v: String(i) }));
+	const first = findQuestions(many, 3).map(q => q.line);
+	const second = findQuestions(many, 3, undefined, 2).map(q => q.line);
+	assert.deepStrictEqual(first, [10, 16, 22]);
+	assert.notDeepStrictEqual(second, first);
+	assert.strictEqual(second.length, 3);
+});

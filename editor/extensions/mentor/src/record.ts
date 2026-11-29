@@ -29,6 +29,12 @@ export interface SessionRecord {
 	testFailed: boolean;
 	/** Editor AI suggestions and chat were switched off while predicting. */
 	aiSuggestionsOff: boolean;
+	/** 1 for the first session on this test in this project by this person, 2 for the next, and so on. */
+	attempt: number;
+	/** The person had already watched this run without questions (a replay-only run, or record-again) before predicting. */
+	sawRunBefore: boolean;
+	/** Mentor's own AI help used during the session. */
+	aiHelp: { hints: number; explanations: number; tours: number };
 	/** sha256 of each recorded file when the test ran, so a record can be matched to the code it was about. */
 	code: Record<string, string>;
 	questions: number;
@@ -43,7 +49,7 @@ export function recordsFolder(root: string): string {
 }
 
 /** Starts a record. The file is written by `saveRecord` after each answer, so a crash loses nothing. */
-export async function newRecord(root: string, test: string, files: string[], stepsRecorded: number, testFailed: boolean, questions: number): Promise<{ file: string; record: SessionRecord }> {
+export async function newRecord(root: string, test: string, files: string[], stepsRecorded: number, testFailed: boolean, questions: number, sawRunBefore: boolean): Promise<{ file: string; record: SessionRecord }> {
 	const startedAt = new Date().toISOString();
 	const [commit, author] = await Promise.all([git(root, 'rev-parse', '--short', 'HEAD'), git(root, 'config', 'user.name')]);
 	const code: Record<string, string> = {};
@@ -54,10 +60,11 @@ export async function newRecord(root: string, test: string, files: string[], ste
 			// a file that vanished since the run is simply not fingerprinted
 		}
 	}
+	const attempt = loadRecords(root).filter(r => r.record.test === test && (r.record.author || '') === author).length + 1;
 	const name = `${startedAt.replace(/[:.]/g, '-')}-${test.replace(/[^\w.-]+/g, '-')}.json`;
 	return {
 		file: path.join(recordsFolder(root), name),
-		record: { version: 1, test, startedAt, commit, author, stepsRecorded, testFailed, aiSuggestionsOff: false, code, questions, answered: 0, correct: 0, skipped: 0, answers: [] },
+		record: { version: 1, test, startedAt, commit, author, stepsRecorded, testFailed, aiSuggestionsOff: false, attempt, sawRunBefore, aiHelp: { hints: 0, explanations: 0, tours: 0 }, code, questions, answered: 0, correct: 0, skipped: 0, answers: [] },
 	};
 }
 
@@ -98,6 +105,23 @@ function git(cwd: string, ...args: string[]): Promise<string> {
 	return new Promise(resolve => execFile('git', args, { cwd, timeout: 5000 }, (err, stdout) => resolve(err ? '' : stdout.trim())));
 }
 
+/** What a reader of the summary should know about how the score came about. */
+function honesty(r: SessionRecord): string[] {
+	const notes: string[] = [];
+	if ((r.attempt ?? 1) > 1) {
+		notes.push(`attempt ${r.attempt} at this test`);
+	}
+	if (r.sawRunBefore) {
+		notes.push('had already watched this run before predicting');
+	}
+	const help = r.aiHelp ?? { hints: 0, explanations: 0, tours: 0 };
+	const used = [[help.hints, 'AI hint'], [help.explanations, 'AI explanation'], [help.tours, 'AI tour']].filter(([n]) => n).map(([n, what]) => `${n} ${what}${n === 1 ? '' : 's'}`);
+	if (used.length) {
+		notes.push(`used ${used.join(', ')}`);
+	}
+	return notes.length ? [`Note: ${notes.join('; ')}.`] : [];
+}
+
 /** A record as Markdown for a pull request description or comment. */
 export function recordMarkdown(r: SessionRecord): string {
 	const cell = (text: string) => String(text).replace(/\|/g, '\\|').replace(/`/g, '\'').replace(/\n/g, ' ');
@@ -109,7 +133,8 @@ export function recordMarkdown(r: SessionRecord): string {
 		'### Code Mentor: comprehension check',
 		'',
 		`Replayed \`${cell(r.test)}\`${r.commit ? ` at \`${r.commit}\`` : ''} on ${r.startedAt.slice(0, 10)}${r.author ? ` by ${cell(r.author)}` : ''}.`,
-		`Predicted **${r.correct} of ${r.questions}** values correctly before seeing them${r.answered < r.questions ? ` (${r.answered} answered)` : ''}${r.aiSuggestionsOff ? ', with editor AI switched off' : ''}. Answers were checked against a recording of the test run, not by AI.`,
+		`Predicted **${r.correct} of ${r.questions}** correctly before seeing them${r.answered < r.questions ? ` (${r.answered} answered)` : ''}${r.aiSuggestionsOff ? ', with editor AI suggestions switched off' : ''}. Answers were checked against a recording of the test run, not by AI.`,
+		...honesty(r),
 		'',
 		'| Line | Asked about | Predicted | Actual | Result |',
 		'|---|---|---|---|---|',

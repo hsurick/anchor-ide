@@ -52,6 +52,8 @@ const AI_SETTINGS: [section: string, key: string, valueDuringCheck: boolean][] =
 	['chat', 'disableAIFeatures', true],
 ];
 const AI_RESTORE_KEY = 'mentor.aiRestore';
+/** Tests replayed without questions in this workspace: a later session on them says so in its record. */
+const WATCHED_KEY = 'mentor.watchedWithoutQuestions';
 
 export function activate(context: vscode.ExtensionContext) {
 	let session: Session | undefined;
@@ -280,6 +282,21 @@ export function activate(context: vscode.ExtensionContext) {
 		}
 	};
 
+	const saveAnswers = (s: Session) => {
+		if (!s.saved) {
+			return;
+		}
+		const root = s.recording.root;
+		try {
+			saveRecord(s.saved.file, s.saved.record, [...s.answers.values()].map(a => ({
+				file: path.relative(root, a.question.file).split(path.sep).join('/'), line: a.question.line, variable: a.question.variable,
+				predicted: a.predicted, actual: a.question.actual, correct: a.correct, skipped: a.skipped,
+			})));
+		} catch (err) {
+			void vscode.window.showErrorMessage(`Mentor: could not save your answers to ${s.saved.file}: ${err instanceof Error ? err.message : err}`);
+		}
+	};
+
 	// `given` lets a test pass the answer instead of typing it. Returns false if the person backed out.
 	const ask = async (s: Session, q: Question, given?: unknown): Promise<boolean> => {
 		const predicted = typeof given === 'string' ? given : await vscode.window.showInputBox({
@@ -293,17 +310,7 @@ export function activate(context: vscode.ExtensionContext) {
 		}
 		const skipped = predicted.trim() === '';
 		s.answers.set(q.index, { question: q, predicted: predicted.trim(), skipped, correct: !skipped && isCorrect(predicted, q.actual) });
-		if (s.saved) {
-			const root = s.recording.root;
-			try {
-				saveRecord(s.saved.file, s.saved.record, [...s.answers.values()].map(a => ({
-					file: path.relative(root, a.question.file).split(path.sep).join('/'), line: a.question.line, variable: a.question.variable,
-					predicted: a.predicted, actual: a.question.actual, correct: a.correct, skipped: a.skipped,
-				})));
-			} catch (err) {
-				void vscode.window.showErrorMessage(`Mentor: could not save your answers to ${s.saved.file}: ${err instanceof Error ? err.message : err}`);
-			}
-		}
+		saveAnswers(s);
 		return true;
 	};
 
@@ -352,9 +359,14 @@ export function activate(context: vscode.ExtensionContext) {
 			}
 			return sources.get(file)![line - 1];
 		};
-		const questions = findQuestions(recording.steps, max, lineOf);
+		const watched = context.workspaceState.get<string[]>(WATCHED_KEY, []);
+		if (max === 0 && !watched.includes(recording.nodeId)) {
+			await context.workspaceState.update(WATCHED_KEY, [...watched, recording.nodeId]); // seen without predicting
+		}
+		const attempt = loadRecords(recording.root).filter(r => r.record.test === recording.nodeId).length + 1;
+		const questions = findQuestions(recording.steps, max, lineOf, attempt);
 		const files = [...new Set(recording.steps.map(step => step.file))];
-		const saved = questions.length ? await newRecord(recording.root, recording.nodeId, files, recording.steps.length, recording.failed, questions.length) : undefined;
+		const saved = questions.length ? await newRecord(recording.root, recording.nodeId, files, recording.steps.length, recording.failed, questions.length, watched.includes(recording.nodeId)) : undefined;
 		if (saved && vscode.workspace.getConfiguration('mentor').get<boolean>('aiOffDuringChecks', true)) {
 			saved.record.aiSuggestionsOff = await turnAiOff();
 		}
@@ -522,6 +534,14 @@ export function activate(context: vscode.ExtensionContext) {
 		return !!choice;
 	};
 
+	// AI help used during a session with predictions goes in its record
+	const countHelp = (s: Session, kind: 'hints' | 'explanations' | 'tours') => {
+		if (s.saved) {
+			s.saved.record.aiHelp[kind]++;
+			saveAnswers(s);
+		}
+	};
+
 	const runAi = async (title: string, prompt: string): Promise<string | undefined> => {
 		const provider = aiProvider();
 		if (provider === 'off') {
@@ -567,6 +587,7 @@ export function activate(context: vscode.ExtensionContext) {
 		const prompt = explainPrompt(step, numberedSource(step.file, step.line), isPending ? (pending.variable === NEXT_LINE ? `which line runs after line ${pending.line}` : pending.variable === 'return' ? `what ${pending.func}() returns` : `the value of ${pending.variable} after line ${pending.line} runs`) : undefined, wrong);
 		const text = await runAi(isPending ? 'Mentor: asking for a hint…' : 'Mentor: asking for an explanation…', prompt);
 		if (text && session === s) {
+			countHelp(s, isPending ? 'hints' : 'explanations');
 			// Explaining an earlier line (a wrong answer) is shown where the person is now
 			s.narration.set(s.index, isPending ? `Hint: ${text}` : at !== s.index ? `Why: ${text}` : text);
 			panel.reveal();
@@ -592,6 +613,7 @@ export function activate(context: vscode.ExtensionContext) {
 		if (!text || session !== s) {
 			return;
 		}
+		countHelp(s, 'tours');
 		let added = 0;
 		for (const [n, sentence] of parseTour(text)) {
 			if (s.steps[n - 1] && !s.narration.has(n - 1)) {

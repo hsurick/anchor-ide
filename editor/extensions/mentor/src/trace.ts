@@ -141,7 +141,7 @@ function guessable(value: string): boolean {
  * Picks up to `max` steps where running the line changes exactly one value, so the question has one factual answer.
  * Spread across the run, at most one per line of code, so the session isn't five passes of the same loop.
  */
-export function findQuestions(steps: Step[], max: number, sourceLine?: (file: string, line: number) => string | undefined): Question[] {
+export function findQuestions(steps: Step[], max: number, sourceLine?: (file: string, line: number) => string | undefined, attempt = 1): Question[] {
 	const candidates: Question[] = [];
 	const branches: Question[] = [];
 	steps.forEach((step, index) => {
@@ -170,8 +170,8 @@ export function findQuestions(steps: Step[], max: number, sourceLine?: (file: st
 	const seenBranch = new Set<string>();
 	const freshBranches = branches.filter(q => !seenBranch.has(`${q.file}:${q.line}`) && !!seenBranch.add(`${q.file}:${q.line}`));
 	const branchCount = Math.min(freshBranches.length, Math.ceil(max / 3));
-	const pickedBranches = branchCount ? Array.from({ length: branchCount }, (_, i) => freshBranches[Math.floor((i * freshBranches.length) / branchCount)]) : [];
-	const valueQuestions = pickValues(candidates.filter(q => !pickedBranches.some(b => b.index === q.index)), max - pickedBranches.length);
+	const pickedBranches = spread(freshBranches, branchCount, attempt);
+	const valueQuestions = pickValues(candidates.filter(q => !pickedBranches.some(b => b.index === q.index)), max - pickedBranches.length, attempt);
 	return [...pickedBranches, ...valueQuestions].sort((a, b) => a.index - b.index);
 }
 
@@ -189,18 +189,29 @@ function leavesLoop(steps: Step[], index: number, next: number): boolean {
 	return true;
 }
 
-function pickValues(candidates: Question[], max: number): Question[] {
+/**
+ * `count` questions spread evenly over `pool`. Each attempt at the same test shifts the picks,
+ * so a second try asks different questions when the run has enough of them.
+ */
+function spread(pool: Question[], count: number, attempt: number): Question[] {
+	if (pool.length <= count) {
+		return pool;
+	}
+	const shift = ((attempt - 1) * 0.618) % 1; // golden ratio: successive attempts land far apart
+	return Array.from({ length: count }, (_, i) => pool[Math.floor(((i + shift) * pool.length) / count)]);
+}
+
+function pickValues(candidates: Question[], max: number, attempt: number): Question[] {
 	if (max <= 0) {
 		return [];
 	}
 	// Prefer the first time each line is asked about, then fill up with repeats if there aren't enough distinct lines
 	const seen = new Set<string>();
 	const fresh = candidates.filter(q => !seen.has(`${q.file}:${q.line}`) && !!seen.add(`${q.file}:${q.line}`));
-	const spread = (pool: Question[], count: number) => pool.length <= count ? pool : Array.from({ length: count }, (_, i) => pool[Math.floor((i * pool.length) / count)]);
 	if (fresh.length >= max) {
-		return spread(fresh, max);
+		return spread(fresh, max, attempt);
 	}
-	const repeats = spread(candidates.filter(q => !fresh.includes(q)), max - fresh.length);
+	const repeats = spread(candidates.filter(q => !fresh.includes(q)), max - fresh.length, attempt);
 	return [...fresh, ...repeats].sort((a, b) => a.index - b.index);
 }
 

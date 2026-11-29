@@ -25,7 +25,7 @@
 			el('div', { class: 'controls' }, button('Replay Test at Cursor', 'mentor.record', undefined, true), button('Tests for This File', 'mentor.sessionForFile')),
 			...(data && data.summary ? section('Your sessions in this folder', el('div', {},
 				el('div', { text: data.summary }),
-				el('div', { class: 'recent' }, ...data.recent.map(r => el('div', { class: 'stack', title: 'Replay this test again, with new questions' },
+				el('div', { class: 'recent' }, ...data.recent.map(r => el('div', { class: 'stack', title: 'Replay this test again: another attempt, with different questions when the run has enough' },
 					el('div', { onclick: () => send('command', { command: 'mentor.replayRecord', args: [r.file] }) },
 						document.createTextNode(`↻ ${r.test.split('::').pop()} `), el('span', { class: 'muted', text: `${r.score} · ${r.when}` }))))),
 				el('div', { class: 'controls' }, button('All Sessions', 'mentor.history')))) : []),
