@@ -35,6 +35,8 @@ interface Session {
 	comparison?: string;
 	/** Call depth over the run, squeezed into at most 300 columns, for the panel's timeline. */
 	timelineDepths?: number[];
+	/** The question whose box was opened on arrival, so going back and forth doesn't reopen it every time. */
+	askedOnArrival?: number;
 	/** The furthest step reached: with predictions still to make, the panel shows nothing beyond it. */
 	furthest: number;
 	/** Dim the lines this run never reached. */
@@ -269,6 +271,12 @@ export function activate(context: vscode.ExtensionContext) {
 		updatePanel();
 		// Esc only stops a replay when no prediction is waiting: it is too easy to press by accident
 		void vscode.commands.executeCommand('setContext', 'mentor.questionsWaiting', unanswered(s));
+		// Arriving at a question opens the answer box at once: otherwise people type their answer into the code.
+		// Esc closes it to keep looking; Alt+] opens it again.
+		if (pending && s.askedOnArrival !== pending.index) {
+			s.askedOnArrival = pending.index;
+			void ask(s, pending).then(answered => answered && session === s && s.index === pending.index ? goTo(pending.index + 1) : undefined);
+		}
 	};
 
 	const stop = async () => {
