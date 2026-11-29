@@ -154,7 +154,9 @@ def trace_with_monitoring(rec, run):
 
 
 def trace_with_settrace(rec, run):
-    """Older Pythons: slower, because the trace function is called for every call, library code included."""
+    """Older Pythons: slower, because the trace function is called for every call, library code included.
+    shortcut: an exception that passes through a `finally` block is recorded as a plain return; Python 3.12+ gets it right.
+    """
     pending = {}  # frame -> exception raised in it, reported if the frame exits without handling it
 
     def local_trace(frame, event, arg):
@@ -177,11 +179,15 @@ def trace_with_settrace(rec, run):
         rec.enter(frame)
         return local_trace
 
+    import threading
+
     sys.settrace(global_trace)
+    threading.settrace(global_trace)  # project code run in worker threads
     try:
         return run()
     finally:
         sys.settrace(None)
+        threading.settrace(None)
 
 
 def main():

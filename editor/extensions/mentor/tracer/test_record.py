@@ -88,3 +88,19 @@ def test_big_values_are_cut_short(tmp_path):
     steps = record(tmp_path, SOURCE, "test_big")
     big = [s["locals"]["big"] for s in steps if "big" in s["locals"]][0]
     assert big.startswith("[0, 1, 2,") and len(big) <= 120
+
+
+def test_worker_threads_are_recorded(tmp_path):
+    source = '''
+from concurrent.futures import ThreadPoolExecutor
+
+def square(x):
+    return x * x
+
+def test_threads():
+    with ThreadPoolExecutor(1) as pool:
+        assert pool.submit(square, 3).result() == 9
+'''
+    for i, env in enumerate(both_engines()):
+        steps = record(tmp_path / str(i), source, "test_threads", env)
+        assert [s["locals"]["return"] for s in steps if s["func"] == "square" and s["event"] == "return"] == ["9"], env
