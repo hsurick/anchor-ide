@@ -3,7 +3,7 @@
 import * as assert from 'assert';
 import { test } from 'node:test';
 import { explainPrompt, parseTour, redact } from '../prompts';
-import { Step, callStack, callVisuals, changes, compareRuns, matchingStep, valueHistory, findQuestions, inlineValues, isCorrect, loopBlock, testAt } from '../trace';
+import { Step, callStack, callVisuals, changes, compareRuns, matchingStep, testsInTerminalLine, valueHistory, findQuestions, inlineValues, isCorrect, loopBlock, testAt } from '../trace';
 
 function step(line: number, locals: Record<string, string>, extra: Partial<Step> = {}): Step {
 	return { file: 'f.py', line, func: 'f', event: 'line', locals, frame: 1, depth: 0, def_line: 1, caller: null, ...extra };
@@ -127,4 +127,12 @@ test('value history lists each value a variable held, with the line that produce
 		{ name: 'total', values: [{ line: 2, value: '0' }, { line: 4, value: '1' }, { line: 4, value: '3' }] },
 		{ name: 'x', values: [{ line: 3, value: '1' }, { line: 3, value: '2' }] },
 	]);
+});
+
+test('pytest test names in terminal output become links', () => {
+	assert.deepStrictEqual(testsInTerminalLine('FAILED tests/test_calc.py::TestAdd::test_add - assert 5 == 6'),
+		[{ start: 7, length: 37, file: 'tests/test_calc.py', selector: 'TestAdd::test_add' }]);
+	// a parametrized test records all its cases, so the [case] part is part of the link but not the selector
+	assert.deepStrictEqual(testsInTerminalLine('test_x.py::test_y[1-2] PASSED').map(t => t.selector), ['test_y']);
+	assert.deepStrictEqual(testsInTerminalLine('nothing here.py'), []);
 });

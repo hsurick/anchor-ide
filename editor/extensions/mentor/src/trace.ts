@@ -353,3 +353,9 @@ export function valueHistory(steps: Step[], index: number): { name: string; valu
 	});
 	return [...history].map(([name, values]) => ({ name, values }));
 }
+
+/** pytest test names in a line of terminal output, such as `FAILED tests/test_calc.py::TestAdd::test_add - assert ...`. */
+export function testsInTerminalLine(line: string): { start: number; length: number; file: string; selector: string }[] {
+	return [...line.matchAll(/(?<file>[\w./\\-]+\.py)::(?<selector>\w+(?:::\w+)*)(?:\[[^\]\s]*\])?/g)]
+		.map(m => ({ start: m.index, length: m[0].length, file: m.groups!.file, selector: m.groups!.selector }));
+}

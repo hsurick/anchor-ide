@@ -5,6 +5,7 @@
 
 import * as vscode from 'vscode';
 import * as path from 'path';
+import * as fs from 'fs';
 import { recordTest, Recording } from './recorder';
 import { setupAgentHook, testsFor, watchAgentEdits } from './agent';
 import { copySummary, postSummary } from './share';
@@ -12,7 +13,7 @@ import { Provider, ask as askAi } from './ai';
 import { explainPrompt, numberedSource, parseTour, tourPrompt } from './prompts';
 import { historyMarkdown, loadRecords, newRecord, saveRecord, SessionRecord, totals } from './record';
 import { MentorPanel, PanelState } from './panel';
-import { Block, Question, Step, callStack, callVisuals, changes, compareRuns, matchingStep, valueHistory, findQuestions, loopBlock, inlineValues, isCorrect, nextInFrame, stepOut, testAt, testSelectors } from './trace';
+import { Block, Question, Step, callStack, callVisuals, changes, compareRuns, matchingStep, testsInTerminalLine, valueHistory, findQuestions, loopBlock, inlineValues, isCorrect, nextInFrame, stepOut, testAt, testSelectors } from './trace';
 
 interface Answer {
 	question: Question;
@@ -558,7 +559,23 @@ export function activate(context: vscode.ExtensionContext) {
 		await start(vscode.Uri.file(path.join(root, testFile)), selector.join('::'));
 	};
 
+	// Clicking a test name in pytest's output in the terminal records and replays it
+	const terminalLinks: vscode.TerminalLinkProvider<vscode.TerminalLink & { file: string; selector: string }> = {
+		provideTerminalLinks: ({ line }) => testsInTerminalLine(line).map(t =>
+			({ startIndex: t.start, length: t.length, tooltip: 'Replay this test with Mentor', file: t.file, selector: t.selector })),
+		handleTerminalLink: async link => {
+			const folders = vscode.workspace.workspaceFolders ?? [];
+			const file = path.isAbsolute(link.file) ? link.file : folders.map(f => path.join(f.uri.fsPath, link.file)).find(candidate => fs.existsSync(candidate));
+			if (!file || !fs.existsSync(file)) {
+				void vscode.window.showErrorMessage(`Mentor: cannot find ${link.file} in the open folder.`);
+				return;
+			}
+			await start(vscode.Uri.file(file), link.selector);
+		},
+	};
+
 	context.subscriptions.push(
+		vscode.window.registerTerminalLinkProvider(terminalLinks),
 		vscode.commands.registerCommand('mentor.history', showHistory),
 		vscode.commands.registerCommand('mentor.replayRecord', replayRecord),
 		vscode.languages.registerHoverProvider({ language: 'python', scheme: 'file' }, hovers),
