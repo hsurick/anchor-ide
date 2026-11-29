@@ -24,6 +24,6 @@ NAME="real-UI check in the packaged app"
 check bash -c "MENTOR_APP='$APP' '$E/tools/ui-check.sh' '$E/tools/arrival-check.json' > $OUT/ui.log 2>&1; grep -q '1 of 1 right' $OUT/ui.log"
 
 NAME="first window on a fresh profile (screenshot: $OUT/first-window.png)"
-check bash -c "T=/tmp/cmfw; rm -rf \$T; mkdir -p \$T; '$APP/Contents/MacOS/Code Mentor' --user-data-dir=\$T/ud --extensions-dir=\$T/ed --remote-debugging-port=9339 > \$T/log.txt 2>&1 & sleep 14; printf '[[\"log\", \"[...document.querySelectorAll(\\\\\".getting-started-category-title, .category-title, h2\\\\\")].map(e => e.textContent.trim()).filter(Boolean).slice(0,3)\", \"headings\"], [\"log\", \"!!document.querySelector(\\\\\".onboarding-a-overlay, .welcome-onboarding\\\\\")\", \"onboarding modal\"], [\"shot\", \"$OUT/first-window.png\"]]' > \$T/s.json; node '$E/tools/cdp.mjs' 9339 \$T/s.json > $OUT/first-window.log 2>&1; pkill -f \"user-data-dir=\$T\"; sleep 2; pkill -9 -f \"user-data-dir=\$T\"; rm -rf \$T; grep -q 'Get Started with Code' $OUT/first-window.log"
+check bash -c "T=/tmp/cmfw; rm -rf \$T; mkdir -p \$T; '$APP/Contents/MacOS/Code Mentor' --user-data-dir=\$T/ud --extensions-dir=\$T/ed --remote-debugging-port=9339 > \$T/log.txt 2>&1 & sleep 3; node '$E/tools/cdp.mjs' 9339 '$E/tools/first-window.json' > $OUT/first-window.log 2>&1; pkill -f \"user-data-dir=\$T\"; sleep 2; pkill -9 -f \"user-data-dir=\$T\"; rm -rf \$T; grep -q 'no sign-in modal true' $OUT/first-window.log"
 
 printf '%s\n' "${results[@]}" | tee $OUT/summary.txt

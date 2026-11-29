@@ -1,0 +1,5 @@
+[
+ ["wait", 15000],
+ ["log", "document.body.innerText.includes('Get Started with Code Mentor') && !document.body.innerText.includes('Sign in to use GitHub Copilot')", "walkthrough shown, no sign-in modal"],
+ ["shot", "/tmp/cm-release/first-window.png"]
+]

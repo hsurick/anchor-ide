@@ -57,7 +57,7 @@ From about 2:40 the work turned from features to checking, on the advisor's advi
 - **No flakiness.** `test.sh` passed 15 runs in a row.
 - **Clean checkout.** A fresh worktree following `docs/dev.md` word for word (install, venv, `test.sh`) passed.
 - **Python versions.** The recorder's tests pass on 3.9 (macOS's own), 3.10, 3.11, 3.12 and 3.13.
-- **AI hints.** 12 Claude Haiku hints per run on three real questions: the answer-leak check withheld 1 of 12 after a fix for false alarms on quoted code (details in `features/ai.md`).
+- **AI hints and explanations.** 12 Claude Haiku hints per run on three real questions: the answer-leak check withheld 1 of 12 after a fix for false alarms on quoted code. 2 of 12 "Why?" replies mentioned a later question's answer (the final total); explanations are now checked against waiting answers too, ignoring line numbers (details in `features/ai.md`).
 - **Real Claude Code.** The edit hook was run with `claude -p` making a real edit: it works.
 - **The walkthrough's first button, for real.** Clicking **Open the Practice Project** reopened the window on the new folder in Restricted Mode (not yet trusted), where Code Mentor was switched off entirely: no walkthrough entry, no panel, no next step. Now the add-on supports untrusted folders in a limited way (recording and Python setup ask for trust first), and the new window opens `test_cart.py` with the walkthrough at its next step.
 - **No pytest yet.** Through the real UI: replaying with a Python that lacks pytest offers **Set Up Python**; clicking it and then the code lens again works. This found that Python's real error text wasn't recognised, so the button was never offered (fixed).

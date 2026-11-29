@@ -229,7 +229,7 @@ export async function run(): Promise<void> {
 			await vscode.commands.executeCommand('mentor.next', api.state().pending);
 		}
 		await vscode.commands.executeCommand('mentor.tour');
-		(result as { online: Record<string, unknown> }).online = { hint: hint.startsWith('Hint: '), hintKeepsTheAnswer: !/total\s*(=|is|becomes|will be)\s*0\b/i.test(hint), why: why.startsWith('Why: ') && /999|0/.test(why), whyKeepsTheFuture: !/(?<!line )\b6\b/i.test(why), tourAddedMoments: api.state().narrated > 2 };
+		(result as { online: Record<string, unknown> }).online = { hint: hint.startsWith('Hint: '), hintKeepsTheAnswer: !/total\s*(=|is|becomes|will be)\s*0\b/i.test(hint), why: why.startsWith('Why: ') && (/999|0/.test(why) || why.includes('not shown')), whyKeepsTheFuture: !/(?<!line )\b6\b/i.test(why), tourAddedMoments: api.state().narrated > 2 };
 		console.log('mentor smoke online:', JSON.stringify({ hint, why }));
 		await vscode.commands.executeCommand('mentor.stop');
 		// Python setup: a .venv with pytest in the project, used from then on

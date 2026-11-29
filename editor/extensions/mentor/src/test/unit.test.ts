@@ -200,7 +200,8 @@ test('a hint that states the answer is caught', () => {
 		givesAway('Ask what `+= 1` does to `tries`.', '1', '        tries += 1'),
 		givesAway('So `tries` becomes 1.', '1', '        tries += 1'),
 		givesAway('The function returns `1`.', '1', '    return 1'),
-	], [true, false, true, false, false, true, true]);
+		givesAway('The total of 0 was set on line 6, and lines 6 to 8 loop.', '6'),
+	], [true, false, true, false, false, true, true, false]);
 });
 
 test('an exception jumping into except makes a which-line-next question', () => {

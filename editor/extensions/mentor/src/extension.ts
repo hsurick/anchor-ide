@@ -114,7 +114,7 @@ export function activate(context: vscode.ExtensionContext) {
 			changes: changes(s.steps, s.index),
 			history: valueHistory(s.steps, s.index).filter(h => h.values.length > 1).map(h => ({ name: h.name, values: h.values.slice(-8) })),
 			// A tour sentence could give the answer away, so it waits until the prediction is made
-			narration: pending && !/^(Hint|Why): /.test(s.narration.get(s.index) ?? '') ? undefined : s.narration.get(s.index),
+			narration: pending && !/^(Hint|Why|Explain): /.test(s.narration.get(s.index) ?? '') ? undefined : s.narration.get(s.index),
 			canExplain: aiProvider() !== 'off',
 			comparison: s.comparison,
 			// The shape and length of the run ahead could hint at answers, so the timeline waits until they're made
@@ -652,6 +652,13 @@ export function activate(context: vscode.ExtensionContext) {
 				updatePanel();
 				return;
 			}
+			// An explanation can also mention what a later line produces; if that is the answer to a waiting question, hold it back
+			if (!isPending && mentionsLaterAnswer(s, text)) {
+				s.narration.set(s.index, `${at !== s.index ? 'Why' : 'Explain'}: the explanation mentioned a value you haven't predicted yet, so it is not shown. Ask again after your predictions.`);
+				panel.reveal();
+				updatePanel();
+				return;
+			}
 			// Explaining an earlier line (a wrong answer) is shown where the person is now
 			s.narration.set(s.index, isPending ? `Hint: ${text}` : at !== s.index ? `Why: ${text}` : text);
 			panel.reveal();
@@ -867,6 +874,16 @@ function verdictText(a: Answer): string {
 	const q = a.question;
 	const truth = q.variable === NEXT_LINE ? `next: line ${q.actual}` : `${q.variable === 'return' ? q.yields ? 'yields' : 'returns' : `${q.variable} =`} ${q.actual}`;
 	return a.correct ? `✓ ${truth}` : a.skipped ? `– skipped: ${truth}` : `✗ you said ${a.predicted}: ${truth}`;
+}
+
+/**
+ * True if `text` states the answer to a question still waiting, counting only values the run hasn't shown yet
+ * (a `1` already on screen says nothing new; a final total of `6` does).
+ */
+function mentionsLaterAnswer(s: Session, text: string): boolean {
+	const seen = new Set(s.steps.slice(0, s.index + 1).flatMap(step => Object.values(step.locals)));
+	return [...s.questions.values()].some(q => !s.answers.has(q.index) && q.variable !== NEXT_LINE && !seen.has(q.actual)
+		&& givesAway(text, q.actual, fs.readFileSync(q.file, 'utf8').split('\n')[q.line - 1] ?? ''));
 }
 
 /** Predictions still to make in this session. */

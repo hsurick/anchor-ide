@@ -16,4 +16,6 @@ Commands: **Mentor: Explain This Step with AI**, **Mentor: Narrate This Run with
 
 **Measured 2026-11-30:** 12 hints from Claude Haiku on three real questions: none stated the answer outright on the first two; the check withheld 2 of 4 on a `tries += 1` question because the hint quoted the code `+= 1`. Quoted code from the line itself no longer counts; a second run withheld 1 of 12.
 
+**Why? and Explain** are checked the same way against the answers to questions still waiting, counting only values the run hasn't shown yet: in 12 Claude Haiku replies, 2 mentioned the test's final total (a later question). Line numbers ("line 6") and code quoted from the line don't count as values. A held-back reply says so.
+
 **Known gaps:** the "don't reveal" rule is an instruction to the model, not a guarantee. Claude runs with every tool off; Codex has no such switch, so it runs in its read-only sandbox, which can still read files on the machine. The consent dialog says so when Codex is chosen.

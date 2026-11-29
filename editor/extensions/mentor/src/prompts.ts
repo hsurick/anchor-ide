@@ -69,6 +69,8 @@ export function parseTour(text: string): Map<number, string> {
 export function givesAway(hint: string, actual: string, sourceLine = ''): boolean {
 	// Code quoted from the line itself (`tries += 1`) isn't the answer, even when it contains the same number
 	const answer = actual.replace(/^(['"])(.*)\1$/, '$2');
+	// "line 6" or "lines 6 to 8" are places in the file, not values
+	hint = hint.replace(/\blines? \d+(?:\s*(?:,|and|to|-|–)\s*\d+)*/gi, ' ');
 	hint = hint.replace(/`([^`]*)`/g, (span, code: string) => code.trim() && code.trim() !== answer && code.trim() !== actual && sourceLine.includes(code.trim()) ? ' ' : span);
 	const bare = actual.replace(/^(['"])(.*)\1$/, '$2');
 	const escaped = bare.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
