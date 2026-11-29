@@ -146,7 +146,7 @@
 		parts.push(...section('Values now', table(s.values, v => [el('th', { class: 'mono', scope: 'row', text: v.name }), el('td', { class: 'mono', text: v.value })], 'Variables and their values now') || el('div', { class: 'muted', text: 'No variables yet.' })));
 		parts.push(...section('What the last line changed', table(s.changes, c => [el('th', { class: 'mono', scope: 'row', text: c.name }), el('td', { class: 'mono', text: c.before }), el('td', { class: 'arrow', 'aria-hidden': 'true', text: '→' }), el('td', { class: 'mono', text: c.after })], 'Variables the last line changed: before, then after') || el('div', { class: 'muted', text: 'Nothing yet.' })));
 		if (s.history && s.history.length) {
-			parts.push(...section('How each value got here', table(s.history, h => [el('th', { class: 'mono', text: h.name }), el('td', { class: 'mono history' }, ...h.values.map((v, i) => el('span', { class: i === h.values.length - 1 ? 'now' : 'past', title: `line ${v.line}`, text: (i ? ' → ' : '') + v.value })))])));
+			parts.push(...section('How each value got here', table(s.history, h => [el('th', { class: 'mono', text: h.name }), el('td', { class: 'mono history' }, ...h.values.map((v, i) => el('span', { class: i === h.values.length - 1 ? 'now' : 'past', title: `line ${v.line}`, text: (i ? ' → ' : '') + v.value })))], 'Each value a variable has held in this call, oldest first')));
 		}
 		parts.push(...section('Functions running', el('div', { class: 'stack' }, ...s.stack.map((c, i) => el('button', {
 			class: 'link' + (i === s.stack.length - 1 ? ' current' : ''),
@@ -164,13 +164,16 @@
 	window.addEventListener('message', event => {
 		const active = document.activeElement;
 		const key = active && active !== document.body ? (active.getAttribute('aria-label') || active.textContent) + '|' + active.tagName : undefined;
-		const typed = active && active.tagName === 'INPUT' && active.type === 'text' ? active.value : undefined;
+		const typed = active && active.tagName === 'INPUT' && active.type === 'text' ? { value: active.value, start: active.selectionStart, end: active.selectionEnd } : undefined;
 		render(event.data);
 		if (key) {
 			const again = [...document.querySelectorAll('button, input')].find(e => (e.getAttribute('aria-label') || e.textContent) + '|' + e.tagName === key);
 			if (again) {
 				again.focus();
-				if (typed !== undefined) { again.value = typed; }
+				if (typed) {
+					again.value = typed.value;
+					again.setSelectionRange(typed.start, typed.end);
+				}
 			}
 		}
 	});
