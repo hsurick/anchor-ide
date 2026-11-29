@@ -37,4 +37,10 @@ git merge -X subtree=editor <new tag>
 
 Then fix conflicts and run the checks in `plan.md`.
 
-Commands for tests are added here as the steps that need them land.
+## Test
+
+```
+extensions/mentor/test.sh
+```
+
+Runs the recorder's tests, compiles the add-on, then opens a throwaway editor window that runs `extensions/mentor/src/test/smoke.ts` against a copy of `extensions/mentor/sample` and closes (about 15 seconds). It prints `smoke test passed` on success. The recorder tests need the add-on's own Python: `uv venv --python 3.12 extensions/mentor/.venv && uv pip install --python extensions/mentor/.venv/bin/python pytest`.

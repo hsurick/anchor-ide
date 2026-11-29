@@ -1,0 +1,25 @@
+{
+  "name": "mentor",
+  "displayName": "Code Mentor",
+  "description": "Record a test run, replay it step by step, predict values before they are revealed, and keep a record of what you got right.",
+  "version": "0.0.1",
+  "publisher": "codementor",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.146.0"
+  },
+  "main": "./out/extension",
+  "icon": "media/icon.png",
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "contributes": {
+    "configurationDefaults": {
+      "chat.disableAIFeatures": true
+    }
+  },
+  "scripts": {
+    "compile": "gulp compile-extension:mentor",
+    "watch": "gulp watch-extension:mentor"
+  }
+}

@@ -1,0 +1,12 @@
+src/**
+tsconfig*.json
+**/*.tsbuildinfo
+sample/**
+tracer/test_*.py
+out/test/**
+.venv/**
+.mentor/**
+**/__pycache__/**
+.pytest_cache/**
+.gitignore
+test.sh

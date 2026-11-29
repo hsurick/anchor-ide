@@ -17,7 +17,7 @@
 | 1.1 | Rename in `product.json` | App launches as "Code Mentor" | done |
 | 1.2 | Open VSX store | Extensions view searches Open VSX | done |
 | 1.3 | Don't package Copilot | Packaged app has no Copilot | done |
-| 1.4 | Empty mentor add-on, built in, hiding built-in AI | Add-on loads; no AI chat on a fresh profile | todo |
+| 1.4 | Empty mentor add-on, built in, hiding built-in AI | Add-on loads; no AI chat on a fresh profile | done |
 
 ## 2. Core loop (each step adds its file in `features/` and a test)
 
