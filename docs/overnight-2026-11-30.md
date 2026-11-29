@@ -30,6 +30,16 @@ Plan sections 1, 2 and 4 are done, each with its check passing; section 5 lists 
 - Screenshots were taken over CDP of the editor window only.
 - Codex reviewed every feature commit; its real findings were fixed in follow-up commits named "From Codex's review". A few it raised were checked and rejected, with the reason in the commit message.
 
+## Checking phase (after the features)
+
+From about 2:40 the work turned from features to checking, on the advisor's advice.
+
+- **Answer leaks.** Codex audited the whole add-on for every way to see an answer before predicting it. All seven findings are fixed: jumps stop at every waiting question; Record Again, the tour, Dim Unrun Lines and a failing test's reason wait until predictions are made; the panel hides the run's length and timeline meanwhile; retries never re-ask an answer an earlier record showed; an AI hint that contains the answer is withheld.
+- **Honest records.** Each record says which attempt it is, whether the person had already watched the run, how much AI help they used, and whether editor AI really was off (a workspace setting can keep it on). The pull request summary says the same in a "Note:" line.
+- **Realistic code.** Two projects in agent style (a `src/` layout with `conftest` fixtures, `parametrize`, a class, a generator, recursion, `asyncio`, dataclasses, `try/except`, comprehensions, a run past the step limit) were recorded headless and their questions read. Fixed from that: objects' attributes (`self.items`) are recorded so changes show and get asked; memory addresses dropped; `yield` asked as "yield next"; the step limit is announced; questions come from the test before its fixtures; exceptions jumping to `except` make "which line runs next?" questions.
+- **Real Claude Code.** The edit hook was run with `claude -p` making a real edit: it works.
+- **Bugs found by testing:** two checks in a row left inline AI suggestions switched off (settings read back stale values; fixed); project paths through a symlink broke records (fixed); `test.sh` ran stale code when the add-on didn't compile (fixed).
+
 ## Not done, or not verified
 
 - Nothing has been tried by a person, and section 3 (juniors) hasn't happened. Decision 006 records building past that gate.
