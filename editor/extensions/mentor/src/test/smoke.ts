@@ -203,7 +203,7 @@ export async function run(): Promise<void> {
 				{ variable: 'x', predicted: '1', actual: '1', correct: true },
 				{ variable: 'total', predicted: '1', actual: '1', correct: true },
 				{ variable: 'return', predicted: '1', actual: '1', correct: true },
-				{ variable: 'return', predicted: '6', actual: '6', correct: true },
+				{ variable: 'next line', predicted: '9', actual: '9', correct: true }, // where the loop goes when it ends
 			],
 		},
 		verdictShownInsideTheCall: true,

@@ -3,7 +3,7 @@
 import * as assert from 'assert';
 import { test } from 'node:test';
 import { explainPrompt, parseTour, redact } from '../prompts';
-import { Step, callStack, callVisuals, changes, compareRuns, matchingStep, testsInTerminalLine, unrunLines, valueHistory, valueOrigin, findQuestions, inlineValues, isCorrect, loopBlock, testAt } from '../trace';
+import { NEXT_LINE, Step, branchKindOf, callStack, callVisuals, changes, compareRuns, matchingStep, testsInTerminalLine, unrunLines, valueHistory, valueOrigin, findQuestions, inlineValues, isCorrect, loopBlock, testAt } from '../trace';
 
 function step(line: number, locals: Record<string, string>, extra: Partial<Step> = {}): Step {
 	return { file: 'f.py', line, func: 'f', event: 'line', locals, frame: 1, depth: 0, def_line: 1, caller: null, ...extra };
@@ -149,4 +149,13 @@ test('a value can be traced back to the line that set it, or to the call that pa
 test('lines this run never reached, inside the functions it called', () => {
 	const source = ['def f(x):', '    if x:', '        return 1', '    else:', '        return 2', '', 'def g():', '    pass'].join('\n');
 	assert.deepStrictEqual(unrunLines(source, [1], new Set([2, 3])), [5]);
+});
+
+test('control-flow questions: where an if goes, and where a loop goes when it ends', () => {
+	// for on 3, body on 4, after the loop on 5
+	const kinds = (file: string, line: number) => line === 3 ? 'loop' as const : undefined;
+	const asked = findQuestions(loop, 6, kinds).filter(q => q.variable === NEXT_LINE).map(q => `${q.line}->${q.actual}`);
+	assert.deepStrictEqual(asked, ['3->5']);
+	assert.deepStrictEqual([branchKindOf('    elif x:'), branchKindOf('while True:'), branchKindOf('format(x)'), branchKindOf(undefined)], ['if', 'loop', undefined, undefined]);
+	assert.ok(isCorrect('line 5', '5') && isCorrect('5', '5') && !isCorrect('line 4', '5'));
 });

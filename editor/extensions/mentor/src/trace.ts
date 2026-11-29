@@ -124,10 +124,13 @@ export interface Question {
 	line: number;
 	func: string;
 	frame: number;
-	/** Variable name, or 'return' for the function's return value. */
+	/** Variable name, 'return' for the function's return value, or NEXT_LINE for "which line runs next?". */
 	variable: string;
 	actual: string;
 }
+
+/** The `variable` of a "which line runs next?" question. Has a space, so it can't clash with a Python name. */
+export const NEXT_LINE = 'next line';
 
 /** Values that make unfair questions: cut short, or printed with a memory address. */
 function guessable(value: string): boolean {
@@ -138,8 +141,9 @@ function guessable(value: string): boolean {
  * Picks up to `max` steps where running the line changes exactly one value, so the question has one factual answer.
  * Spread across the run, at most one per line of code, so the session isn't five passes of the same loop.
  */
-export function findQuestions(steps: Step[], max: number): Question[] {
+export function findQuestions(steps: Step[], max: number, branchKind?: (file: string, line: number) => 'if' | 'loop' | undefined): Question[] {
 	const candidates: Question[] = [];
+	const branches: Question[] = [];
 	steps.forEach((step, index) => {
 		const next = step.event === 'line' ? nextInFrame(steps, index) : -1;
 		if (next === -1) {
@@ -149,6 +153,11 @@ export function findQuestions(steps: Step[], max: number): Question[] {
 		if (after.raised) {
 			return;
 		}
+		// Control flow: where an `if` goes, or where a loop goes when it ends (going into the body is no puzzle)
+		const kind = branchKind?.(step.file, step.line);
+		if (after.event === 'line' && after.line !== step.line && (kind === 'if' || kind === 'loop' && after.line > step.line + 1)) {
+			branches.push({ index, file: step.file, line: step.line, func: step.func, frame: step.frame, variable: NEXT_LINE, actual: String(after.line) });
+		}
 		const names = new Set([...Object.keys(step.locals), ...Object.keys(after.locals)]);
 		const changed = [...names].filter(name => after.locals[name] !== step.locals[name]); // a deleted name counts as a change
 		// A function that returns nothing makes a pointless question
@@ -156,6 +165,19 @@ export function findQuestions(steps: Step[], max: number): Question[] {
 			candidates.push({ index, file: step.file, line: step.line, func: step.func, frame: step.frame, variable: changed[0], actual: after.locals[changed[0]] });
 		}
 	});
+	// About a third of the questions are about control flow, when the run has any
+	const seenBranch = new Set<string>();
+	const freshBranches = branches.filter(q => !seenBranch.has(`${q.file}:${q.line}`) && !!seenBranch.add(`${q.file}:${q.line}`));
+	const branchCount = Math.min(freshBranches.length, Math.ceil(max / 3));
+	const pickedBranches = branchCount ? Array.from({ length: branchCount }, (_, i) => freshBranches[Math.floor((i * freshBranches.length) / branchCount)]) : [];
+	const valueQuestions = pickValues(candidates.filter(q => !pickedBranches.some(b => b.index === q.index)), max - pickedBranches.length);
+	return [...pickedBranches, ...valueQuestions].sort((a, b) => a.index - b.index);
+}
+
+function pickValues(candidates: Question[], max: number): Question[] {
+	if (max <= 0) {
+		return [];
+	}
 	// Prefer the first time each line is asked about, then fill up with repeats if there aren't enough distinct lines
 	const seen = new Set<string>();
 	const fresh = candidates.filter(q => !seen.has(`${q.file}:${q.line}`) && !!seen.add(`${q.file}:${q.line}`));
@@ -178,6 +200,9 @@ export function isCorrect(predicted: string, actual: string): boolean {
 		return true;
 	}
 	const integer = /^[-+]?\d+$/;
+	if (/^line\s+\d+$/i.test(p) && integer.test(actual)) {
+		return Number(p.replace(/\D/g, '')) === Number(actual); // "line 16" for a next-line question
+	}
 	if (integer.test(p) && integer.test(actual.trim())) {
 		return BigInt(p) === BigInt(actual.trim()); // exact: Python ints can be bigger than a JavaScript number holds
 	}
@@ -417,4 +442,10 @@ export function unrunLines(source: string, defLines: number[], ranLines: Set<num
 		}
 	}
 	return unrun.sort((a, b) => a - b);
+}
+
+/** What kind of control flow a line of Python starts, if any. */
+export function branchKindOf(text: string | undefined): 'if' | 'loop' | undefined {
+	const code = text?.trim() ?? '';
+	return /^(if|elif)\b/.test(code) ? 'if' : /^(for|while|async\s+for)\b/.test(code) ? 'loop' : undefined;
 }

@@ -13,7 +13,7 @@ import { Provider, ask as askAi } from './ai';
 import { explainPrompt, numberedSource, parseTour, tourPrompt } from './prompts';
 import { historyMarkdown, loadRecords, newRecord, saveRecord, SessionRecord, totals } from './record';
 import { MentorPanel, PanelState } from './panel';
-import { Block, Question, Step, callStack, callVisuals, changes, compareRuns, failureStep, matchingStep, pytestErrors, testsInTerminalLine, unrunLines, valueHistory, valueOrigin, findQuestions, loopBlock, inlineValues, isCorrect, nextInFrame, stepOut, testAt, testSelectors } from './trace';
+import { Block, NEXT_LINE, Question, Step, branchKindOf, callStack, callVisuals, changes, compareRuns, failureStep, matchingStep, pytestErrors, testsInTerminalLine, unrunLines, valueHistory, valueOrigin, findQuestions, loopBlock, inlineValues, isCorrect, nextInFrame, stepOut, testAt, testSelectors } from './trace';
 
 interface Answer {
 	question: Question;
@@ -264,7 +264,7 @@ export function activate(context: vscode.ExtensionContext) {
 	const ask = async (s: Session, q: Question, given?: unknown): Promise<boolean> => {
 		const predicted = typeof given === 'string' ? given : await vscode.window.showInputBox({
 			title: `Predict (${s.answers.size + 1} of ${s.questions.size})`,
-			prompt: `${askText(q)} Answer as Python would print it.`,
+			prompt: q.variable === NEXT_LINE ? `${askText(q)} Answer with a line number.` : `${askText(q)} Answer as Python would print it.`,
 			placeHolder: 'Your prediction. Leave empty and press Enter to skip; Esc to keep looking.',
 			ignoreFocusOut: true,
 		});
@@ -325,7 +325,14 @@ export function activate(context: vscode.ExtensionContext) {
 			return;
 		}
 		const max = replayOnly ? 0 : vscode.workspace.getConfiguration('mentor', uri).get<number>('questionsPerSession', 5);
-		const questions = findQuestions(recording.steps, max);
+		const sources = new Map<string, string[]>();
+		const lineOf = (file: string, line: number) => {
+			if (!sources.has(file)) {
+				sources.set(file, fs.existsSync(file) ? fs.readFileSync(file, 'utf8').split('\n') : []);
+			}
+			return sources.get(file)![line - 1];
+		};
+		const questions = findQuestions(recording.steps, max, (file, line) => branchKindOf(lineOf(file, line)));
 		const files = [...new Set(recording.steps.map(step => step.file))];
 		const saved = questions.length ? await newRecord(recording.root, recording.nodeId, files, recording.steps.length, recording.failed, questions.length) : undefined;
 		if (saved && vscode.workspace.getConfiguration('mentor').get<boolean>('aiOffDuringChecks', true)) {
@@ -536,7 +543,7 @@ export function activate(context: vscode.ExtensionContext) {
 			}
 		}
 		const wrong = answer && !answer.correct && !answer.skipped ? { variable: answer.question.variable, predicted: answer.predicted, actual: answer.question.actual } : undefined;
-		const prompt = explainPrompt(step, numberedSource(step.file, step.line), isPending ? (pending.variable === 'return' ? `what ${pending.func}() returns` : `the value of ${pending.variable} after line ${pending.line} runs`) : undefined, wrong);
+		const prompt = explainPrompt(step, numberedSource(step.file, step.line), isPending ? (pending.variable === NEXT_LINE ? `which line runs after line ${pending.line}` : pending.variable === 'return' ? `what ${pending.func}() returns` : `the value of ${pending.variable} after line ${pending.line} runs`) : undefined, wrong);
 		const text = await runAi(isPending ? 'Mentor: asking for a hint…' : 'Mentor: asking for an explanation…', prompt);
 		if (text && session === s) {
 			// Explaining an earlier line (a wrong answer) is shown where the person is now
@@ -716,7 +723,8 @@ function aiProvider(): Provider | 'off' {
 }
 
 function verdictText(a: Answer): string {
-	const truth = `${a.question.variable === 'return' ? 'returns' : `${a.question.variable} =`} ${a.question.actual}`;
+	const q = a.question;
+	const truth = q.variable === NEXT_LINE ? `next: line ${q.actual}` : `${q.variable === 'return' ? 'returns' : `${q.variable} =`} ${q.actual}`;
 	return a.correct ? `✓ ${truth}` : a.skipped ? `– skipped: ${truth}` : `✗ you said ${a.predicted}: ${truth}`;
 }
 
@@ -726,7 +734,8 @@ function pendingQuestion(s: Session): Question | undefined {
 }
 
 function askText(q: Question): string {
-	return q.variable === 'return' ? `What will ${q.func}() return?` : `What will ${q.variable} be after line ${q.line} runs?`;
+	return q.variable === NEXT_LINE ? `Which line runs after line ${q.line}?`
+		: q.variable === 'return' ? `What will ${q.func}() return?` : `What will ${q.variable} be after line ${q.line} runs?`;
 }
 
 /** Keeps a long value from pushing the rest off screen; the hover shows it in full. */
