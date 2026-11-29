@@ -22,7 +22,10 @@ export function withMentorHook(settings: ClaudeSettings, command: string): Claud
 	return { ...settings, hooks };
 }
 
-/** Quotes a path for the shell Claude Code runs hooks in, so a quote or `$` in it can't run anything. */
-export function shellQuote(file: string, windows = process.platform === 'win32'): string {
-	return windows ? `"${file}"` : `'${file.replace(/'/g, `'\\''`)}'`;
+/**
+ * Quotes a path for the shell Claude Code runs hooks in, so a quote or `$` in it can't run anything.
+ * shortcut: assumes a POSIX shell everywhere (Claude Code runs hooks through Git Bash on Windows); check if that changes.
+ */
+export function shellQuote(file: string): string {
+	return `'${file.split('\\').join('/').replace(/'/g, `'\\''`)}'`;
 }

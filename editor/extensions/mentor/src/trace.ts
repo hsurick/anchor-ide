@@ -441,16 +441,16 @@ export function compareRuns(before: Step[], after: Step[]): string {
 /** Where to stand in a new recording to stay near the same place: the same occurrence of the same file and line, else the closest. */
 export function matchingStep(before: Step[], at: number, after: Step[]): number {
 	const target = before[at];
-	const occurrence = before.slice(0, at + 1).filter(s => s.file === target.file && s.line === target.line && s.event === target.event).length;
+	const occurrence = before.slice(0, at + 1).filter(s => sameFile(s.file, target.file) && s.line === target.line && s.event === target.event).length;
 	let seen = 0;
 	for (let i = 0; i < after.length; i++) {
 		const s = after[i];
-		if (s.file === target.file && s.line === target.line && s.event === target.event && ++seen === occurrence) {
+		if (sameFile(s.file, target.file) && s.line === target.line && s.event === target.event && ++seen === occurrence) {
 			return i;
 		}
 	}
 	// The line is gone or ran fewer times: the closest line of the same function, then the function's first step
-	const sameFunc = after.map((s, i) => ({ s, i })).filter(({ s }) => s.file === target.file && s.func === target.func);
+	const sameFunc = after.map((s, i) => ({ s, i })).filter(({ s }) => sameFile(s.file, target.file) && s.func === target.func);
 	if (sameFunc.length) {
 		return sameFunc.reduce((best, c) => Math.abs(c.s.line - target.line) < Math.abs(best.s.line - target.line) ? c : best).i;
 	}
@@ -564,4 +564,9 @@ export function callName(func: string): string {
 /** `self = <Stock object>` says nothing: its attributes (`self.items`) are shown instead. */
 export function uninformative(name: string, value: string): boolean {
 	return name === 'self' && /^<[^<>']* object>$/.test(value);
+}
+
+/** File paths from two recordings: Windows ignores case. */
+function sameFile(a: string, b: string): boolean {
+	return typeof process !== 'undefined' && process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b;
 }

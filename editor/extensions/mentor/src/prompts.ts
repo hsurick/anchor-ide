@@ -48,7 +48,7 @@ export function failurePrompt(step: Step, source: string, errors: string[]): str
 		'You are a patient mentor for a junior engineer whose Python test just failed. They have already stepped through the run.',
 		'In at most 5 short plain sentences, explain why the code produced this result and what the failure means. If the test\'s expectation is what is wrong (for example comparing floats exactly), say so and name the usual remedy, but do not write the fix for them.',
 		'Plain text, no markdown, no code blocks.',
-		`pytest said:\n${errors.join('\n')}`,
+		`pytest said:\n${errors.map(line => /\w*(key|token|secret|passw|credential|auth|cookie|session)\w*/i.test(line) ? '<line hidden: it mentions a secret-looking name>' : line).join('\n')}`,
 		`File ${path.basename(step.file)}, failing at line ${step.line}:`,
 		source,
 		`Values there: ${JSON.stringify(redact(step.locals))}`,

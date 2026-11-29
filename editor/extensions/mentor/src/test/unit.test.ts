@@ -2,7 +2,7 @@
 
 import * as assert from 'assert';
 import { test } from 'node:test';
-import { explainPrompt, givesAway, parseTour, redact } from '../prompts';
+import { explainPrompt, failurePrompt, givesAway, parseTour, redact } from '../prompts';
 import { shellQuote, withMentorHook } from '../hookSettings';
 import { SessionRecord, historyMarkdown, recordMarkdown } from '../record';
 import { NEXT_LINE, Step, branchKindOf, callName, callStack, describeValues, callVisuals, changes, compareRuns, matchingStep, testsInTerminalLine, unrunLines, valueHistory, valueOrigin, findQuestions, inlineValues, isCorrect, loopBlock, testAt } from '../trace';
@@ -277,6 +277,11 @@ test('a finished test says it passed, not that it returned None', () => {
 });
 
 test('the hook command quotes its path so the shell runs nothing else', () => {
-	assert.strictEqual(shellQuote("/Apps/it's $(rm -rf ~)/hook.py", false), `'/Apps/it'\\''s $(rm -rf ~)/hook.py'`);
-	assert.strictEqual(shellQuote('C:\\Apps\\hook.py', true), '"C:\\Apps\\hook.py"');
+	assert.strictEqual(shellQuote("/Apps/it's $(rm -rf ~)/hook.py"), `'/Apps/it'\\''s $(rm -rf ~)/hook.py'`);
+	assert.strictEqual(shellQuote('C:\\Apps\\$env:x\\hook.py'), "'C:/Apps/$env:x/hook.py'");
+});
+
+test('a failure explanation hides pytest lines that mention secret-looking names', () => {
+	const prompt = failurePrompt(step(3, {}), '', ["AssertionError: assert 'abc123' == 'x'", "+  where 'abc123' = get_api_token()"]);
+	assert.ok(prompt.includes("assert 'abc123' == 'x'") && !prompt.includes('get_api_token') && prompt.includes('<line hidden'));
 });
