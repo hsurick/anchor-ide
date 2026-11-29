@@ -6,7 +6,7 @@ Moving forward never skips past an unanswered question: "next line in this call"
 
 About a third of the questions are about control flow: at an `if` or `elif`, "Which line runs after line 14?", and at a loop when it ends, where it goes next. Answer with a line number (`16` or `line 16`).
 
-Value questions are lines where running the line changes exactly one value, so there is one factual answer from the recording. Up to `mentor.questionsPerSession` (default 5) per run, spread over the run and over different lines. Values that were cut short or that print a memory address aren't asked. Answers are compared the forgiving way: `6.0` is `6`, `hi` is `'hi'`, `[1,2]` is `[1, 2]`, `true` is `True`.
+Value questions are lines where running the line changes exactly one value, so there is one factual answer from the recording. Up to `mentor.questionsPerSession` (default 5) per run, spread over the run and over different lines. Values that were cut short or are just an object's name aren't asked, nor values written on the line itself (`total = 0`). Questions come from the test's own run when it has enough, not from its fixtures. Answers are compared the forgiving way: `6.0` is `6`, `hi` is `'hi'`, `[1,2]` is `[1, 2]`, `true` is `True`.
 
 **How to check:** `extensions/mentor/test.sh`: unit tests for picking questions and comparing answers; the smoke test answers a whole session on the sample, the first answer wrong on purpose.
 

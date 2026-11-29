@@ -80,8 +80,8 @@ def test_exception_leaving_a_call_is_recorded(tmp_path):
 def test_each_generator_resume_is_its_own_call(tmp_path):
     for i, env in enumerate(both_engines()):
         steps = record(tmp_path / str(i), SOURCE, "test_generator", env)
-        yields = [s["locals"]["return"] for s in steps if s["func"] == "countdown" and s["event"] == "return"]
-        assert yields == ["2", "1", "None"], env
+        yields = [(s["locals"]["return"], s.get("yielded", False)) for s in steps if s["func"] == "countdown" and s["event"] == "return"]
+        assert yields == [("2", True), ("1", True), ("None", False)], env
 
 
 def test_big_values_are_cut_short(tmp_path):
@@ -123,3 +123,23 @@ def test_agent_edit_hook_keeps_an_existing_gitignore_and_adds_its_log(tmp_path):
     event = {"tool_name": "Write", "tool_input": {"file_path": str(tmp_path / "a.py")}, "cwd": str(tmp_path)}
     subprocess.run([sys.executable, HERE / "agent_edit_hook.py"], input=json.dumps(event), text=True, cwd=tmp_path)
     assert (tmp_path / ".mentor" / ".gitignore").read_text().split() == ["notes.txt", "agent-edits.jsonl"]
+
+
+def test_methods_show_the_object_they_change_without_memory_addresses(tmp_path):
+    source = """
+class Box:
+    def __init__(self):
+        self.items = []
+
+    def put(self, x):
+        self.items.append(x)
+        return len(self.items)
+
+def test_box():
+    assert Box().put(7) == 1
+"""
+    for i, env in enumerate(both_engines()):
+        steps = record(tmp_path / str(i), source, "test_box", env)
+        put = [s for s in steps if s["func"] == "put"]
+        assert [s["locals"]["self.items"] for s in put] == ["[]", "[7]", "[7]"], env
+        assert put[0]["locals"]["self"] == "<test_x.Box object>", env

@@ -194,7 +194,7 @@ export async function run(): Promise<void> {
 				index: 14, total: 18,
 				values: [{ name: 'xs', value: '[1, 2, 3]' }, { name: 'total', value: '6' }, { name: 'x', value: '3' }],
 				changes: [{ name: 'total', before: '3', after: '6' }],
-				stack: [{ func: 'test_running_total', file: 'test_calc.py', line: 5, index: 0 }, { func: 'running_total', file: 'calc.py', line: 7, index: 14 }],
+				stack: [{ func: 'test_running_total()', file: 'test_calc.py', line: 5, index: 0 }, { func: 'running_total()', file: 'calc.py', line: 7, index: 14 }],
 				history: [
 					{ name: 'total', values: [{ line: 6, value: '0' }, { line: 8, value: '1' }, { line: 8, value: '3' }, { line: 8, value: '6' }] },
 					{ name: 'x', values: [{ line: 7, value: '1' }, { line: 7, value: '2' }, { line: 7, value: '3' }] },

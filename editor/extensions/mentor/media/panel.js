@@ -87,7 +87,7 @@
 		if (!s || !s.test) { idle(s); return; }
 		const parts = [];
 		parts.push(el('div', { class: 'position', text: s.test }));
-		parts.push(el('div', { class: 'muted', text: `Step ${s.index + 1} of ${s.total} · ${s.func}() · ${s.file}:${s.line}${s.event === 'return' ? ' · returning' : ''}` }));
+		parts.push(el('div', { class: 'muted', text: `Step ${s.index + 1} of ${s.total} · ${s.func} · ${s.file}:${s.line}${s.event === 'return' ? ' · returning' : ''}` }));
 		if (s.timeline) {
 			parts.push(timeline(s));
 		}
@@ -146,7 +146,7 @@
 			class: i === s.stack.length - 1 ? 'current' : '',
 			title: `Go to step ${c.index + 1}`,
 			onclick: () => send('goto', { index: c.index }),
-		}, document.createTextNode(`${'\u00a0\u00a0'.repeat(i)}${i ? '└ ' : ''}${c.func}() `), el('span', { class: 'muted', text: `${c.file}:${c.line}` }))))));
+		}, document.createTextNode(`${'\u00a0\u00a0'.repeat(i)}${i ? '└ ' : ''}${c.func} `), el('span', { class: 'muted', text: `${c.file}:${c.line}` }))))));
 		if (s.comparison) {
 			parts.push(...section('Since your edit', el('div', { text: s.comparison })));
 		}

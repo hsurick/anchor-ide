@@ -12,6 +12,8 @@ export interface Step {
 	locals: Record<string, string>;
 	/** Set on a return step when the call ended in an exception: "ErrorType: message". */
 	raised?: string;
+	/** Set on a return step when a generator handed out a value and will carry on later. */
+	yielded?: boolean;
 	frame: number;
 	depth: number;
 	def_line: number;
@@ -85,7 +87,7 @@ export function stepOut(steps: Step[], index: number): number {
 /** One line for a step's values, e.g. `total = 3, x = 2`, or what a return step gave back. */
 export function describeValues(step: Step): string {
 	if (step.event === 'return') {
-		return step.raised ? `raised ${step.raised.split('\n')[0]}` : `returns ${step.locals.return}`;
+		return step.raised ? `raised ${step.raised.split('\n')[0]}` : `${step.yielded ? 'yields' : 'returns'} ${step.locals.return}`;
 	}
 	const values = Object.entries(step.locals).map(([name, value]) => `${name} = ${value}`);
 	return values.join(', ') || '(no variables yet)';
@@ -126,6 +128,8 @@ export interface Question {
 	frame: number;
 	/** Variable name, 'return' for the function's return value, or NEXT_LINE for "which line runs next?". */
 	variable: string;
+	/** A 'return' question about a generator's next yielded value. */
+	yields?: boolean;
 	actual: string;
 }
 
@@ -134,14 +138,23 @@ export const NEXT_LINE = 'next line';
 
 /** Values that make unfair questions: cut short, or printed with a memory address. */
 function guessable(value: string): boolean {
-	return !/…|\.\.\.|<.* at 0x[0-9a-f]+>|^<repr failed/.test(value);
+	return !/…|\.\.\.|<.* at 0x[0-9a-f]+>|^<.* object>$|^<repr failed/.test(value);
 }
 
 /**
  * Picks up to `max` steps where running the line changes exactly one value, so the question has one factual answer.
  * Spread across the run, at most one per line of code, so the session isn't five passes of the same loop.
  */
-export function findQuestions(steps: Step[], max: number, sourceLine?: (file: string, line: number) => string | undefined, attempt = 1): Question[] {
+export function findQuestions(steps: Step[], max: number, sourceLine?: (file: string, line: number) => string | undefined, attempt = 1, testFunc?: string): Question[] {
+	// Fixtures run before the test: ask about the test's own run when it has enough to ask about
+	const testStart = testFunc ? Math.max(0, steps.findIndex(s => s.func === testFunc)) : 0;
+	const all = collectQuestions(steps, sourceLine);
+	const own = all.map(list => list.filter(q => q.index >= testStart));
+	const [candidates, branches] = own[0].length + own[1].length >= max ? own : all;
+	return pick(candidates, branches, max, attempt);
+}
+
+function collectQuestions(steps: Step[], sourceLine?: (file: string, line: number) => string | undefined): [Question[], Question[]] {
 	const candidates: Question[] = [];
 	const branches: Question[] = [];
 	steps.forEach((step, index) => {
@@ -163,9 +176,13 @@ export function findQuestions(steps: Step[], max: number, sourceLine?: (file: st
 		const changed = [...names].filter(name => after.locals[name] !== step.locals[name]); // a deleted name counts as a change
 		// A function that returns nothing makes a pointless question
 		if (changed.length === 1 && changed[0] in after.locals && guessable(after.locals[changed[0]]) && !(changed[0] === 'return' && after.locals.return === 'None') && !copiesALiteral(text, after.locals[changed[0]])) {
-			candidates.push({ index, file: step.file, line: step.line, func: step.func, frame: step.frame, variable: changed[0], actual: after.locals[changed[0]] });
+			candidates.push({ index, file: step.file, line: step.line, func: step.func, frame: step.frame, variable: changed[0], actual: after.locals[changed[0]], yields: after.yielded });
 		}
 	});
+	return [candidates, branches];
+}
+
+function pick(candidates: Question[], branches: Question[], max: number, attempt: number): Question[] {
 	// About a third of the questions are about control flow, when the run has any
 	const seenBranch = new Set<string>();
 	const freshBranches = branches.filter(q => !seenBranch.has(`${q.file}:${q.line}`) && !!seenBranch.add(`${q.file}:${q.line}`));
@@ -217,7 +234,7 @@ function pickValues(candidates: Question[], max: number, attempt: number): Quest
 
 /** `total = 0`: the answer is written on the line, so asking for it tests nothing. */
 function copiesALiteral(text: string | undefined, actual: string): boolean {
-	const m = /^\s*[A-Za-z_]\w*\s*=\s*(?<value>[^=].*?)\s*(#.*)?$/.exec(text ?? '');
+	const m = /^\s*[A-Za-z_][\w.]*\s*=\s*(?<value>[^=].*?)\s*(#.*)?$/.exec(text ?? '');
 	return !!m && isCorrect(m.groups!.value, actual);
 }
 
@@ -318,7 +335,7 @@ export function callVisuals(steps: Step[], index: number): { arrow?: { fromLine:
 		return {};
 	}
 	const callsSoFar = new Set(steps.slice(0, index + 1).filter(s => s.func === step.func && s.def_line === step.def_line && s.file === step.file).map(s => s.frame)).size;
-	const which = `call ${callsSoFar} of ${step.func}()`;
+	const which = `call ${callsSoFar} of ${callName(step.func)}`;
 	if (step.caller.file === step.file) {
 		return { arrow: { fromLine: step.caller.line, toLine: step.def_line, label: which } };
 	}
@@ -357,7 +374,7 @@ export function callStack(steps: Step[], index: number): { frame: number; func: 
 
 /** One plain sentence on how a new recording differs from the previous one, judged by what each call returned or raised. */
 export function compareRuns(before: Step[], after: Step[]): string {
-	const ends = (steps: Step[]) => steps.filter(s => s.event === 'return').map(s => ({ func: s.func, value: s.raised ? `raises ${s.raised}` : `returns ${s.locals.return}` }));
+	const ends = (steps: Step[]) => steps.filter(s => s.event === 'return').map(s => ({ func: callName(s.func), value: s.raised ? `raises ${s.raised.split('\n')[0]}` : `${s.yielded ? 'yields' : 'returns'} ${s.locals.return}` }));
 	const was = ends(before);
 	const now = ends(after);
 	const i = now.findIndex((r, n) => !was[n] || was[n].func !== r.func || was[n].value !== r.value);
@@ -369,9 +386,9 @@ export function compareRuns(before: Step[], after: Step[]): string {
 	}
 	const old = was[i];
 	if (old && old.func === now[i].func) {
-		return `${now[i].func}() now ${now[i].value} (it ${old.value.replace(/^returns/, 'returned').replace(/^raises/, 'raised')} before).`;
+		return `${now[i].func} now ${now[i].value} (it ${old.value.replace(/^returns/, 'returned').replace(/^raises/, 'raised').replace(/^yields/, 'yielded')} before).`;
 	}
-	return `The run now takes a different path: ${now[i].func}() ${now[i].value}, where before ${old ? `${old.func}() ${old.value}` : 'the run had already ended'}.`;
+	return `The run now takes a different path: ${now[i].func} ${now[i].value}, where before ${old ? `${old.func} ${old.value}` : 'the run had already ended'}.`;
 }
 
 /** Where to stand in a new recording to stay near the same place: the same occurrence of the same file and line, else the closest. */
@@ -489,4 +506,10 @@ export function unrunLines(source: string, defLines: number[], ranLines: Set<num
 export function branchKindOf(text: string | undefined): 'if' | 'loop' | undefined {
 	const code = text?.trim() ?? '';
 	return /^(if|elif)\b/.test(code) ? 'if' : /^(for|while|async\s+for)\b/.test(code) ? 'loop' : undefined;
+}
+
+/** How to name a call to a person: `add()`, or "a generator expression" for Python's `<genexpr>`. */
+export function callName(func: string): string {
+	const special: Record<string, string> = { '<genexpr>': 'a generator expression', '<listcomp>': 'a list comprehension', '<dictcomp>': 'a dict comprehension', '<setcomp>': 'a set comprehension', '<lambda>': 'a lambda' };
+	return special[func] ?? `${func}()`;
 }

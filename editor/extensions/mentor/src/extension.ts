@@ -14,7 +14,7 @@ import { Provider, ask as askAi } from './ai';
 import { explainPrompt, numberedSource, parseTour, tourPrompt } from './prompts';
 import { historyMarkdown, loadRecords, newRecord, saveRecord, SessionRecord, totals } from './record';
 import { MentorPanel, PanelState } from './panel';
-import { Block, NEXT_LINE, Question, Step, callStack, callVisuals, changes, compareRuns, failureStep, matchingStep, pytestErrors, testsInTerminalLine, unrunLines, valueHistory, valueOrigin, findQuestions, loopBlock, inlineValues, isCorrect, nextInFrame, stepOut, testAt, testSelectors } from './trace';
+import { Block, NEXT_LINE, Question, Step, callName, callStack, callVisuals, changes, compareRuns, failureStep, matchingStep, pytestErrors, testsInTerminalLine, unrunLines, valueHistory, valueOrigin, findQuestions, loopBlock, inlineValues, isCorrect, nextInFrame, stepOut, testAt, testSelectors } from './trace';
 
 interface Answer {
 	question: Question;
@@ -89,7 +89,7 @@ export function activate(context: vscode.ExtensionContext) {
 			test: s.recording.nodeId,
 			index: s.index,
 			total: s.steps.length,
-			func: step.func,
+			func: callName(step.func),
 			file: path.basename(step.file),
 			line: step.line,
 			event: step.event,
@@ -122,7 +122,7 @@ export function activate(context: vscode.ExtensionContext) {
 					...(s.recording.failed && failureStep(s.steps) >= 0 ? [{ index: failureStep(s.steps), kind: 'failure' }] : []),
 				],
 			},
-			stack: callStack(s.steps, s.index).map(c => ({ func: c.func, file: path.basename(c.file), line: c.line, index: c.index })),
+			stack: callStack(s.steps, s.index).map(c => ({ func: callName(c.func), file: path.basename(c.file), line: c.line, index: c.index })),
 		};
 		panel.update(panelState);
 	};
@@ -249,7 +249,7 @@ export function activate(context: vscode.ExtensionContext) {
 		const drawn = await vscode.commands.executeCommand<number>('_mentor.setVisuals', editor.document.uri, { blocks, arrows }).then(n => n ?? 0, () => 0);
 		s.visuals = { blocks: blocks.length, arrows: arrows.length, drawn };
 		const score = s.answers.size ? ` · ${[...s.answers.values()].filter(a => a.correct).length} of ${s.answers.size} right` : '';
-		status.text = `$(debug-step-over) ${s.index + 1}/${s.steps.length} · ${step.func}()${step.event === 'return' ? ' returning' : ''}${score}${pending ? ' · $(question) predict' : ''}`;
+		status.text = `$(debug-step-over) ${s.index + 1}/${s.steps.length} · ${callName(step.func)}${step.event === 'return' ? step.yielded ? ' yielding' : ' returning' : ''}${score}${pending ? ' · $(question) predict' : ''}`;
 		status.show();
 		updatePanel();
 	};
@@ -364,7 +364,7 @@ export function activate(context: vscode.ExtensionContext) {
 			await context.workspaceState.update(WATCHED_KEY, [...watched, recording.nodeId]); // seen without predicting
 		}
 		const attempt = loadRecords(recording.root).filter(r => r.record.test === recording.nodeId).length + 1;
-		const questions = findQuestions(recording.steps, max, lineOf, attempt);
+		const questions = findQuestions(recording.steps, max, lineOf, attempt, selector.split('::').pop());
 		const files = [...new Set(recording.steps.map(step => step.file))];
 		const saved = questions.length ? await newRecord(recording.root, recording.nodeId, files, recording.steps.length, recording.failed, questions.length, watched.includes(recording.nodeId)) : undefined;
 		if (saved && vscode.workspace.getConfiguration('mentor').get<boolean>('aiOffDuringChecks', true)) {
@@ -374,6 +374,9 @@ export function activate(context: vscode.ExtensionContext) {
 		await vscode.commands.executeCommand('setContext', 'mentor.replaying', true);
 		panel.reveal();
 		await show();
+		if (recording.truncated) {
+			void vscode.window.showWarningMessage('Mentor: this test runs a lot of code. Only its first 20,000 steps were recorded, so the replay stops early.');
+		}
 		if (recording.failed && !replayOnly) {
 			const why = session && !unanswered(session) ? pytestErrors(recording.output)[0] : undefined;
 			void vscode.window.showWarningMessage(`Mentor: ${selector} failed${why ? `: ${why}` : ''}. Step through to see how it got there.`, ...(failureStep(recording.steps) >= 0 ? ['Jump to the Failure'] : []))
@@ -584,7 +587,7 @@ export function activate(context: vscode.ExtensionContext) {
 			}
 		}
 		const wrong = answer && !answer.correct && !answer.skipped ? { variable: answer.question.variable, predicted: answer.predicted, actual: answer.question.actual } : undefined;
-		const prompt = explainPrompt(step, numberedSource(step.file, step.line), isPending ? (pending.variable === NEXT_LINE ? `which line runs after line ${pending.line}` : pending.variable === 'return' ? `what ${pending.func}() returns` : `the value of ${pending.variable} after line ${pending.line} runs`) : undefined, wrong);
+		const prompt = explainPrompt(step, numberedSource(step.file, step.line), isPending ? (pending.variable === NEXT_LINE ? `which line runs after line ${pending.line}` : pending.variable === 'return' ? `what ${callName(pending.func)} ${pending.yields ? 'yields next' : 'returns'}` : `the value of ${pending.variable} after line ${pending.line} runs`) : undefined, wrong);
 		const text = await runAi(isPending ? 'Mentor: asking for a hint…' : 'Mentor: asking for an explanation…', prompt);
 		if (text && session === s) {
 			countHelp(s, isPending ? 'hints' : 'explanations');
@@ -639,7 +642,7 @@ export function activate(context: vscode.ExtensionContext) {
 			if (!history) {
 				return undefined;
 			}
-			const markdown = new vscode.MarkdownString(`**${name}** in this call of \`${s.steps[s.index].func}()\`, so far:\n\n`);
+			const markdown = new vscode.MarkdownString(`**${name}** in this call of ${callName(s.steps[s.index].func)}, so far:\n\n`);
 			markdown.appendCodeblock(history.values.slice(-12).map(v => `line ${String(v.line).padEnd(4)} ${v.value}`).join('\n'), 'text');
 			if (valueOrigin(s.steps, s.index, name) >= 0) {
 				markdown.appendMarkdown(`[$(arrow-left) Go back to where it got this value](command:mentor.whereSet?${encodeURIComponent(JSON.stringify([name]))})`);
@@ -789,7 +792,7 @@ function aiProvider(): Provider | 'off' {
 
 function verdictText(a: Answer): string {
 	const q = a.question;
-	const truth = q.variable === NEXT_LINE ? `next: line ${q.actual}` : `${q.variable === 'return' ? 'returns' : `${q.variable} =`} ${q.actual}`;
+	const truth = q.variable === NEXT_LINE ? `next: line ${q.actual}` : `${q.variable === 'return' ? q.yields ? 'yields' : 'returns' : `${q.variable} =`} ${q.actual}`;
 	return a.correct ? `✓ ${truth}` : a.skipped ? `– skipped: ${truth}` : `✗ you said ${a.predicted}: ${truth}`;
 }
 
@@ -805,7 +808,7 @@ function pendingQuestion(s: Session): Question | undefined {
 
 function askText(q: Question): string {
 	return q.variable === NEXT_LINE ? `Which line runs after line ${q.line}?`
-		: q.variable === 'return' ? `What will ${q.func}() return?` : `What will ${q.variable} be after line ${q.line} runs?`;
+		: q.variable === 'return' ? `What will ${callName(q.func)} ${q.yields ? 'yield next' : 'return'}?` : `What will ${q.variable} be after line ${q.line} runs?`;
 }
 
 /** Keeps a long value from pushing the rest off screen; the hover shows it in full. */

@@ -18,6 +18,8 @@ export interface Recording {
 	steps: Step[];
 	/** The test failed or errored; the steps show what ran up to that point. */
 	failed: boolean;
+	/** The run hit the recorder's step limit, so the end is missing. */
+	truncated: boolean;
 	output: string;
 }
 
@@ -74,7 +76,7 @@ export async function recordTest(context: vscode.ExtensionContext, uri: vscode.U
 	}
 	// A failing test is still worth replaying: it shows how the code got to the failure
 	const failed = !!result.err;
-	return { root, nodeId, uri, selector, steps, failed, output: result.output };
+	return { root, nodeId, uri, selector, steps, failed, truncated: result.output.includes('mentor: trace truncated'), output: result.output };
 }
 
 /** The Python that runs the project's tests: our setting, then the Python add-on's, then a venv in the project, then python3. */

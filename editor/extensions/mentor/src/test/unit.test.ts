@@ -3,7 +3,7 @@
 import * as assert from 'assert';
 import { test } from 'node:test';
 import { explainPrompt, parseTour, redact } from '../prompts';
-import { NEXT_LINE, Step, branchKindOf, callStack, callVisuals, changes, compareRuns, matchingStep, testsInTerminalLine, unrunLines, valueHistory, valueOrigin, findQuestions, inlineValues, isCorrect, loopBlock, testAt } from '../trace';
+import { NEXT_LINE, Step, branchKindOf, callName, callStack, callVisuals, changes, compareRuns, matchingStep, testsInTerminalLine, unrunLines, valueHistory, valueOrigin, findQuestions, inlineValues, isCorrect, loopBlock, testAt } from '../trace';
 
 function step(line: number, locals: Record<string, string>, extra: Partial<Step> = {}): Step {
 	return { file: 'f.py', line, func: 'f', event: 'line', locals, frame: 1, depth: 0, def_line: 1, caller: null, ...extra };
@@ -181,4 +181,11 @@ test('a second attempt at the same test asks different questions when there are 
 	assert.deepStrictEqual(first, [10, 16, 22]);
 	assert.notDeepStrictEqual(second, first);
 	assert.strictEqual(second.length, 3);
+});
+
+test('questions come from the test itself before its fixtures, and calls get readable names', () => {
+	const fixture = Array.from({ length: 6 }, (_, i) => step(i + 1, { v: String(i) }, { func: 'stock', frame: 1 }));
+	const body = Array.from({ length: 6 }, (_, i) => step(i + 20, { w: String(i) }, { func: 'test_it', frame: 2 }));
+	assert.ok(findQuestions([...fixture, ...body], 3, undefined, 1, 'test_it').every(q => q.func === 'test_it'));
+	assert.deepStrictEqual([callName('add'), callName('<genexpr>')], ['add()', 'a generator expression']);
 });

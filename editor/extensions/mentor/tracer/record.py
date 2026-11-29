@@ -4,11 +4,14 @@ Usage (cwd = project root):  python record.py OUT.jsonl NODE_ID
 Each step: {"file", "line", "func", "event": "line"|"return", "locals": {name: repr},
 "frame": id of this function call, "depth": nesting among recorded calls, "def_line": where the function starts,
 "caller": {"file", "line"} of the recorded call site, if any}.
-A "return" step has locals["return"], or "raised": "ErrorType: message" when the call ended in an exception.
+A "return" step has locals["return"], or "raised": "ErrorType: message" when the call ended in an exception,
+and "yielded": true when a generator handed out a value (and will carry on later).
+In methods, the attributes of `self` are recorded too, as "self.name" (up to 12), so changes to an object show.
 "line" steps show variable values *before* that line runs, like a debugger.
 """
 import json
 import os
+import re
 import reprlib
 import sys
 
@@ -21,12 +24,28 @@ _repr.maxlevel, _repr.maxlist, _repr.maxtuple, _repr.maxset, _repr.maxdict = 3, 
 _repr.maxstring, _repr.maxother, _repr.maxlong = MAX_REPR, MAX_REPR, 60
 
 
+_ADDRESS = re.compile(r" (object )?at 0x[0-9a-fA-F]+>")
+
+
 def safe_repr(value):
     try:
         text = _repr.repr(value)
     except Exception as e:  # user objects can have broken __repr__
         text = f"<repr failed: {type(e).__name__}>"
+    # Memory addresses change every run and mean nothing to a reader: "<Stock object at 0x10a>" becomes "<Stock object>"
+    text = _ADDRESS.sub(" object>", text)
     return text if len(text) <= MAX_REPR else text[: MAX_REPR - 1] + "…"
+
+
+def frame_values(frame):
+    # pytest's assertion rewriting adds "@py_assert" locals; hide them.
+    values = {k: safe_repr(v) for k, v in frame.f_locals.items() if not k.startswith("@")}
+    me = frame.f_locals.get("self")
+    attributes = getattr(me, "__dict__", None) if me is not None else None
+    if isinstance(attributes, dict):
+        for k, v in list(attributes.items())[:12]:
+            values[f"self.{k}"] = safe_repr(v)
+    return values
 
 
 class Recorder:
@@ -70,11 +89,10 @@ class Recorder:
         caller = {"file": self.path(back.f_code), "line": back.f_lineno} if parent else None
         self.frames[frame] = (self.calls, parent[1] + 1 if parent else 0, caller)
 
-    def step(self, frame, event, line=None, returned=None, raised=None):
+    def step(self, frame, event, line=None, returned=None, raised=None, yielded=False):
         if self.full or frame not in self.frames:
             return
-        # pytest's assertion rewriting adds "@py_assert" locals; hide them.
-        local_vars = {k: safe_repr(v) for k, v in frame.f_locals.items() if not k.startswith("@")}
+        local_vars = frame_values(frame)
         call_id, depth, caller = self.frames[frame]
         step = {
             "file": self.path(frame.f_code),
@@ -92,6 +110,8 @@ class Recorder:
                 step["raised"] = f"{type(raised).__name__}: {raised}"[:MAX_REPR]
             else:
                 local_vars["return"] = safe_repr(returned)  # "return" can't be a variable name, so no clash
+                if yielded:
+                    step["yielded"] = True
             del self.frames[frame]
         self.steps.append(step)
 
@@ -141,7 +161,7 @@ def trace_with_monitoring(rec, run):
     mon.register_callback(tool, E.PY_RESUME, on_start)  # a generator picking up again counts as a new call
     mon.register_callback(tool, E.LINE, on_line)
     mon.register_callback(tool, E.PY_RETURN, on_return)
-    mon.register_callback(tool, E.PY_YIELD, on_return)
+    mon.register_callback(tool, E.PY_YIELD, lambda code, offset, value: rec.step(sys._getframe(1), "return", returned=value, yielded=True))
     mon.register_callback(tool, E.PY_UNWIND, on_unwind)
     mon.set_events(tool, E.PY_START | E.PY_RESUME | E.PY_UNWIND)
     try:
@@ -169,8 +189,10 @@ def trace_with_settrace(rec, run):
             pending[frame] = arg[1]
         elif event == "return":
             raised = pending.pop(frame, None)
-            # settrace reports a return of None both for "return None" and for an exception leaving the frame
-            rec.step(frame, "return", returned=arg, raised=raised if arg is None else None)
+            # settrace reports a return of None both for "return None" and for an exception leaving the frame.
+            # shortcut: a generator's "return" with a value is taken as a yield; a generator returning a value (rare) is mislabelled
+            generator = frame.f_code.co_flags & 0x20
+            rec.step(frame, "return", returned=arg, raised=raised if arg is None else None, yielded=bool(generator and arg is not None))
         return local_trace
 
     def global_trace(frame, event, arg):

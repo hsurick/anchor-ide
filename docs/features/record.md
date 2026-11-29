@@ -10,5 +10,8 @@
 - Python 3.12+ uses `sys.monitoring`, which only fires events for project code. Older Pythons fall back to `sys.settrace`. Set `MENTOR_SETTRACE=1` to force the fallback.
 - Speed, measured 2026-11-30 on a test that parses 60,000 lines: 0.24 s plain pytest, 0.6 s recorded (2.5x). The first build took 4.3 s (17x): most of that was `repr()` of big lists, now cut short as they're built.
 - A call that ends in an exception gets `"raised": "ZeroDivisionError: division by zero"` instead of a return value.
-- Each time a generator resumes counts as a new call.
+- Each time a generator resumes counts as a new call; a value it hands out is marked `"yielded": true`.
+- In methods, the attributes of `self` are recorded too (`self.items`, up to 12), so changes to an object show beside the code and can be asked about.
+- Memory addresses are dropped: `<Stock object at 0x10a>` is recorded as `<Stock object>`.
+- A run that hits the step limit says so when the replay starts.
 - At most 20,000 steps and 120 characters per value.
