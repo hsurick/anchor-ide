@@ -13,7 +13,7 @@ import { Provider, ask as askAi } from './ai';
 import { explainPrompt, numberedSource, parseTour, tourPrompt } from './prompts';
 import { historyMarkdown, loadRecords, newRecord, saveRecord, SessionRecord, totals } from './record';
 import { MentorPanel, PanelState } from './panel';
-import { Block, NEXT_LINE, Question, Step, branchKindOf, callStack, callVisuals, changes, compareRuns, failureStep, matchingStep, pytestErrors, testsInTerminalLine, unrunLines, valueHistory, valueOrigin, findQuestions, loopBlock, inlineValues, isCorrect, nextInFrame, stepOut, testAt, testSelectors } from './trace';
+import { Block, NEXT_LINE, Question, Step, callStack, callVisuals, changes, compareRuns, failureStep, matchingStep, pytestErrors, testsInTerminalLine, unrunLines, valueHistory, valueOrigin, findQuestions, loopBlock, inlineValues, isCorrect, nextInFrame, stepOut, testAt, testSelectors } from './trace';
 
 interface Answer {
 	question: Question;
@@ -32,6 +32,8 @@ interface Session {
 	saved?: { file: string; record: SessionRecord };
 	/** After "Record Again": how this run differs from the one before the edit. */
 	comparison?: string;
+	/** Call depth over the run, squeezed into at most 300 columns, for the panel's timeline. */
+	timelineDepths?: number[];
 	/** Dim the lines this run never reached. */
 	showUnrun?: boolean;
 	/** Offered "Record Again" already after a save in this session. */
@@ -100,6 +102,16 @@ export function activate(context: vscode.ExtensionContext) {
 			narration: pending && !/^(Hint|Why): /.test(s.narration.get(s.index) ?? '') ? undefined : s.narration.get(s.index),
 			canExplain: aiProvider() !== 'off',
 			comparison: s.comparison,
+			timeline: {
+				depths: s.timelineDepths ??= bucketDepths(s.steps),
+				marks: [
+					...[...s.questions.values()].map(q => {
+						const a = s.answers.get(q.index);
+						return { index: q.index, kind: !a ? 'question' : a.correct ? 'right' : 'wrong' };
+					}),
+					...(s.recording.failed && failureStep(s.steps) >= 0 ? [{ index: failureStep(s.steps), kind: 'failure' }] : []),
+				],
+			},
 			stack: callStack(s.steps, s.index).map(c => ({ func: c.func, file: path.basename(c.file), line: c.line, index: c.index })),
 		};
 		panel.update(panelState);
@@ -332,7 +344,7 @@ export function activate(context: vscode.ExtensionContext) {
 			}
 			return sources.get(file)![line - 1];
 		};
-		const questions = findQuestions(recording.steps, max, (file, line) => branchKindOf(lineOf(file, line)));
+		const questions = findQuestions(recording.steps, max, lineOf);
 		const files = [...new Set(recording.steps.map(step => step.file))];
 		const saved = questions.length ? await newRecord(recording.root, recording.nodeId, files, recording.steps.length, recording.failed, questions.length) : undefined;
 		if (saved && vscode.workspace.getConfiguration('mentor').get<boolean>('aiOffDuringChecks', true)) {
@@ -709,6 +721,17 @@ export function activate(context: vscode.ExtensionContext) {
 			answers: [...session.answers.values()].map(a => ({ variable: a.question.variable, predicted: a.predicted, actual: a.question.actual, correct: a.correct })),
 		},
 	};
+}
+
+/** The deepest call in each of up to 300 equal slices of the run. */
+function bucketDepths(steps: Step[]): number[] {
+	const columns = Math.min(300, steps.length);
+	const depths = new Array<number>(columns).fill(0);
+	steps.forEach((step, i) => {
+		const column = Math.floor((i * columns) / steps.length);
+		depths[column] = Math.max(depths[column], step.depth);
+	});
+	return depths;
 }
 
 /** Lines of `file` inside the functions this run called that the run never reached. */

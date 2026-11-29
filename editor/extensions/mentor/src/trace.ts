@@ -141,7 +141,7 @@ function guessable(value: string): boolean {
  * Picks up to `max` steps where running the line changes exactly one value, so the question has one factual answer.
  * Spread across the run, at most one per line of code, so the session isn't five passes of the same loop.
  */
-export function findQuestions(steps: Step[], max: number, branchKind?: (file: string, line: number) => 'if' | 'loop' | undefined): Question[] {
+export function findQuestions(steps: Step[], max: number, sourceLine?: (file: string, line: number) => string | undefined): Question[] {
 	const candidates: Question[] = [];
 	const branches: Question[] = [];
 	steps.forEach((step, index) => {
@@ -154,14 +154,15 @@ export function findQuestions(steps: Step[], max: number, branchKind?: (file: st
 			return;
 		}
 		// Control flow: where an `if` goes, or where a loop goes when it ends (going into the body is no puzzle)
-		const kind = branchKind?.(step.file, step.line);
+		const text = sourceLine?.(step.file, step.line);
+		const kind = branchKindOf(text);
 		if (after.event === 'line' && after.line !== step.line && (kind === 'if' || kind === 'loop' && after.line > step.line + 1)) {
 			branches.push({ index, file: step.file, line: step.line, func: step.func, frame: step.frame, variable: NEXT_LINE, actual: String(after.line) });
 		}
 		const names = new Set([...Object.keys(step.locals), ...Object.keys(after.locals)]);
 		const changed = [...names].filter(name => after.locals[name] !== step.locals[name]); // a deleted name counts as a change
 		// A function that returns nothing makes a pointless question
-		if (changed.length === 1 && changed[0] in after.locals && guessable(after.locals[changed[0]]) && !(changed[0] === 'return' && after.locals.return === 'None')) {
+		if (changed.length === 1 && changed[0] in after.locals && guessable(after.locals[changed[0]]) && !(changed[0] === 'return' && after.locals.return === 'None') && !copiesALiteral(text, after.locals[changed[0]])) {
 			candidates.push({ index, file: step.file, line: step.line, func: step.func, frame: step.frame, variable: changed[0], actual: after.locals[changed[0]] });
 		}
 	});
@@ -187,6 +188,12 @@ function pickValues(candidates: Question[], max: number): Question[] {
 	}
 	const repeats = spread(candidates.filter(q => !fresh.includes(q)), max - fresh.length);
 	return [...fresh, ...repeats].sort((a, b) => a.index - b.index);
+}
+
+/** `total = 0`: the answer is written on the line, so asking for it tests nothing. */
+function copiesALiteral(text: string | undefined, actual: string): boolean {
+	const m = /^\s*[A-Za-z_]\w*\s*=\s*(?<value>[^=].*?)\s*(#.*)?$/.exec(text ?? '');
+	return !!m && isCorrect(m.groups!.value, actual);
 }
 
 /** Forgiving comparison: `6` matches `6.0`, `hi` matches `'hi'`, `true` matches `True`, `[1,2]` matches `[1, 2]`. */

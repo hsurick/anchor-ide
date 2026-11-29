@@ -88,7 +88,7 @@ export async function run(): Promise<void> {
 	result.saved = {
 		test: saved.test, questions: saved.questions, answered: saved.answered, correct: saved.correct, skipped: saved.skipped,
 		firstAnswer: saved.answers[0], codeFiles: Object.keys(saved.code).sort(), testFailed: saved.testFailed,
-		summary: (await vscode.commands.executeCommand<string>('mentor.copySummary', recordFile))?.split('\n').filter(l => /^Predicted|^\| `calc.py:6`/.test(l)),
+		summary: (await vscode.commands.executeCommand<string>('mentor.copySummary', recordFile))?.split('\n').filter(l => /^Predicted|^\| `calc.py:7`/.test(l)),
 		clipboardMatches: (await vscode.env.clipboard.readText()).startsWith('### Code Mentor'),
 		gitIgnored: fs.readFileSync(path.join(root, '.mentor', 'records', '.gitignore'), 'utf8').includes('*'),
 	};
@@ -162,6 +162,7 @@ export async function run(): Promise<void> {
 		await vscode.commands.executeCommand('mentor.stop');
 	}
 
+	console.log('mentor smoke result:', JSON.stringify(result)); // to update the expectations below
 	assert.deepStrictEqual(result, {
 		appName: 'Code Mentor',
 		store: 'https://open-vsx.org/vscode/gallery',
@@ -199,11 +200,11 @@ export async function run(): Promise<void> {
 			outJumpsStopAtQuestions: '1:running_total:6',
 			questions: 5,
 			answers: [
-				{ variable: 'total', predicted: '999', actual: '0', correct: false },
-				{ variable: 'x', predicted: '1', actual: '1', correct: true },
+				{ variable: 'x', predicted: '999', actual: '1', correct: false },
 				{ variable: 'total', predicted: '1', actual: '1', correct: true },
 				{ variable: 'return', predicted: '1', actual: '1', correct: true },
 				{ variable: 'next line', predicted: '9', actual: '9', correct: true }, // where the loop goes when it ends
+				{ variable: 'return', predicted: '6', actual: '6', correct: true },
 			],
 		},
 		verdictShownInsideTheCall: true,
@@ -220,11 +221,11 @@ export async function run(): Promise<void> {
 		...(process.env.MENTOR_SMOKE_ONLINE ? { online: { hint: true, hintKeepsTheAnswer: true, why: true, whyKeepsTheFuture: true, tourAddedMoments: true } } : {}),
 		saved: {
 			test: 'test_calc.py::test_running_total', questions: 5, answered: 5, correct: 4, skipped: 0,
-			firstAnswer: { file: 'calc.py', line: 6, variable: 'total', predicted: '999', actual: '0', correct: false, skipped: false },
+			firstAnswer: { file: 'calc.py', line: 7, variable: 'x', predicted: '999', actual: '1', correct: false, skipped: false },
 			codeFiles: ['calc.py', 'test_calc.py'], testFailed: false, gitIgnored: true,
 			summary: [
 				'Predicted **4 of 5** values correctly before seeing them, with editor AI switched off. Answers were checked against a recording of the test run, not by AI.',
-				'| `calc.py:6` | `total` | `999` | `0` | ❌ wrong |',
+				'| `calc.py:7` | `x` | `999` | `1` | ❌ wrong |',
 			],
 			clipboardMatches: true,
 		},

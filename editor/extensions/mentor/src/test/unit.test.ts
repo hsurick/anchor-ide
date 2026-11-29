@@ -153,9 +153,14 @@ test('lines this run never reached, inside the functions it called', () => {
 
 test('control-flow questions: where an if goes, and where a loop goes when it ends', () => {
 	// for on 3, body on 4, after the loop on 5
-	const kinds = (file: string, line: number) => line === 3 ? 'loop' as const : undefined;
-	const asked = findQuestions(loop, 6, kinds).filter(q => q.variable === NEXT_LINE).map(q => `${q.line}->${q.actual}`);
+	const source = (_file: string, line: number) => line === 3 ? 'for x in xs:' : undefined;
+	const asked = findQuestions(loop, 6, source).filter(q => q.variable === NEXT_LINE).map(q => `${q.line}->${q.actual}`);
 	assert.deepStrictEqual(asked, ['3->5']);
 	assert.deepStrictEqual([branchKindOf('    elif x:'), branchKindOf('while True:'), branchKindOf('format(x)'), branchKindOf(undefined)], ['if', 'loop', undefined, undefined]);
 	assert.ok(isCorrect('line 5', '5') && isCorrect('5', '5') && !isCorrect('line 4', '5'));
+});
+
+test('no questions whose answer is written on the line', () => {
+	const source = (_file: string, line: number) => ({ 2: '    total = 0  # start', 3: 'for x in xs:', 4: '    total += x' } as Record<number, string>)[line];
+	assert.deepStrictEqual(findQuestions(loop, 10, source).map(q => `${q.line}:${q.variable}`), ['3:x', '4:total', '3:x', '4:total', '3:next line', '5:return']);
 });

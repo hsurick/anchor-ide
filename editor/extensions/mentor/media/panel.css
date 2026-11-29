@@ -30,3 +30,9 @@ td.arrow { width: 1.5em; color: var(--vscode-descriptionForeground); }
 .failure { border-left: 3px solid var(--vscode-errorForeground); background: var(--vscode-inputValidation-errorBackground); padding: 6px 10px; margin: 10px 0; }
 .failure .q { font-weight: 600; margin-bottom: 4px; }
 .failure .mono { white-space: pre-wrap; overflow-wrap: anywhere; }
+svg.timeline { width: 100%; height: auto; margin: 8px 0 0; cursor: pointer; display: block; }
+svg.timeline .depth { fill: var(--vscode-editorCodeLens-foreground); opacity: .35; }
+svg.timeline .now { stroke: var(--vscode-textLink-foreground); stroke-width: 1.5; }
+svg.timeline .mark.question { fill: var(--vscode-editorWarning-foreground); }
+svg.timeline .mark.right { fill: var(--vscode-testing-iconPassed); }
+svg.timeline .mark.wrong, svg.timeline .mark.failure { fill: var(--vscode-testing-iconFailed); }

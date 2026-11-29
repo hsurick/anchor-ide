@@ -40,11 +40,57 @@
 		return t;
 	}
 
+	// The shape of the run: call depth across it, with questions, answers and the failure marked. Click to jump.
+	function timeline(s) {
+		const NS = 'http://www.w3.org/2000/svg';
+		const { depths, marks } = s.timeline;
+		const width = 300, rowHeight = 6, maxDepth = Math.max(1, ...depths), height = (maxDepth + 1) * rowHeight + 10;
+		const svg = document.createElementNS(NS, 'svg');
+		svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
+		svg.setAttribute('class', 'timeline');
+		svg.setAttribute('role', 'img');
+		svg.setAttribute('aria-label', 'The run, from start to end: how deep the calls go. Click to go to that point.');
+		const x = index => (index / Math.max(1, s.total - 1)) * (width - 4) + 2;
+		const columnWidth = (width - 4) / depths.length;
+		depths.forEach((depth, i) => {
+			const bar = document.createElementNS(NS, 'rect');
+			bar.setAttribute('x', String(2 + i * columnWidth));
+			bar.setAttribute('width', String(Math.max(1, columnWidth)));
+			bar.setAttribute('y', String(height - 4 - (depth + 1) * rowHeight));
+			bar.setAttribute('height', String((depth + 1) * rowHeight));
+			bar.setAttribute('class', 'depth');
+			svg.appendChild(bar);
+		});
+		for (const mark of marks) {
+			const dot = document.createElementNS(NS, 'circle');
+			dot.setAttribute('cx', String(x(mark.index)));
+			dot.setAttribute('cy', '4');
+			dot.setAttribute('r', '2.5');
+			dot.setAttribute('class', `mark ${mark.kind}`);
+			svg.appendChild(dot);
+		}
+		const now = document.createElementNS(NS, 'line');
+		now.setAttribute('x1', String(x(s.index)));
+		now.setAttribute('x2', String(x(s.index)));
+		now.setAttribute('y1', '0');
+		now.setAttribute('y2', String(height));
+		now.setAttribute('class', 'now');
+		svg.appendChild(now);
+		svg.addEventListener('click', event => {
+			const box = svg.getBoundingClientRect();
+			send('goto', { index: Math.round(((event.clientX - box.left) / box.width) * (s.total - 1)) });
+		});
+		return svg;
+	}
+
 	function render(s) {
 		if (!s || !s.test) { idle(s); return; }
 		const parts = [];
 		parts.push(el('div', { class: 'position', text: s.test }));
 		parts.push(el('div', { class: 'muted', text: `Step ${s.index + 1} of ${s.total} · ${s.func}() · ${s.file}:${s.line}${s.event === 'return' ? ' · returning' : ''}` }));
+		if (s.timeline) {
+			parts.push(timeline(s));
+		}
 		const slider = el('input', { type: 'range', min: '0', max: String(s.total - 1), value: String(s.index), 'aria-label': 'Step' });
 		slider.addEventListener('change', () => send('goto', { index: Number(slider.value) }));
 		parts.push(slider);
