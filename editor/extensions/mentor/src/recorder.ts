@@ -27,7 +27,7 @@ const TIMEOUT_MS = 120_000;
 // pytest prints captured output for failing tests; a chatty test must not hit the limit and get killed mid-run
 const MAX_OUTPUT = 64 * 1024 * 1024;
 /** The recording in progress: a new replay stops it, so two test runs never overlap. */
-let running: { kill: () => void } | undefined;
+let running: { kill: () => void; exited: Promise<void> } | undefined;
 
 /** Records `selector` (pytest's name for a test in `uri`). Says what went wrong and returns undefined if nothing was recorded. */
 export async function recordTest(context: vscode.ExtensionContext, uri: vscode.Uri, selector: string): Promise<Recording | undefined> {
@@ -48,10 +48,15 @@ export async function recordTest(context: vscode.ExtensionContext, uri: vscode.U
 	const python = pythonPath(folder, uri.fsPath);
 
 	let cancelled = false;
+	// A test still running from an earlier replay is stopped, and this one waits for it to exit (at most 5 seconds)
+	if (running) {
+		const previous = running;
+		previous.kill();
+		await Promise.race([previous.exited, new Promise(resolve => setTimeout(resolve, 5000))]);
+	}
 	const result = await vscode.window.withProgress(
 		{ location: vscode.ProgressLocation.Notification, title: `Mentor: recording ${selector}…`, cancellable: true },
 		(_progress, token) => new Promise<{ err: ExecFileException | null; output: string }>(resolve => {
-			running?.kill();
 			const child = execFile(python, [tracer, out, nodeId], { cwd: root, maxBuffer: MAX_OUTPUT, timeout: TIMEOUT_MS },
 				(err, stdout, stderr) => {
 					if (running === stop) {
@@ -59,7 +64,7 @@ export async function recordTest(context: vscode.ExtensionContext, uri: vscode.U
 					}
 					resolve({ err, output: `${stdout}\n${stderr}`.trim() });
 				});
-			const stop = { kill: () => { cancelled = true; child.kill(); } };
+			const stop = { kill: () => { cancelled = true; child.kill(); }, exited: new Promise<void>(done => child.once('exit', () => done())) };
 			running = stop;
 			token.onCancellationRequested(() => {
 				stop.kill();
