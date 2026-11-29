@@ -112,3 +112,74 @@ export function inlineValues(steps: Step[], index: number): { line: number; text
 		{ line: step.line, text: (step.event === 'return' ? '↩ ' : '') + describeValues(step), current: true },
 	];
 }
+
+/** A prediction to ask for while step `index` is on screen. The answer comes from the recording, never from a model. */
+export interface Question {
+	index: number;
+	file: string;
+	line: number;
+	func: string;
+	frame: number;
+	/** Variable name, or 'return' for the function's return value. */
+	variable: string;
+	actual: string;
+}
+
+/** Values that make unfair questions: cut short, or printed with a memory address. */
+function guessable(value: string): boolean {
+	return !/…|\.\.\.|<.* at 0x[0-9a-f]+>|^<repr failed/.test(value);
+}
+
+/**
+ * Picks up to `max` steps where running the line changes exactly one value, so the question has one factual answer.
+ * Spread across the run, at most one per line of code, so the session isn't five passes of the same loop.
+ */
+export function findQuestions(steps: Step[], max: number): Question[] {
+	const candidates: Question[] = [];
+	steps.forEach((step, index) => {
+		const next = step.event === 'line' ? nextInFrame(steps, index) : -1;
+		if (next === -1) {
+			return;
+		}
+		const after = steps[next];
+		if (after.raised) {
+			return;
+		}
+		const changed = Object.keys(after.locals).filter(name => after.locals[name] !== step.locals[name]);
+		// A function that returns nothing makes a pointless question
+		if (changed.length === 1 && guessable(after.locals[changed[0]]) && !(changed[0] === 'return' && after.locals.return === 'None')) {
+			candidates.push({ index, file: step.file, line: step.line, func: step.func, frame: step.frame, variable: changed[0], actual: after.locals[changed[0]] });
+		}
+	});
+	// Prefer the first time each line is asked about, then fill up with repeats if there aren't enough distinct lines
+	const seen = new Set<string>();
+	const fresh = candidates.filter(q => !seen.has(`${q.file}:${q.line}`) && !!seen.add(`${q.file}:${q.line}`));
+	const spread = (pool: Question[], count: number) => pool.length <= count ? pool : Array.from({ length: count }, (_, i) => pool[Math.floor((i * pool.length) / count)]);
+	if (fresh.length >= max) {
+		return spread(fresh, max);
+	}
+	const repeats = spread(candidates.filter(q => !fresh.includes(q)), max - fresh.length);
+	return [...fresh, ...repeats].sort((a, b) => a.index - b.index);
+}
+
+/** Forgiving comparison: `6` matches `6.0`, `hi` matches `'hi'`, `true` matches `True`, `[1,2]` matches `[1, 2]`. */
+export function isCorrect(predicted: string, actual: string): boolean {
+	const p = predicted.trim();
+	if (p === actual) {
+		return true;
+	}
+	const unquote = (text: string) => text.replace(/^(['"])(.*)\1$/, '$2');
+	if (unquote(p) === unquote(actual)) {
+		return true;
+	}
+	const decimal = /^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i;
+	if (decimal.test(p) && decimal.test(actual.trim()) && Number(p) === Number(actual)) {
+		return true;
+	}
+	// Spacing doesn't matter outside strings: [1,2] is [1, 2]. Single and double quotes are the same in Python.
+	const squash = (text: string) => text.replace(/"/g, '\'').replace(/\s+(?=(?:[^']*'[^']*')*[^']*$)/g, '');
+	if (squash(p) === squash(actual)) {
+		return true;
+	}
+	return ['True', 'False', 'None'].includes(actual) && p.toLowerCase() === actual.toLowerCase();
+}

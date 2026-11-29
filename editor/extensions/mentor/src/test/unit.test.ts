@@ -2,7 +2,7 @@
 
 import * as assert from 'assert';
 import { test } from 'node:test';
-import { Step, inlineValues, testAt } from '../trace';
+import { Step, findQuestions, inlineValues, isCorrect, testAt } from '../trace';
 
 function step(line: number, locals: Record<string, string>, extra: Partial<Step> = {}): Step {
 	return { file: 'f.py', line, func: 'f', event: 'line', locals, frame: 1, depth: 0, def_line: 1, caller: null, ...extra };
@@ -35,4 +35,21 @@ test('the test at the cursor is the one whose body holds it', () => {
 	const source = ['def test_a():', '    x = 1', '', '    assert x', 'def helper():', '    pass', 'class TestB:', '    def test_c(self):', '        pass', '    other = 1'].join('\n');
 	assert.deepStrictEqual([0, 1, 2, 3, 4, 5, 7, 8, 9].map(line => testAt(source, line)),
 		['test_a', 'test_a', 'test_a', 'test_a', undefined, undefined, 'TestB::test_c', 'TestB::test_c', undefined]);
+});
+
+test('questions have one factual answer and are spread over different lines', () => {
+	const asked = findQuestions(loop, 5).map(q => `${q.line}:${q.variable}=${q.actual}`);
+	assert.deepStrictEqual(asked, ['2:total=0', '3:x=1', '4:total=1', '3:x=2', '5:return=3']);
+	assert.deepStrictEqual(findQuestions(loop, 2).map(q => q.line), [2, 4]);
+	const unfair = [step(1, {}), step(2, { o: '<Foo object at 0x10a>' }), step(3, { o: '<Foo object at 0x10a>', big: '[0, 1, 2, ...]' }), step(4, {})];
+	assert.deepStrictEqual(findQuestions(unfair, 5), []);
+});
+
+test('answers are compared the forgiving way', () => {
+	const pairs: [string, string, boolean][] = [
+		['6', '6', true], [' 6.0 ', '6', true], ['hi', "'hi'", true], ['"hi"', "'hi'", true], ['true', 'True', true],
+		['[1,2]', '[1, 2]', true], ["{'a':1}", "{'a': 1}", true], ["'a b'", "'ab'", false], ['7', '6', false], ['', '0', false],
+		['none', 'None', true], ['0x10', '16', false],
+	];
+	assert.deepStrictEqual(pairs.map(([p, a]) => isCorrect(p, a)), pairs.map(([, , ok]) => ok));
 });

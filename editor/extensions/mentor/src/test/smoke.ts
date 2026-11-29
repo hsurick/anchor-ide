@@ -36,6 +36,7 @@ export async function run(): Promise<void> {
 	await vscode.workspace.openTextDocument(testFile);
 	const lenses = await vscode.commands.executeCommand<vscode.CodeLens[]>('vscode.executeCodeLensProvider', testFile);
 	result.lenses = lenses.filter(l => l.command?.command === 'mentor.record').map(l => l.command!.arguments![1]);
+	await vscode.workspace.getConfiguration('mentor').update('questionsPerSession', 0, vscode.ConfigurationTarget.Global);
 	await vscode.commands.executeCommand('mentor.record', testFile, 'test_running_total');
 	result.replay = {
 		start: at(),
@@ -48,6 +49,18 @@ export async function run(): Promise<void> {
 		pastTheEnd: await run('mentor.next', 'mentor.next', 'mentor.next'),
 		stopped: await run('mentor.stop'),
 	};
+
+	// 2.4 Predict before reveal: every question answered, the first one wrong on purpose
+	await vscode.workspace.getConfiguration('mentor').update('questionsPerSession', 5, vscode.ConfigurationTarget.Global);
+	await vscode.commands.executeCommand('mentor.record', testFile, 'test_running_total');
+	const outJumpsStopAtQuestions = await run('mentor.out');
+	let wrongOnce = false;
+	for (let i = 0; i < 100 && api.state() && api.state().index < api.state().steps - 1; i++) {
+		const pending = api.state().pending;
+		await vscode.commands.executeCommand('mentor.next', pending === undefined ? undefined : wrongOnce ? pending : (wrongOnce = true, '999'));
+	}
+	result.predict = { outJumpsStopAtQuestions, questions: api.state().questions, answers: api.state().answers };
+	await vscode.commands.executeCommand('mentor.stop');
 
 	assert.deepStrictEqual(result, {
 		appName: 'Code Mentor',
@@ -65,6 +78,17 @@ export async function run(): Promise<void> {
 			valuesAtTheLastLoopCheck: ['6: → total = 0', '8: → total = 6', '7: xs = [1, 2, 3], total = 6, x = 3'],
 			pastTheEnd: '17:test_running_total:5r',
 			stopped: undefined,
+		},
+		predict: {
+			outJumpsStopAtQuestions: '1:running_total:6',
+			questions: 5,
+			answers: [
+				{ variable: 'total', predicted: '999', actual: '0', correct: false },
+				{ variable: 'x', predicted: '1', actual: '1', correct: true },
+				{ variable: 'total', predicted: '1', actual: '1', correct: true },
+				{ variable: 'return', predicted: '1', actual: '1', correct: true },
+				{ variable: 'return', predicted: '6', actual: '6', correct: true },
+			],
 		},
 	});
 }

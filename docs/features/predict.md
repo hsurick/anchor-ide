@@ -1,0 +1,11 @@
+# Predict before reveal
+
+**What the user sees:** when a replay reaches a line worth asking about, the line ends with a yellow question, for example `❓ What will total be after line 8 runs? (Alt+] to answer)`, and the status bar says "predict". Going forward asks for a prediction in a box at the top; an empty answer skips, Esc stays on the line to keep looking. Once past the line, it shows `✓ total = 1` in green or `✗ you said 999: total = 0` in red. Stopping says how many were right.
+
+Moving forward never skips past an unanswered question: "next line in this call" and "finish this call" stop at the question first.
+
+Questions are lines where running the line changes exactly one value, so there is one factual answer from the recording. Up to `mentor.questionsPerSession` (default 5) per run, spread over the run and over different lines. Values that were cut short or that print a memory address aren't asked. Answers are compared the forgiving way: `6.0` is `6`, `hi` is `'hi'`, `[1,2]` is `[1, 2]`, `true` is `True`.
+
+**How to check:** `extensions/mentor/test.sh`: unit tests for picking questions and comparing answers; the smoke test answers a whole session on the sample, the first answer wrong on purpose.
+
+**Where the code is:** `findQuestions` and `isCorrect` in `editor/extensions/mentor/src/trace.ts`; asking and the ✓/✗ marks in `src/extension.ts`.

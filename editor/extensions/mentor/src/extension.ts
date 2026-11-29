@@ -6,12 +6,21 @@
 import * as vscode from 'vscode';
 import * as path from 'path';
 import { recordTest, Recording } from './recorder';
-import { Step, inlineValues, nextInFrame, stepOut, testAt, testSelectors } from './trace';
+import { Question, Step, findQuestions, inlineValues, isCorrect, nextInFrame, stepOut, testAt, testSelectors } from './trace';
+
+interface Answer {
+	question: Question;
+	predicted: string;
+	correct: boolean;
+	skipped: boolean;
+}
 
 interface Session {
 	recording: Recording;
 	steps: Step[];
 	index: number;
+	questions: Map<number, Question>;
+	answers: Map<number, Answer>;
 }
 
 export function activate(context: vscode.ExtensionContext) {
@@ -30,6 +39,15 @@ export function activate(context: vscode.ExtensionContext) {
 	const trailDeco = vscode.window.createTextEditorDecorationType({
 		after: { color: new vscode.ThemeColor('editorCodeLens.foreground'), margin: '0 0 0 2em', fontStyle: 'italic' },
 	});
+	const rightDeco = vscode.window.createTextEditorDecorationType({
+		after: { color: new vscode.ThemeColor('testing.iconPassed'), margin: '0 0 0 2em' },
+	});
+	const wrongDeco = vscode.window.createTextEditorDecorationType({
+		after: { color: new vscode.ThemeColor('testing.iconFailed'), margin: '0 0 0 2em' },
+	});
+	const askDeco = vscode.window.createTextEditorDecorationType({
+		after: { color: new vscode.ThemeColor('editorWarning.foreground'), margin: '0 0 0 1em', fontWeight: 'bold' },
+	});
 	const status = vscode.window.createStatusBarItem('mentor.position', vscode.StatusBarAlignment.Left, 1000);
 	status.name = 'Mentor Replay';
 	status.command = 'mentor.next';
@@ -40,6 +58,9 @@ export function activate(context: vscode.ExtensionContext) {
 			editor.setDecorations(lineDeco, []);
 			editor.setDecorations(valueDeco, []);
 			editor.setDecorations(trailDeco, []);
+			editor.setDecorations(rightDeco, []);
+			editor.setDecorations(wrongDeco, []);
+			editor.setDecorations(askDeco, []);
 		}
 	};
 
@@ -61,38 +82,87 @@ export function activate(context: vscode.ExtensionContext) {
 			const end = editor.document.lineAt(v.line - 1).range.end;
 			return { range: new vscode.Range(end, end), renderOptions: { after: { contentText: clip(v.text) } }, hoverMessage: new vscode.MarkdownString().appendCodeblock(v.text, 'text') };
 		};
+		// Predictions already made in this call replace the plain values on their lines, marked right or wrong
+		const verdicts = new Map<number, Answer>();
+		for (const answer of s.answers.values()) {
+			if (answer.question.frame === step.frame && answer.question.index < s.index && answer.question.line !== step.line) {
+				verdicts.set(answer.question.line, answer);
+			}
+		}
+		const verdictText = (a: Answer) => {
+			const truth = `${a.question.variable === 'return' ? 'returns' : `${a.question.variable} =`} ${a.question.actual}`;
+			return a.correct ? `✓ ${truth}` : a.skipped ? `– skipped: ${truth}` : `✗ you said ${a.predicted}: ${truth}`;
+		};
+		const verdictsOn = (correct: boolean) => [...verdicts].filter(([, a]) => a.correct === correct).map(([line, a]) => at({ line, text: verdictText(a) }));
 		editor.setDecorations(valueDeco, values.filter(v => v.current).map(at));
-		editor.setDecorations(trailDeco, values.filter(v => !v.current).map(at));
+		editor.setDecorations(trailDeco, values.filter(v => !v.current && !verdicts.has(v.line)).map(at));
+		editor.setDecorations(rightDeco, verdictsOn(true));
+		editor.setDecorations(wrongDeco, verdictsOn(false));
+		const pending = pendingQuestion(s);
+		editor.setDecorations(askDeco, pending ? [{ range: new vscode.Range(line.range.end, line.range.end), renderOptions: { after: { contentText: `❓ ${askText(pending)}  (Alt+] to answer)` } } }] : []);
 		editor.selection = new vscode.Selection(line.range.start, line.range.start);
 		editor.revealRange(line.range, vscode.TextEditorRevealType.InCenterIfOutsideViewport);
-		status.text = `$(debug-step-over) ${s.index + 1}/${s.steps.length} · ${step.func}()${step.event === 'return' ? ' returning' : ''}`;
+		const score = s.questions.size ? ` · ${[...s.answers.values()].filter(a => a.correct).length}/${s.questions.size} predicted` : '';
+		status.text = `$(debug-step-over) ${s.index + 1}/${s.steps.length} · ${step.func}()${step.event === 'return' ? ' returning' : ''}${score}${pending ? ' · $(question) predict' : ''}`;
 		status.show();
 	};
 
 	const stop = async () => {
-		if (!session) {
+		const s = session;
+		if (!s) {
 			return;
 		}
 		session = undefined;
 		clearDecorations();
 		status.hide();
 		await vscode.commands.executeCommand('setContext', 'mentor.replaying', false);
+		if (s.answers.size) {
+			const answers = [...s.answers.values()];
+			void vscode.window.showInformationMessage(`Mentor: you predicted ${answers.filter(a => a.correct).length} of ${answers.length} values right in ${s.recording.selector}.`);
+		}
 	};
 
-	const goTo = async (index: number) => {
+	// `given` lets a test pass the answer instead of typing it. Returns false if the person backed out.
+	const ask = async (s: Session, q: Question, given?: unknown): Promise<boolean> => {
+		const predicted = typeof given === 'string' ? given : await vscode.window.showInputBox({
+			title: `Predict (${s.answers.size + 1} of ${s.questions.size})`,
+			prompt: `${askText(q)} Answer as Python would print it.`,
+			placeHolder: 'Your prediction. Leave empty and press Enter to skip; Esc to keep looking.',
+			ignoreFocusOut: true,
+		});
+		if (predicted === undefined || session !== s) {
+			return false;
+		}
+		const skipped = predicted.trim() === '';
+		s.answers.set(q.index, { question: q, predicted: predicted.trim(), skipped, correct: !skipped && isCorrect(predicted, q.actual) });
+		return true;
+	};
+
+	// Moving forward never jumps past an unanswered question: it stops there, or asks if it is already there
+	const goTo = async (index: number, given?: unknown) => {
 		const s = session;
 		if (!s) {
 			return;
 		}
+		if (index > s.index) {
+			const pending = [...s.questions.values()].filter(q => !s.answers.has(q.index) && q.index >= s.index && q.index < index).sort((a, b) => a.index - b.index)[0];
+			if (pending && pending.index > s.index) {
+				index = pending.index;
+			} else if (pending && !await ask(s, pending, given)) {
+				return;
+			}
+		}
 		if (index >= s.steps.length) {
-			void vscode.window.showInformationMessage(`Mentor: end of the recording (${s.steps.length} steps). Press Esc to stop or Alt+[ to go back.`);
+			const done = s.questions.size ? ` Predictions: ${[...s.answers.values()].filter(a => a.correct).length} of ${s.questions.size} right.` : '';
+			void vscode.window.showInformationMessage(`Mentor: end of the recording.${done} Press Esc to stop or Alt+[ to go back.`);
+			await show();
 			return;
 		}
 		s.index = Math.max(0, index);
 		await show();
 	};
 
-	const next = () => session && goTo(session.index + 1);
+	const next = (given?: unknown) => session && goTo(session.index + 1, given);
 	const prev = () => session && goTo(session.index - 1);
 	// Skip over the calls this line makes; at the end of a call, carry on in the caller
 	const over = () => session && goTo(orNext(nextInFrame(session.steps, session.index), session));
@@ -104,7 +174,9 @@ export function activate(context: vscode.ExtensionContext) {
 		if (!recording) {
 			return;
 		}
-		session = { recording, steps: recording.steps, index: 0 };
+		const max = vscode.workspace.getConfiguration('mentor', uri).get<number>('questionsPerSession', 5);
+		const questions = findQuestions(recording.steps, max);
+		session = { recording, steps: recording.steps, index: 0, questions: new Map(questions.map(q => [q.index, q])), answers: new Map() };
 		await vscode.commands.executeCommand('setContext', 'mentor.replaying', true);
 		await show();
 	};
@@ -139,7 +211,7 @@ export function activate(context: vscode.ExtensionContext) {
 	};
 
 	context.subscriptions.push(
-		lineDeco, valueDeco, trailDeco, status,
+		lineDeco, valueDeco, trailDeco, rightDeco, wrongDeco, askDeco, status,
 		vscode.languages.registerCodeLensProvider({ language: 'python', scheme: 'file' }, lenses),
 		vscode.commands.registerCommand('mentor.record', recordAtCursor),
 		vscode.commands.registerCommand('mentor.next', next),
@@ -159,8 +231,20 @@ export function activate(context: vscode.ExtensionContext) {
 			func: session.steps[session.index].func,
 			event: session.steps[session.index].event,
 			inline: inlineValues(session.steps, session.index).map(v => `${v.line}: ${v.text}`),
+			pending: pendingQuestion(session)?.actual,
+			questions: session.questions.size,
+			answers: [...session.answers.values()].map(a => ({ variable: a.question.variable, predicted: a.predicted, actual: a.question.actual, correct: a.correct })),
 		},
 	};
+}
+
+function pendingQuestion(s: Session): Question | undefined {
+	const q = s.questions.get(s.index);
+	return q && !s.answers.has(q.index) ? q : undefined;
+}
+
+function askText(q: Question): string {
+	return q.variable === 'return' ? `What will ${q.func}() return?` : `What will ${q.variable} be after line ${q.line} runs?`;
 }
 
 /** Keeps a long value from pushing the rest off screen; the hover shows it in full. */

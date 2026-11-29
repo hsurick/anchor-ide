@@ -121,6 +121,13 @@
           "default": "",
           "scope": "resource",
           "description": "Python interpreter with pytest installed, used to record tests. Empty: the Python add-on's interpreter, then .venv or venv in the project, then python3."
+        },
+        "mentor.questionsPerSession": {
+          "type": "number",
+          "default": 5,
+          "minimum": 0,
+          "maximum": 20,
+          "description": "How many predictions to ask for when replaying a test. 0 replays without questions."
         }
       }
     },
