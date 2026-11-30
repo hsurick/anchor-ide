@@ -6,7 +6,8 @@ The Chat feature from the [Product doc](https://claude.ai/artifact/YUE3DJLQcc6cn
 
 - **Ask mode:** ask anything about the code. Claude reads the project (it can't change it) and cites lines as chips like `cart.py:14`. The editor highlights those lines with "◂ Ask is pointing here"; clicking a chip opens them. Start buttons: walk me through this file, explain the selected lines, explain my last change, quiz me on this.
 - **Ask me first** (on by default): on learning questions it asks what you think before answering. "just tell me" skips it.
-- **Build mode, VibeWise built in:** you decide the design; Claude writes it. It stops at **Build checkpoints** (how would you approach it?), **Design checkpoints** (Confirm and Continue / Discuss) and **Implementation checkpoints** (Approve and Write / Discuss / Skip checkpoints). Its edit tools are off until you approve; then it writes and gives an **Implementation report**. Changed files are listed, a file the plan never named gets a warning, and edited Python files get the usual replay offer.
+- **Walkthroughs from chat:** asking to be walked through something, or to trace a value, starts a walkthrough in the code itself (see [walkthroughs.md](walkthroughs.md)). A chip at the top shows how well you know the open file's area (from the [map](map.md)), and Ask adapts to it.
+- **Build mode, VibeWise built in:** you decide the design; Claude writes it. It stops at **Build checkpoints** (how would you approach it?), **Design checkpoints** (Confirm and Continue / Discuss) and **Implementation checkpoints** (Approve and Write / Discuss / Skip checkpoints). Its edit tools are off until you approve. Then it may edit only the files the plan named: Claude Code itself refuses any other file. It writes, gives an **Implementation report**, and Ask offers **Walk Me Through What Claude Wrote**. Switching between Ask and Build starts a new Claude session, carrying the recent chat over. Changed files are listed, a file the plan never named gets a warning, and edited Python files get the usual replay offer.
 - **Paused during predictions:** while a replay waits for an answer, Ask can't send, so it can't give the answer away.
 
 **Safety:** a one-time consent box per folder; the folder must be trusted. Claude Code runs with no settings files, hooks or MCP servers, and with Bash, the web and notebooks always off. The conversation is Claude Code's own session, resumed each turn, and it starts fresh when you switch folders.
@@ -15,4 +16,4 @@ The Chat feature from the [Product doc](https://claude.ai/artifact/YUE3DJLQcc6cn
 
 **Where the code is:** `editor/extensions/mentor/src/chat.ts` (the panel and the Claude Code process), `src/chatParse.ts` (pure parts, unit tested), `media/chat.js` and `media/chat.css` (the page; Markdown is drawn with `textContent`, never as HTML).
 
-**Not yet:** Codex as the chat's engine, running commands with approval, walkthrough UI (step bar, spotlight), and the familiarity map behind "level".
+**Not yet:** Codex as the chat's engine, and running commands (tests) with approval.

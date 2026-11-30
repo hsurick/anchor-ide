@@ -22,3 +22,6 @@ One file per feature, added in the same commit as the feature. Each file has thr
 | Where a value came from; lines never run | [value-origin.md](value-origin.md) |
 | Getting started | [getting-started.md](getting-started.md) |
 | Ask: chat and Build mode | [ask.md](ask.md) |
+| Walkthroughs: tour, trace, change tour, reasoning cards, exercise | [walkthroughs.md](walkthroughs.md) |
+| Familiarity map | [map.md](map.md) |
+| Understanding check and reviewer note | [understanding-check.md](understanding-check.md) |
