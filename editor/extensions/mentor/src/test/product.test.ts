@@ -4,7 +4,7 @@ import * as assert from 'assert';
 import * as fs from 'fs';
 import * as path from 'path';
 import { test } from 'node:test';
-import { claudeArgs } from '../claude';
+import { claudeArgs, projectNotes } from '../claude';
 import { CheckRecord, changeTour, checkStops, hunksForPrompt, parseDiff, redactDiff, reviewerNote, whyStop, wholeFileHunk, writerOf } from '../diff';
 import { FamEvent, areaScore, areasOf, chatNote, edgesOf, fileScore, importsOf, layout, recentChanges, resolveImport, suggestNext } from '../familiarity';
 import { planFiles } from '../chatParse';
@@ -275,6 +275,25 @@ test('the show_diagram tool server answers MCP, checks diagrams, and says what t
 	const { execFileSync } = await import('child_process');
 	const out = execFileSync(process.execPath, [path.join(__dirname, '..', 'diagramServer.js')], { input: '{"jsonrpc":"2.0","id":1,"method":"tools/list"}\nnot json\n', encoding: 'utf8' }).trim().split('\n').map(l => JSON.parse(l));
 	assert.deepStrictEqual([out[0].result.tools[0].name, out[1].error.code], ['show_diagram', -32700]);
+});
+
+test('The project\'s CLAUDE.md files reach Claude as text, never a file outside the project', () => {
+	const os = require('os') as typeof import('os');
+	const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'notes-'));
+	const root = path.join(tmp, 'p');
+	fs.mkdirSync(path.join(root, '.claude', 'rules'), { recursive: true });
+	fs.writeFileSync(path.join(root, 'CLAUDE.md'), 'Use tabs.');
+	fs.writeFileSync(path.join(root, '.claude', 'CLAUDE.md'), 'Run npm test.');
+	fs.writeFileSync(path.join(root, '.claude', 'rules', 'b.md'), 'Rule B.');
+	fs.writeFileSync(path.join(root, '.claude', 'rules', 'a.md'), 'Rule A.');
+	fs.writeFileSync(path.join(tmp, 'secret.txt'), 'SECRET');
+	fs.symlinkSync(path.join(tmp, 'secret.txt'), path.join(root, 'CLAUDE.local.md'));
+	const notes = projectNotes(root);
+	const files = [...notes.matchAll(/<file path="([^"]+)">/g)].map(m => m[1]);
+	assert.deepStrictEqual({ files, secret: notes.includes('SECRET'), text: notes.includes('Use tabs.'), none: projectNotes(path.join(tmp, 'missing')) }, {
+		files: ['CLAUDE.md', '.claude/CLAUDE.md', '.claude/rules/a.md', '.claude/rules/b.md'], secret: false, text: true, none: '',
+	});
+	fs.rmSync(tmp, { recursive: true, force: true });
 });
 
 test('Claude Code always starts locked down: no settings, no hooks, no MCP, no commands', () => {

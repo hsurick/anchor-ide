@@ -411,6 +411,7 @@ export class AskPanel implements vscode.WebviewViewProvider {
 			write, writeFiles,
 			timeoutMs: 600_000,
 			diagrams: true,
+			projectNotes: true,
 			onStart: child => {
 				this.child = child;
 				this.starting = false;

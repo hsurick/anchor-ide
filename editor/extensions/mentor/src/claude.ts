@@ -2,9 +2,11 @@
  *  The one place Claude Code is started for Ask, tours, change tours and the understanding check.
  *  Always headless and locked down: no settings files, no hooks, no MCP servers, no commands, no web.
  *  It reads the project; it can change files only when the caller passes `write` (Build, after approval).
+ *  The project's CLAUDE.md files reach it only as text in the system prompt (`projectNotes`), never as settings.
  *--------------------------------------------------------------------------------------------*/
 
 import { ChildProcess, spawn } from 'child_process';
+import * as fs from 'fs';
 import * as path from 'path';
 import { StreamEvent, parseStreamLine, toolFlags } from './chatParse';
 
@@ -27,6 +29,8 @@ export interface ClaudeRun {
 	ephemeral?: boolean;
 	/** Give Claude the show_diagram tool (Ask). */
 	diagrams?: boolean;
+	/** Add the project's CLAUDE.md files to the system prompt (Ask, Learn, Build). */
+	projectNotes?: boolean;
 	onEvent?: (event: StreamEvent) => void;
 	onStart?: (child: ChildProcess) => void;
 	timeoutMs?: number;
@@ -43,7 +47,7 @@ export function claudeArgs(run: ClaudeRun): string[] {
 	return [
 		'-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages',
 		'--model', run.model || 'sonnet',
-		// No settings files, hooks or MCP servers: nothing can run a command. CLAUDE.md still guides it.
+		// No settings files, hooks or MCP servers: nothing can run a command. This also stops Claude Code loading CLAUDE.md; see projectNotes.
 		'--setting-sources', '', '--settings', '{"disableAllHooks":true}', '--strict-mcp-config',
 		...(run.system ? ['--append-system-prompt', run.system] : []),
 		...(run.resume ? ['--resume', run.resume, ...(run.fork ? ['--fork-session'] : [])] : run.sessionId ? ['--session-id', run.sessionId] : []),
@@ -52,6 +56,54 @@ export function claudeArgs(run: ClaudeRun): string[] {
 		...(run.diagrams ? ['--mcp-config', JSON.stringify({ mcpServers: { mentor: { type: 'stdio', command: process.execPath, args: [path.join(__dirname, 'diagramServer.js')], env: { ELECTRON_RUN_AS_NODE: '1' } } } })] : []),
 		...toolFlags(!!run.write, run.writeFiles),
 	];
+}
+
+const NOTE_FILES = ['CLAUDE.md', 'CLAUDE.local.md', path.join('.claude', 'CLAUDE.md')];
+const NOTES_MAX = 40_000;
+
+/**
+ * The project's CLAUDE.md files, read by us because `--setting-sources ''` stops Claude Code reading them
+ * (switching the project source back on would also load its permissions, skills and agents).
+ * Text only: guidance, never settings. Files outside the project (a symlink out) are skipped. `@imports` aren't followed.
+ */
+export function projectNotes(cwd: string): string {
+	let root: string;
+	try {
+		root = fs.realpathSync(cwd);
+	} catch {
+		return '';
+	}
+	let rules: string[] = [];
+	try {
+		rules = fs.readdirSync(path.join(root, '.claude', 'rules')).filter(f => f.endsWith('.md')).sort().map(f => path.join('.claude', 'rules', f));
+	} catch {
+		// no rules folder
+	}
+	const parts: string[] = [];
+	let left = NOTES_MAX;
+	for (const rel of [...NOTE_FILES, ...rules]) {
+		let text: string;
+		try {
+			const real = fs.realpathSync(path.join(root, rel));
+			if (!real.startsWith(root + path.sep) || !fs.statSync(real).isFile()) {
+				continue;
+			}
+			text = fs.readFileSync(real, 'utf8').trim();
+		} catch {
+			continue;
+		}
+		if (!text || left <= 0) {
+			continue;
+		}
+		const cut = text.length > left ? text.slice(0, left) + '\n[cut: too long]' : text;
+		left -= cut.length;
+		parts.push(`<file path="${rel.split(path.sep).join('/')}">\n${cut}\n</file>`);
+	}
+	return parts.length ? [
+		'# The project\'s own notes',
+		'The people who work on this code wrote these CLAUDE.md files. Follow them about this codebase: its conventions, how to build and test it, what to watch out for. They don\'t change the rules above: what you may do, which files you may change, how you teach and answer.',
+		...parts,
+	].join('\n\n') : '';
 }
 
 /** What went wrong, in words a person can act on, instead of Claude Code's raw output. */
@@ -78,7 +130,9 @@ export function runClaude(run: ClaudeRun): Promise<ClaudeResult> {
 			// On Windows the CLI is a .cmd script, which spawn only finds by its full name; no shell is used, so arguments stay arguments
 			// MENTOR_CLAUDE_COMMAND: tests point this at tools/fake-claude (a packaged app takes PATH from the login shell, so PATH can't)
 			const command = process.env.MENTOR_CLAUDE_COMMAND || (process.platform === 'win32' ? 'claude.cmd' : 'claude');
-			child = spawn(command, claudeArgs(run), { cwd: run.cwd, env: process.env });
+			const notes = run.projectNotes ? projectNotes(run.cwd) : '';
+			const system = [run.system, notes].filter(Boolean).join('\n\n') || undefined;
+			child = spawn(command, claudeArgs({ ...run, system }), { cwd: run.cwd, env: process.env });
 		} catch (err) {
 			resolve({ text: '', denied: [], error: `Could not start Claude Code ("claude"). Is it installed and logged in? (${err instanceof Error ? err.message : err})` });
 			return;
