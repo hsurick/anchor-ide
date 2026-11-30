@@ -372,10 +372,17 @@ export class AskPanel implements vscode.WebviewViewProvider {
 		const waiting = this.lastCheckpoint();
 		switch (action) {
 			case 'confirm': return waiting === 'design' ? this.send('This approach makes sense to me; move to the next piece.') : undefined;
-			case 'approve': return waiting === 'implementation' ? this.send('Approved. Write the code for this step.', true) : undefined;
+			case 'approve': return waiting === 'implementation' ? this.send('Approved. Write the code for this step.', true, await this.testFilesNote()) : undefined;
 			// Skipping the checkpoints still writes only the files this plan names
-			case 'skip': return waiting === 'implementation' ? this.send('Approved. Write the code for this step, and skip the checkpoints for the rest of this task (I still approve each write).', true) : undefined;
+			case 'skip': return waiting === 'implementation' ? this.send('Approved. Write the code for this step, and skip the checkpoints for the rest of this task (I still approve each write).', true, await this.testFilesNote()) : undefined;
 		}
+	}
+
+	/** The project's test files, found by the editor, so the report can suggest a run instead of saying there are none. */
+	private async testFilesNote(): Promise<string> {
+		const files = await vscode.workspace.findFiles('**/{test_*.py,*_test.py,*_test.go,*.test.ts,*.test.tsx,*.test.js,*.test.jsx,*.test.mjs,*.spec.ts,*.spec.tsx,*.spec.js,*.spec.jsx,*Test.java,*_spec.rb}', '**/{node_modules,.venv,venv,dist,build,out,.git}/**', 12).then(found => found, () => []);
+		const root = this.ai.root();
+		return files.length && root ? `(The editor found these test files in the project: ${files.map(f => relativeTo(root, f.fsPath)).join(', ')}.)` : '';
 	}
 
 	/** The test command the answer at `index` suggests, while it can still be run: the latest answer, in Build, not run yet. */
