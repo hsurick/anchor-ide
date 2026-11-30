@@ -139,7 +139,7 @@
 		});
 
 		// Drawn near its natural size: a small diagram doesn't blow up to fill a wide view
-		pic.style.maxWidth = `${Math.round(view.width * (opts.big ? 2 : 1.25))}px`;
+		pic.style.maxWidth = `${Math.round(view.width * (opts.big ? 1.5 : 1.25))}px`;
 		// ...and a wide one scrolls sideways in the narrow chat rather than shrinking past reading
 		if (!opts.big) { pic.style.minWidth = `${Math.round(view.width * 0.8)}px`; }
 		box.append(...[
