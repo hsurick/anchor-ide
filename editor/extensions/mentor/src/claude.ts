@@ -5,6 +5,7 @@
  *--------------------------------------------------------------------------------------------*/
 
 import { ChildProcess, spawn } from 'child_process';
+import * as path from 'path';
 import { StreamEvent, parseStreamLine, toolFlags } from './chatParse';
 
 export interface ClaudeRun {
@@ -24,6 +25,8 @@ export interface ClaudeRun {
 	writeFiles?: string[];
 	/** Keep nothing on disk about this turn. */
 	ephemeral?: boolean;
+	/** Give Claude the show_diagram tool (Ask). */
+	diagrams?: boolean;
 	onEvent?: (event: StreamEvent) => void;
 	onStart?: (child: ChildProcess) => void;
 	timeoutMs?: number;
@@ -45,6 +48,8 @@ export function claudeArgs(run: ClaudeRun): string[] {
 		...(run.system ? ['--append-system-prompt', run.system] : []),
 		...(run.resume ? ['--resume', run.resume, ...(run.fork ? ['--fork-session'] : [])] : run.sessionId ? ['--session-id', run.sessionId] : []),
 		...(run.ephemeral && !run.resume ? ['--no-session-persistence'] : []),
+		// Our one MCP server, and with --strict-mcp-config no other: the editor's own Node runs diagramServer.js
+		...(run.diagrams ? ['--mcp-config', JSON.stringify({ mcpServers: { mentor: { type: 'stdio', command: process.execPath, args: [path.join(__dirname, 'diagramServer.js')], env: { ELECTRON_RUN_AS_NODE: '1' } } } })] : []),
 		...toolFlags(!!run.write, run.writeFiles),
 	];
 }

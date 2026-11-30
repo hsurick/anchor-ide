@@ -54,3 +54,6 @@ button.dg-dot.on { background: var(--vscode-focusBorder); }
 	.dg-node.new:not(.still), .dg-edge.new:not(.still) polyline, .dg-edge.new:not(.still) polygon, .dg-edge.new:not(.still) text { animation: none; stroke-dasharray: none; opacity: 1; }
 }
 .dg-note.dg-wide { margin: 2px 0 0; text-align: center; }
+.dg-node.dg-link { cursor: pointer; }
+.dg-node.dg-link:hover rect, .dg-node.dg-link:focus-visible rect { stroke: var(--vscode-editorWarning-foreground); stroke-opacity: 1; }
+.dg-node.dg-link:focus { outline: none; }

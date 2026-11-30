@@ -71,6 +71,16 @@
 		for (const n of view.nodes) {
 			const g = svg('g', { class: 'dg-node' });
 			g.appendChild(svg('rect', { x: n.x, y: n.y, width: n.w, height: n.h, rx: 5 }));
+			// A box that lives somewhere in the code opens it when clicked
+			if (n.code) {
+				g.classList.add('dg-link');
+				g.setAttribute('role', 'button');
+				g.setAttribute('tabindex', '0');
+				g.setAttribute('aria-label', `${n.lines.join(' ')}: open ${n.code.file}, line ${n.code.start}`);
+				g.appendChild(svg('title', {}, `Open ${n.code.file}, line ${n.code.start}`));
+				g.addEventListener('click', () => opts.onPoint(n.code));
+				g.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); opts.onPoint(n.code); } });
+			}
 			n.lines.forEach((line, i) => g.appendChild(svg('text', { x: n.x + n.w / 2, y: n.y + 15 + i * 14, 'text-anchor': 'middle', class: 'dg-label' }, line)));
 			const value = svg('g', { class: 'dg-value' });
 			g.appendChild(value);
@@ -102,7 +112,8 @@
 			for (const [nid, s] of Object.entries(f.nodes)) {
 				const node = nodes.get(nid);
 				if (!node) { continue; }
-				node.g.setAttribute('class', `dg-node ${s.state}${animate ? '' : ' still'}`);
+				node.g.setAttribute('class', `dg-node${node.n.code ? ' dg-link' : ''} ${s.state}${animate ? '' : ' still'}`);
+				if (node.n.code) { node.g.setAttribute('tabindex', s.state === 'hidden' ? '-1' : '0'); }
 				node.value.replaceChildren(...(s.value || []).map((line, i) => svg('text', { x: node.n.x + node.n.w / 2, y: node.n.y + 15 + (node.n.lines.length + i) * 14, 'text-anchor': 'middle', class: 'dg-val' }, line)));
 			}
 			const edgeClass = e => `dg-edge ${e.state}${animate ? '' : ' still'}`;

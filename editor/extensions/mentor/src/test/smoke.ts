@@ -322,11 +322,17 @@ export async function run(): Promise<void> {
 		await api.sendToAsk('How does the total move through cart_total? Show me a diagram, both');
 		const drawn = api.ask().messages.at(-1);
 		product.chatDiagram = {
-			text: drawn.text, title: drawn.diagram?.title, kind: drawn.diagram?.kind,
-			code: drawn.diagram?.frames.map((f: { code?: { file: string; start: number } }) => f.code ? `${f.code.file}:${f.code.start}` : null),
+			text: drawn.text, title: drawn.diagrams[0]?.title, kind: drawn.diagrams[0]?.kind,
+			code: drawn.diagrams[0]?.frames.map((f: { code?: { file: string; start: number } }) => f.code ? `${f.code.file}:${f.code.start}` : null),
 			tourWaits: !!drawn.walk && !walk(),
 			highlighted: path.basename(vscode.window.activeTextEditor?.document.uri.path ?? ''),
 		};
+		// A general idea, drawn with the tool and nothing from the code; the fallback ```diagram block still works
+		await api.sendToAsk('How do the stack and the heap work in general?');
+		const idea = api.ask().messages.at(-1);
+		product.conceptDiagram = { title: idea.diagrams[0]?.title, code: idea.diagrams[0]?.frames.some((f: { code?: unknown }) => f.code), steps: idea.steps };
+		await api.sendToAsk('How does the total move? diagram block');
+		product.blockDiagram = api.ask().messages.at(-1).diagrams.map((d: { title: string }) => d.title);
 		api.askMode('build');
 		await api.sendToAsk('Add shipping');
 		product.buildCheckpoint = { checkpoint: api.ask().checkpoint, wrote: fs.existsSync(path.join(root, 'shipping.py')) };
@@ -446,7 +452,9 @@ export async function run(): Promise<void> {
 				],
 				chatWalkthrough: { kind: 'tour', title: 'Cart from chat', index: 0, stops: 2, waiting: false, drawn: true, source: undefined },
 				tourDiagram: { open: 'A price through the discount', codeStillActive: 'cart.py' },
-				approvedWithoutFiles: 'The plan didn\'t name the files it would change, so nothing was written',
+				conceptDiagram: { title: 'Stack and heap', code: false, steps: ['Drawing a diagram: Stack and heap'] },
+				blockDiagram: ['How the total adds up'],
+				approvedWithoutFiles: 'The plan didn\'t name the files it would change, so nothing was sent to Claude or written',
 				// The made-up line loses its highlight, not its step
 				chatDiagram: { text: 'Here is how the total is built.', title: 'How the total adds up', kind: 'flow', code: ['cart.py:10', 'cart.py:12', null, null], tourWaits: true, highlighted: 'cart.py' },
 				buildCheckpoint: { checkpoint: 'implementation', wrote: false },

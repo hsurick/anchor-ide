@@ -13,6 +13,7 @@ import * as path from 'path';
 import { Checkpoint, Level, Mode, Pointer, checkpointOf, codePointers, contextNote, editedFile, planFiles, systemPrompt, toolLabel, writtenText } from './chatParse';
 import { runClaude } from './claude';
 import { LEVEL_LABEL, Level as Familiarity, chatNote } from './familiarity';
+import { DIAGRAM_TOOL } from './chatParse';
 import { Diagram, DiagramView, diagramFrom, hasDiagram, layoutDiagram, parseDiagram, snapDiagram, withoutDiagrams } from './diagram';
 import { logWrites, outside, projectLines, relativeTo } from './gitio';
 import { MentorAi } from './mentorAi';
@@ -29,8 +30,10 @@ interface Message {
 	notice?: string;
 	/** A walkthrough this answer carries, to run in the code. */
 	walk?: Walkthrough;
-	/** A stepped diagram this answer carries, drawn in the chat. */
-	diagram?: Diagram;
+	/** Stepped diagrams this answer drew (show_diagram, or a ```diagram block), in the chat. */
+	diagrams?: Diagram[];
+	/** Claude is writing a show_diagram call right now. */
+	drawing?: boolean;
 }
 
 /** One bad diagram mustn't take the chat down with it: it is left out instead. */
@@ -96,6 +99,13 @@ export class AskPanel implements vscode.WebviewViewProvider {
 
 	constructor(private readonly context: vscode.ExtensionContext, private readonly ai: MentorAi, private readonly host: AskHost) {
 		this.saved = context.workspaceState.get<Saved>(SAVE_KEY) ?? { messages: [], mode: 'ask' };
+		// Chats saved before an answer could hold several diagrams
+		for (const m of this.saved.messages as (Message & { diagram?: Diagram })[]) {
+			if (m.diagram) {
+				m.diagrams = [m.diagram];
+				delete m.diagram;
+			}
+		}
 		context.subscriptions.push(
 			this.pointDeco, this.labelDeco,
 			vscode.window.onDidChangeActiveTextEditor(() => this.schedulePost()),
@@ -260,8 +270,8 @@ export class AskPanel implements vscode.WebviewViewProvider {
 				// A walkthrough's JSON is for the editor, not for reading
 				text: m.role === 'assistant' ? shown(m.text) : m.text,
 				preparing: busy && i === this.saved.messages.length - 1 && /```walkthrough/.test(m.text),
-				drawing: busy && i === this.saved.messages.length - 1 && hasDiagram(m.text),
-				diagram: m.diagram ? safeLayout(m.diagram) : undefined,
+				drawing: busy && i === this.saved.messages.length - 1 && (hasDiagram(m.text) || !!m.drawing),
+				diagrams: (m.diagrams ?? []).map(safeLayout).filter(Boolean),
 				walk: m.walk ? { title: m.walk.title, stops: m.walk.stops.length, files: new Set(m.walk.stops.map(s => s.file)).size, running: this.host.walking() === m.walk.title } : undefined,
 				canTour: m.role === 'assistant' && !!m.files?.length,
 			})),
@@ -389,6 +399,7 @@ export class AskPanel implements vscode.WebviewViewProvider {
 			resume, sessionId: resume ? undefined : randomUUID(),
 			write, writeFiles,
 			timeoutMs: 600_000,
+			diagrams: true,
 			onStart: child => {
 				this.child = child;
 				this.starting = false;
@@ -404,10 +415,20 @@ export class AskPanel implements vscode.WebviewViewProvider {
 					}
 					afterTool = false;
 					answer.text += event.text;
+				} else if (event.kind === 'toolStart') {
+					answer.drawing = event.name === DIAGRAM_TOOL || answer.drawing;
 				} else if (event.kind === 'tools') {
 					afterTool = true;
 					for (const tool of event.tools) {
 						answer.steps!.push(toolLabel(tool.name, tool.input, root));
+						// A diagram shows as soon as Claude has drawn it, mid-answer
+						if (tool.name === DIAGRAM_TOOL) {
+							const diagram = diagramFrom(tool.input, randomUUID());
+							answer.drawing = undefined;
+							if (diagram) {
+								answer.diagrams = [...answer.diagrams ?? [], snapDiagram(diagram, snapCode(projectLines(root)))];
+							}
+						}
 						const file = editedFile(tool.name, tool.input);
 						if (file) {
 							const full = path.join(root, relativeTo(root, file));
@@ -452,18 +473,21 @@ export class AskPanel implements vscode.WebviewViewProvider {
 		}
 		// A walkthrough in the answer runs in the code; a diagram is drawn in the chat, and its steps point at the code
 		answer.walk = /```walkthrough/.test(answer.text) && !answer.error ? parseWalkthrough(withoutDiagrams(answer.text), 'tour') : undefined;
-		const diagram = hasDiagram(answer.text) && !answer.error ? parseDiagram(answer.text, randomUUID()) : undefined;
-		answer.diagram = diagram && snapDiagram(diagram, snapCode(projectLines(root)));
-		if (hasDiagram(answer.text) && !answer.diagram && !answer.error) {
+		// A ```diagram block is the fallback when the tool isn't there
+		const block = hasDiagram(answer.text) && !answer.error ? parseDiagram(answer.text, randomUUID()) : undefined;
+		if (block) {
+			answer.diagrams = [...answer.diagrams ?? [], snapDiagram(block, snapCode(projectLines(root)))];
+		} else if (hasDiagram(answer.text) && !answer.error) {
 			answer.notice = 'Claude\'s diagram couldn\'t be read, so it isn\'t shown. Ask again for it.';
 		}
+		answer.drawing = undefined;
 		this.pointers = answer.walk ? [] : codePointers(shown(answer.text));
 		this.pointLabel = ASK_LABEL;
 		this.drawPointers();
 		this.save();
-		if (answer.diagram) {
-			// The diagram wins over a walkthrough sent with it: the tour waits on its Start button
-			this.showStep(answer.diagram, 0);
+		if (answer.diagrams?.length) {
+			// A diagram wins over a walkthrough sent with it: the tour waits on its Start button
+			this.showStep(answer.diagrams[0], 0);
 		} else if (answer.walk) {
 			await this.host.startWalkthrough(root, answer.walk, since);
 		} else if (this.pointers[0]) {
@@ -506,7 +530,7 @@ export class AskPanel implements vscode.WebviewViewProvider {
 	}
 
 	private diagramById(id: string | undefined): Diagram | undefined {
-		return id ? this.saved.messages.find(m => m.diagram?.id === id)?.diagram : undefined;
+		return id ? this.saved.messages.flatMap(m => m.diagrams ?? []).find(d => d.id === id) : undefined;
 	}
 
 	/** Highlights the lines a diagram's step is about. Not while a walkthrough has the code. */

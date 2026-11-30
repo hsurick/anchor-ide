@@ -6,7 +6,7 @@
 
 export type DiagramKind = 'flow' | 'memory' | 'sequence';
 
-interface DiagramNode { id: string; label: string; lane?: 'stack' | 'heap' }
+interface DiagramNode { id: string; label: string; lane?: 'stack' | 'heap'; /** Where this box lives in the code: clicking the box opens it. */ code?: DiagramCode }
 interface DiagramArrow { from: string; to: string; label?: string }
 export interface DiagramCode { file: string; start: number; end: number; anchor?: string }
 
@@ -35,16 +35,89 @@ export interface Diagram {
 }
 
 /** The JSON Claude writes for a diagram. */
-export const DIAGRAM_SHAPE = '{"title": "at most 6 words", "kind": "flow" | "memory" | "sequence", "nodes": [{"id": "short-id", "label": "at most 4 words", "lane": "stack" | "heap" (memory only)}], "edges": [{"from": "id", "to": "id", "label": "optional, 1 to 3 words"}], "steps": [{"text": "one or two plain sentences", "focus": ["ids this step is about"], "arrow": {"from": "id", "to": "id", "label": "what moves, 1 to 3 words"}, "set": {"id": "the value it holds now"}, "drop": ["ids that go away now"], "code": {"file": "path relative to the working folder", "start": 12, "end": 15, "anchor": "the exact text of line start, copied from the file"}}]}';
+export const DIAGRAM_SHAPE = '{"title": "at most 6 words", "kind": "flow" | "memory" | "sequence", "nodes": [{"id": "short-id", "label": "at most 4 words", "lane": "stack" | "heap" (memory only), "code": {"file", "start", "end", "anchor"} (optional: where this box lives)}], "edges": [{"from": "id", "to": "id", "label": "optional, 1 to 3 words"}], "steps": [{"text": "one or two plain sentences", "focus": ["ids this step is about"], "arrow": {"from": "id", "to": "id", "label": "what moves, 1 to 3 words"}, "set": {"id": "the value it holds now"}, "drop": ["ids that go away now"], "code": {"file": "path relative to the working folder", "start": 12, "end": 15, "anchor": "the exact text of line start, copied from the file"}}]}';
 
-/** For Ask: how to answer with a diagram, so the editor can draw it. */
+const KIND_GUIDE = '"flow": parts of a program or system and how data or a request moves between them. "memory": variables (lane "stack") and the objects they point to (lane "heap"); an arrow from a variable to an object is a reference; "set" shows values changing; boxes appear on the first step that mentions them. "sequence": who calls whom, in order, one arrow per step.';
+const SIZE_GUIDE = '3 to 8 steps and at most 10 boxes. Every step has "text"; the rest is optional. Labels are short (at most 4 words; arrow labels 1 to 3). Values in a memory diagram are an example you chose, so pick small, realistic ones.';
+
+/** What the show_diagram tool tells Claude about itself. */
+export const DIAGRAM_TOOL_DESCRIPTION = [
+	'Shows the person a stepped diagram in the chat: boxes and arrows they click through step by step, each step with a sentence, the boxes it is about outlined and its arrow drawn as it happens.',
+	'Use it whenever a picture explains better than words: how data, a request or memory moves through their code, who calls whom, and general ideas too (how the stack and heap work, how a hash map finds a key, what happens in an HTTP request, how recursion unwinds).',
+	KIND_GUIDE,
+	SIZE_GUIDE,
+	'About their code: put "code" on most steps (and on boxes that are a function or file), reading the file first so the lines are right; the editor highlights them as the person steps. About a general idea: leave "code" out.',
+].join(' ');
+
+const CODE_SCHEMA = { type: 'object', description: 'Lines in the project, read from the file', properties: { file: { type: 'string', description: 'Path relative to the working folder' }, start: { type: 'integer', minimum: 1 }, end: { type: 'integer', minimum: 1 }, anchor: { type: 'string', description: 'The exact text of line start, copied from the file' } }, required: ['file', 'start'] };
+const ARROW_SCHEMA = { type: 'object', properties: { from: { type: 'string', description: 'A node id' }, to: { type: 'string', description: 'A node id' }, label: { type: 'string', description: '1 to 3 words: what moves' } }, required: ['from', 'to'] };
+
+/** The tool's input, as JSON Schema: the same shape as a ```diagram block. */
+export const DIAGRAM_TOOL_SCHEMA = {
+	type: 'object',
+	properties: {
+		title: { type: 'string', description: 'At most 6 words' },
+		kind: { type: 'string', enum: ['flow', 'memory', 'sequence'] },
+		nodes: { type: 'array', maxItems: 12, items: { type: 'object', properties: { id: { type: 'string' }, label: { type: 'string', description: 'At most 4 words' }, lane: { type: 'string', enum: ['stack', 'heap'], description: 'Memory diagrams only' }, code: CODE_SCHEMA }, required: ['id'] } },
+		edges: { type: 'array', description: 'Connections that are always there', items: ARROW_SCHEMA },
+		steps: {
+			type: 'array', minItems: 1, maxItems: 12, items: {
+				type: 'object', properties: {
+					text: { type: 'string', description: 'One or two plain sentences' },
+					focus: { type: 'array', items: { type: 'string' }, description: 'Node ids this step is about' },
+					arrow: { ...ARROW_SCHEMA, description: 'What moves or calls at this step' },
+					set: { type: 'object', additionalProperties: { type: 'string' }, description: 'Node id to the value it holds from now on' },
+					drop: { type: 'array', items: { type: 'string' }, description: 'Node ids that go away now' },
+					code: CODE_SCHEMA,
+				}, required: ['text'],
+			},
+		},
+	},
+	required: ['title', 'nodes', 'steps'],
+};
+
+/** For Ask: how to show a diagram, so the editor can draw it. */
 export const CHAT_DIAGRAM_RULE = [
-	'Diagrams: when the person asks how data, a value, a request or memory moves, what happens step by step in memory, how parts call each other, or asks for a diagram or picture, answer with a stepped diagram instead of a walkthrough. Reply with one or two sentences, then a fenced block that starts with ```diagram and holds one JSON object:',
-	DIAGRAM_SHAPE,
-	'"flow": parts of the program and how data or a request moves between them. "memory": variables (lane "stack") and the objects they point to (lane "heap"); an arrow from a variable to an object is a reference; "set" shows values changing; boxes appear on the first step that mentions them. "sequence": who calls whom, in order, one arrow per step.',
-	'3 to 8 steps and at most 10 boxes. Every step has "text"; the rest is optional. Use "code" on most steps, reading the file to get the lines right. Values in a memory diagram are an example you chose, so pick small, realistic ones.',
+	'Diagrams: you have a show_diagram tool that draws a stepped diagram in the chat. Use it when the person asks how data, a request or memory moves, what happens step by step, how parts call each other, or for a diagram or picture; and use it on your own when explaining an idea that is easier to see than to read, about their code or in general. Keep your prose to a sentence or two around it; don\'t repeat what it shows.',
 	'Use a walkthrough instead when they ask to be walked through, toured around, or shown the code itself stop by stop. Never send both in one reply.',
+	'If the show_diagram tool is not available, put the same JSON in a fenced block that starts with ```diagram, shaped:',
+	DIAGRAM_SHAPE,
+	KIND_GUIDE,
+	SIZE_GUIDE,
 ].join('\n');
+
+/** What in a diagram's JSON will be left out or stops it being drawn, in words Claude can fix. */
+export function diagramProblems(data: any): string[] {
+	if (!data || typeof data !== 'object') {
+		return ['The input must be an object.'];
+	}
+	const problems: string[] = [];
+	const nodes: any[] = Array.isArray(data.nodes) ? data.nodes : [];
+	const ids = new Set(nodes.flatMap(n => typeof n === 'string' ? [n] : [n?.id, n?.label]).filter(v => typeof v === 'string'));
+	if (!nodes.length) {
+		problems.push('"nodes" needs at least one box.');
+	}
+	if (nodes.length > MAX_NODES) {
+		problems.push(`Only the first ${MAX_NODES} boxes are drawn.`);
+	}
+	if (!Array.isArray(data.steps) || !data.steps.some((s: any) => typeof s?.text === 'string' && s.text.trim())) {
+		problems.push('"steps" needs at least one step with "text".');
+	}
+	(Array.isArray(data.steps) ? data.steps : []).forEach((s: any, i: number) => {
+		if (!(typeof s?.text === 'string' && s.text.trim())) {
+			problems.push(`Step ${i + 1} has no "text".`);
+		}
+		for (const id of [s?.arrow?.from, s?.arrow?.to, ...(Array.isArray(s?.focus) ? s.focus : []), ...(Array.isArray(s?.drop) ? s.drop : [])]) {
+			if (id !== undefined && !ids.has(id) && !(data.kind === 'memory' && s?.set && id in s.set)) {
+				problems.push(`Step ${i + 1} names "${String(id).slice(0, 40)}", which isn't a node id.`);
+			}
+		}
+		if (s?.code && !code(s.code)) {
+			problems.push(`Step ${i + 1}'s "code" needs a relative "file" inside the project and a "start" line.`);
+		}
+	});
+	return problems.slice(0, 8);
+}
 
 const KINDS: DiagramKind[] = ['flow', 'memory', 'sequence'];
 const MAX_NODES = 12;
@@ -99,13 +172,13 @@ export function diagramFrom(data: any, id: string): Diagram | undefined {
 	}
 	const kind: DiagramKind = KINDS.includes(data.kind) ? data.kind : 'flow';
 	const nodes: DiagramNode[] = [];
-	const add = (nodeId: string, label: string, lane?: unknown) => {
+	const add = (nodeId: string, label: string, lane?: unknown, where?: DiagramCode) => {
 		if (nodeId && !nodes.some(n => n.id === nodeId) && nodes.length < MAX_NODES) {
-			nodes.push({ id: nodeId, label: label || nodeId, lane: kind === 'memory' && (lane === 'stack' || lane === 'heap') ? lane : undefined });
+			nodes.push({ id: nodeId, label: label || nodeId, lane: kind === 'memory' && (lane === 'stack' || lane === 'heap') ? lane : undefined, code: where });
 		}
 	};
 	for (const n of Array.isArray(data.nodes) ? data.nodes : []) {
-		typeof n === 'string' ? add(str(n, 48), str(n, 48)) : add(str(n?.id, 48), str(n?.label, 48), n?.lane);
+		typeof n === 'string' ? add(str(n, 48), str(n, 48)) : add(str(n?.id, 48), str(n?.label, 48), n?.lane, code(n?.code));
 	}
 	// Claude sometimes names a box by its label instead of its id
 	const ref = (v: unknown): string | undefined => {
@@ -152,7 +225,7 @@ export function diagramFrom(data: any, id: string): Diagram | undefined {
 
 /** Checks each step's lines against the real files (`snap`: see snapCode in walk.ts). A step whose lines aren't there keeps its words but loses its highlight. */
 export function snapDiagram(d: Diagram, snap: (code: DiagramCode) => DiagramCode | undefined): Diagram {
-	return { ...d, steps: d.steps.map(s => ({ ...s, code: s.code && snap(s.code) })) };
+	return { ...d, nodes: d.nodes.map(n => ({ ...n, code: n.code && snap(n.code) })), steps: d.steps.map(s => ({ ...s, code: s.code && snap(s.code) })) };
 }
 
 // ---- Layout: positions worked out once, then what each step shows ----
@@ -161,7 +234,7 @@ type NodeState = 'hidden' | 'on' | 'focus' | 'new' | 'gone';
 type EdgeState = 'base' | 'on' | 'new';
 type Point = [number, number];
 
-interface PlacedNode { id: string; x: number; y: number; w: number; h: number; lines: string[] }
+interface PlacedNode { id: string; x: number; y: number; w: number; h: number; lines: string[]; code?: { file: string; start: number; end: number } }
 interface PlacedEdge { points: Point[]; head: Point[]; label?: string; lx: number; ly: number; state: EdgeState; /** Label starts at lx instead of centring on it. */ side?: boolean }
 interface Frame {
 	text: string;
@@ -265,7 +338,7 @@ export function layoutDiagram(d: Diagram): DiagramView {
 	}
 	const sized = d.nodes.map(n => {
 		const lines = wrap(n.label, W - 12, 2);
-		return { id: n.id, x: 0, y: 0, w: W, h: PAD + LINE * (lines.length + (valueLines.get(n.id) ?? 0)) + 6, lines };
+		return { id: n.id, x: 0, y: 0, w: W, h: PAD + LINE * (lines.length + (valueLines.get(n.id) ?? 0)) + 6, lines, code: n.code && { file: n.code.file, start: n.code.start, end: n.code.end } };
 	});
 	const placed = new Map(sized.map(n => [n.id, n]));
 	const lanes: DiagramView['lanes'] = [];

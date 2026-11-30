@@ -5,6 +5,9 @@
 
 import * as path from 'path';
 import { CHAT_DIAGRAM_RULE } from './diagram';
+
+/** The show_diagram tool as Claude Code names it: MCP server "mentor", tool "show_diagram". */
+export const DIAGRAM_TOOL = 'mcp__mentor__show_diagram';
 import { CHAT_WALKTHROUGH_RULE } from './walk';
 
 export type Level = 'beginner' | 'intermediate' | 'advanced';
@@ -15,6 +18,8 @@ export type Checkpoint = 'build' | 'design' | 'implementation';
 export type StreamEvent =
 	| { kind: 'session'; sessionId: string }
 	| { kind: 'text'; text: string }
+	/** A tool call has begun (its input still arriving): "Drawing a diagram…" can show while Claude writes it. */
+	| { kind: 'toolStart'; name: string }
 	| { kind: 'tools'; tools: { name: string; input: Record<string, unknown> }[] }
 	| { kind: 'done'; sessionId?: string; isError: boolean; result: string; denied: string[] };
 
@@ -30,6 +35,9 @@ export function parseStreamLine(line: string): StreamEvent | undefined {
 	}
 	if (data?.type === 'stream_event' && data.event?.type === 'content_block_delta' && data.event.delta?.type === 'text_delta') {
 		return { kind: 'text', text: String(data.event.delta.text ?? '') };
+	}
+	if (data?.type === 'stream_event' && data.event?.type === 'content_block_start' && data.event.content_block?.type === 'tool_use') {
+		return { kind: 'toolStart', name: String(data.event.content_block.name) };
 	}
 	// Tool calls are read from the finished assistant message, where their input is complete
 	if (data?.type === 'assistant' && Array.isArray(data.message?.content)) {
@@ -58,6 +66,7 @@ export function toolLabel(name: string, input: Record<string, unknown>, root: st
 		case 'Edit': case 'MultiEdit': return `Editing ${file ?? 'a file'}`;
 		case 'Write': return `Writing ${file ?? 'a file'}`;
 		case 'TodoWrite': return 'Planning';
+		case DIAGRAM_TOOL: return `Drawing a diagram${typeof input.title === 'string' ? `: ${input.title.slice(0, 60)}` : ''}`;
 		case 'Task': case 'Agent': return 'Looking into it';
 		default: return `Using ${name}`;
 	}
@@ -143,7 +152,8 @@ export function systemPrompt(opts: { mode: Mode; level: Level; askFirst: boolean
  * an edit anywhere else is refused, even if something Claude read tells it to make one.
  */
 export function toolFlags(write: boolean, files?: string[]): string[] {
-	const read = ['Read', 'Grep', 'Glob', 'TodoWrite', 'Task'];
+	// show_diagram is our own tool (diagramServer.ts): it only checks a diagram; it can't read, write or run anything
+	const read = ['Read', 'Grep', 'Glob', 'TodoWrite', 'Task', DIAGRAM_TOOL];
 	const edit = ['Edit', 'MultiEdit', 'Write'];
 	const never = ['Bash', 'WebFetch', 'WebSearch', 'NotebookEdit'];
 	if (write && files?.length) {

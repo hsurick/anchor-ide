@@ -74,7 +74,18 @@ process.stdin.on('end', () => {
 				{ text: 'Each line is added to total.', arrow: { from: 'loop', to: 'total', label: 'line' }, set: { total: '3.5' }, code: { file: 'cart.py', start: 99, anchor: 'NOT A REAL LINE' } },
 			],
 		};
-		text = say('Here is how the total is built.\n```diagram\n' + JSON.stringify(diagram) + '\n```' + (/both/.test(prompt) ? '\n```walkthrough\n' + JSON.stringify({ title: 'Cart from chat', stops: cartWalk.stops.slice(0, 2) }) + '\n```' : ''));
+		// Drawn with the show_diagram tool, as real Claude does; "block" sends the fallback ```diagram block instead
+		if (/block/.test(prompt)) {
+			text = say('Here is how the total is built.\n```diagram\n' + JSON.stringify(diagram) + '\n```');
+		} else {
+			emit({ type: 'stream_event', event: { type: 'content_block_start', content_block: { type: 'tool_use', name: 'mcp__mentor__show_diagram' } } });
+			tool('mcp__mentor__show_diagram', diagram);
+			text = say('Here is how the total is built.' + (/both/.test(prompt) ? '\n```walkthrough\n' + JSON.stringify({ title: 'Cart from chat', stops: cartWalk.stops.slice(0, 2) }) + '\n```' : ''));
+		}
+	} else if (/Code Mentor/.test(system) && /stack and the heap/i.test(prompt)) {
+		// A general idea, not about the code: no "code" anywhere
+		tool('mcp__mentor__show_diagram', { title: 'Stack and heap', kind: 'memory', nodes: [{ id: 'x', label: 'x', lane: 'stack' }, { id: 'obj', label: 'a list', lane: 'heap' }], steps: [{ text: 'x lives on the stack.', focus: ['x'] }, { text: 'It points at a list on the heap.', arrow: { from: 'x', to: 'obj' }, set: { obj: '[1, 2]' } }] });
+		text = say('The stack holds names; the heap holds what they point at.');
 	} else if (/Code Mentor/.test(system) && /walk me through/i.test(prompt)) {
 		text = say('Here is a walkthrough in the code.\n```walkthrough\n' + JSON.stringify({ title: 'Cart from chat', stops: cartWalk.stops.slice(0, 2) }) + '\n```');
 	} else {

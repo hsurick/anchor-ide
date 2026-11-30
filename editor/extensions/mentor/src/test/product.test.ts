@@ -252,8 +252,33 @@ test('the map groups files into areas and draws which area uses which', () => {
 	});
 });
 
+test('the show_diagram tool server answers MCP, checks diagrams, and says what to fix', async () => {
+	const { answer } = await import('../diagramServer');
+	const call = (args: unknown) => answer({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'show_diagram', arguments: args } }) as any;
+	const listed = (answer({ jsonrpc: '2.0', id: 2, method: 'tools/list' }) as any).result.tools;
+	const ok = call({ title: 'T', nodes: ['a', 'b'], steps: [{ text: 'a to b', arrow: { from: 'a', to: 'c' } }] }).result;
+	const bad = call({ title: 'T', nodes: [], steps: [{}] }).result;
+	assert.deepStrictEqual({
+		init: (answer({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18' } }) as any).result.capabilities,
+		notification: answer({ jsonrpc: '2.0', method: 'notifications/initialized' }),
+		tools: listed.map((t: { name: string; inputSchema: { required: string[] } }) => [t.name, t.inputSchema.required]),
+		ok: [ok.isError, /Shown/.test(ok.content[0].text), /"c", which isn't a node id/.test(ok.content[0].text)],
+		bad: [bad.isError, /needs at least one box/.test(bad.content[0].text), /Step 1 has no "text"/.test(bad.content[0].text)],
+		unknown: (answer({ jsonrpc: '2.0', id: 4, method: 'resources/list' }) as any).error.code,
+	}, {
+		init: { tools: {} }, notification: undefined, tools: [['show_diagram', ['title', 'nodes', 'steps']]],
+		ok: [undefined, true, true], bad: [true, true, true], unknown: -32601,
+	});
+	// And as a real process, over stdio, the way Claude Code runs it
+	const { execFileSync } = await import('child_process');
+	const out = execFileSync(process.execPath, [path.join(__dirname, '..', 'diagramServer.js')], { input: '{"jsonrpc":"2.0","id":1,"method":"tools/list"}\nnot json\n', encoding: 'utf8' }).trim().split('\n').map(l => JSON.parse(l));
+	assert.deepStrictEqual([out[0].result.tools[0].name, out[1].error.code], ['show_diagram', -32700]);
+});
+
 test('Claude Code always starts locked down: no settings, no hooks, no MCP, no commands', () => {
-	const read = claudeArgs({ cwd: '/p', prompt: 'x' });
+	const read = claudeArgs({ cwd: '/p', prompt: 'x', diagrams: true });
+	const mcp = JSON.parse(read[read.indexOf('--mcp-config') + 1]).mcpServers;
+	assert.deepStrictEqual([Object.keys(mcp), path.basename(mcp.mentor.args[0])], [['mentor'], 'diagramServer.js'], 'only our diagram server');
 	const write = claudeArgs({ cwd: '/p', prompt: 'x', write: true, resume: 's1', fork: true });
 	const after = (args: string[], flag: string) => args.slice(args.indexOf(flag) + 1, args.findIndex((a, i) => i > args.indexOf(flag) && a.startsWith('--')));
 	assert.deepStrictEqual({

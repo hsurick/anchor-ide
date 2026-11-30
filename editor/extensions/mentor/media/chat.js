@@ -123,11 +123,10 @@
 			body.appendChild(el('div', { class: 'files' }, 'Changed: ', m.files.map(f => el('button', { class: 'pointer', onclick: () => send('point', { file: f, start: 1, end: 1 }) }, f.split(/[\\/]/).pop()))));
 		}
 		if (m.preparing) { body.appendChild(el('p', { class: 'muted thinking' }, 'Preparing a walkthrough in the code…')); }
-		if (m.drawing && !m.diagram) { body.appendChild(el('p', { class: 'muted thinking' }, 'Drawing a diagram…')); }
-		if (m.diagram) {
-			const id = m.diagram.id;
+		for (const diagram of m.diagrams || []) {
+			const id = diagram.id;
 			if (!cards.has(id)) {
-				cards.set(id, window.MentorDiagram.card(m.diagram, {
+				cards.set(id, window.MentorDiagram.card(diagram, {
 					step: steps[id] || 0,
 					onStep: step => { steps[id] = step; save(); send('diagramStep', { id, step }); },
 					onPoint: p => send('point', p),
@@ -136,6 +135,7 @@
 			}
 			body.appendChild(cards.get(id));
 		}
+		if (m.drawing) { body.appendChild(el('p', { class: 'muted thinking' }, 'Drawing a diagram…')); }
 		if (m.notice) { body.appendChild(el('p', { class: 'muted' }, m.notice)); }
 		if (m.walk) {
 			body.appendChild(el('div', { class: 'walk-card' },
@@ -218,7 +218,7 @@
 	window.addEventListener('message', e => {
 		if (e.data.type === 'state') {
 			state = e.data;
-			const live = new Set(state.messages.map(m => m.diagram && m.diagram.id));
+			const live = new Set(state.messages.flatMap(m => (m.diagrams || []).map(d => d.id)));
 			for (const id of [...cards.keys()]) { if (!live.has(id)) { cards.delete(id); } }
 			for (const id of Object.keys(steps)) { if (!live.has(id)) { delete steps[id]; } }
 			render(state);
