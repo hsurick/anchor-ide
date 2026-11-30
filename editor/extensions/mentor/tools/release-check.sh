@@ -15,7 +15,7 @@ NAME="packaged add-on has no test projects or tools"
 check bash -c "A='$APP/Contents/Resources/app/extensions/mentor'; test -d \"\$A/sample\" && test ! -e \"\$A/test-projects\" && test ! -e \"\$A/tools\" && test ! -e \"\$A/.venv\""
 
 NAME="packaged add-on has Ask, walkthroughs, the map and diagrams"
-check bash -c "A='$APP/Contents/Resources/app/extensions/mentor'; for f in out/chat.js out/walkthrough.js out/produce.js out/map.js out/diagram.js out/diagramServer.js media/chat.js media/map.js media/map.css media/diagram.js media/diagram.css; do test -f \"\$A/\$f\" || exit 1; done"
+check bash -c "A='$APP/Contents/Resources/app/extensions/mentor'; for f in out/chat.js out/walkthrough.js out/produce.js out/map.js out/diagram.js out/diagramServer.js out/runCommand.js media/chat.js media/map.js media/map.css media/diagram.js media/diagram.css; do test -f \"\$A/\$f\" || exit 1; done"
 
 NAME="smoke test in the packaged app"
 check bash -c "MENTOR_APP='$APP' '$E/test.sh' > $OUT/smoke.log 2>&1"
