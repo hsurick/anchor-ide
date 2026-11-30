@@ -91,7 +91,7 @@
 			c.selection && ['Explain the selected lines', ask(`Explain lines ${c.selection[0]} to ${c.selection[1]} of ${c.file}.`)],
 			['Build something with me', ask('I want to build something new. Ask me what it is, then how I would approach it.')],
 			['Explain my last change', run('mentor.changeTour')],
-			file && ['Quiz me on this', ask(`Quiz me on ${c.file}: ask me one question at a time about what the code does, and wait for my answer.`)],
+			file && ['Quiz me on this file', run('mentor.quiz')],
 			file && ['Bug hunt in this function', run('mentor.bugHunt')],
 			['Check my change before a pull request', run('mentor.check')],
 			['Show me the map', run('mentor.map')]];

@@ -74,7 +74,7 @@ const SAVE_KEY = 'mentor.ask';
 const ASK_LABEL = '◂ Ask is pointing here';
 const LEVELS: Level[] = ['beginner', 'intermediate', 'advanced'];
 /** Commands the Ask page may run through its buttons. */
-const PAGE_COMMANDS = ['mentor.walkthrough', 'mentor.changeTour', 'mentor.check', 'mentor.map', 'mentor.trace', 'mentor.bugHunt'];
+const PAGE_COMMANDS = ['mentor.walkthrough', 'mentor.changeTour', 'mentor.check', 'mentor.map', 'mentor.trace', 'mentor.bugHunt', 'mentor.quiz'];
 
 export class AskPanel implements vscode.WebviewViewProvider {
 	static readonly viewId = 'mentor.ask';

@@ -14,7 +14,7 @@ import { MentorAi } from './mentorAi';
 import { postMarkdown } from './share';
 import { snapDiagram } from './diagram';
 import { scratchNote } from './bugPlant';
-import { Stop, Walkthrough, familiarityNote, functionRange, parseWalkthrough, snapCode, snapStops, tourPrompt, tracePrompt } from './walk';
+import { Stop, Walkthrough, familiarityNote, functionRange, parseWalkthrough, quizPrompt, snapCode, snapStops, tourPrompt, tracePrompt } from './walk';
 import { WalkHandlers, WalkState, Walker } from './walkthrough';
 
 const rel = relativeTo;
@@ -39,6 +39,7 @@ export class Producers implements vscode.Disposable {
 			vscode.workspace.registerTextDocumentContentProvider('mentor-original', { provideTextDocumentContent: uri => this.originals.get(uri.path) ?? '' }),
 			vscode.commands.registerCommand('mentor.walkthrough', (ask?: unknown) => this.tour(typeof ask === 'string' ? ask : undefined)),
 			vscode.commands.registerCommand('mentor.trace', () => this.trace()),
+			vscode.commands.registerCommand('mentor.quiz', (file?: unknown) => this.quiz(typeof file === 'string' ? file : undefined)),
 			vscode.commands.registerCommand('mentor.changeTour', (opts?: unknown) => this.changeTour(opts && typeof opts === 'object' ? opts as { scope?: Scope; files?: string[]; session?: string } : {})),
 			vscode.commands.registerCommand('mentor.whyChange', (file?: unknown, line?: unknown) => this.whyChange(typeof file === 'string' ? file : undefined, typeof line === 'number' ? line : undefined)),
 			vscode.commands.registerCommand('mentor.check', () => this.check()),
@@ -125,6 +126,25 @@ export class Producers implements vscode.Disposable {
 		}
 		const since = this.walker.generation;
 		const reply = await this.ai.ask('Mentor: reading the code and planning a walkthrough…', tourPrompt(ask.trim().slice(0, 300), this.ai.level(), this.familiarity(root, file)), { root });
+		if (reply) {
+			await this.startChecked(root, parseWalkthrough(reply, 'tour'), {}, since);
+		}
+	}
+
+	/** A quiz on a file: 3 to 5 questions in the code itself; the answers count on the map, unlike a quiz in the chat. */
+	async quiz(file?: string): Promise<void> {
+		const root = this.ai.root();
+		const active = vscode.window.activeTextEditor?.document;
+		const target = file ?? (active?.uri.scheme === 'file' ? active.uri.fsPath : undefined);
+		if (!root || !target || outside(rel(root, target))) {
+			void vscode.window.showInformationMessage('Mentor: open a file in this folder first, to be quizzed on it.');
+			return;
+		}
+		if (!await this.ai.allowed()) {
+			return;
+		}
+		const since = this.walker.generation;
+		const reply = await this.ai.ask(`Mentor: writing questions on ${path.basename(target)}…`, quizPrompt(rel(root, target), this.ai.level()), { root });
 		if (reply) {
 			await this.startChecked(root, parseWalkthrough(reply, 'tour'), {}, since);
 		}

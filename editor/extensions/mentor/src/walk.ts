@@ -248,6 +248,16 @@ export function tourPrompt(ask: string, level: string, familiarity: string): str
 	].join('\n');
 }
 
+/** A quiz on one file, as questions in the code: each answered in their own words, then explained (and counted on the map). */
+export function quizPrompt(file: string, level: string): string {
+	return [
+		`Quiz a ${level} developer on ${file}: whether they can read what this code does. Read the file first.`,
+		JSON_ONLY,
+		`Shape: {"title": "Quiz: at most 5 words", "stops": [${STOP_SHAPE.replace('"text": "2 or 3 short plain sentences: what these lines do and why"', '"question": {"text": "one question they can answer by reading these lines (and earlier stops)", "covers": "what a good answer says, one sentence"}, "text": "the answer explained in 2 or 3 plain sentences, shown after they answer"')}]}`,
+		'Rules: 3 to 5 stops, in the order of the file, each 1 to 12 lines with a question. Ask about behaviour: what it returns for a given input, what happens when something is missing or wrong, why a line is needed, what would break without it. No trivia, nothing they cannot see on screen. Check every line number by reading the file and copy "anchor" exactly. Plain words.',
+	].join('\n');
+}
+
 export function tracePrompt(name: string, file: string, line: number, level: string): string {
 	return [
 		`Trace \`${name}\`, used at ${file} line ${line}, for a ${level} developer: where its value comes from, where it is changed, and where it goes next.`,

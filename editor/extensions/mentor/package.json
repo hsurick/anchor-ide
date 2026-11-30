@@ -135,6 +135,11 @@
         "enablement": "mentor.replaying"
       },
       {
+        "command": "mentor.quiz",
+        "title": "Quiz Me on This File",
+        "category": "Mentor"
+      },
+      {
         "command": "mentor.ask.build",
         "title": "Build Something With Claude",
         "category": "Mentor"

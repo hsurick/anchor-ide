@@ -43,6 +43,12 @@ process.stdin.on('end', () => {
 	if (/Make a guided walkthrough/.test(prompt)) {
 		tool('Read', { file_path: path.resolve('cart.py') });
 		text = say(JSON.stringify(cartWalk));
+	} else if (/^Quiz a .* developer on/.test(prompt)) {
+		const lines = fs.readFileSync('cart.py', 'utf8').split('\n');
+		text = say(JSON.stringify({ title: 'Quiz: the cart', stops: [
+			{ file: 'cart.py', start: 4, end: 7, anchor: lines[3], title: 'Discounts', question: { text: 'What happens with a discount of 150?', covers: 'It raises ValueError.' }, text: 'Anything outside 0 to 100 raises ValueError before any maths.' },
+			{ file: 'cart.py', start: 10, end: 17, anchor: lines[9], title: 'The total', question: { text: 'What does an empty cart cost?', covers: '0, the loop never runs.' }, text: 'total starts at 0 and the loop adds nothing.' },
+		] }));
 	} else if (/^Trace `/.test(prompt)) {
 		text = say(JSON.stringify({ title: 'Where total comes from', stops: [{ file: 'cart.py', start: 11, anchor: '    total = 0', title: 'It starts here', text: 'total starts at 0.', highlight: 'total' }, { file: 'cart.py', start: 16, anchor: '        total += line', title: 'Each line adds to it', text: 'Each pass adds the line.', highlight: 'total' }] }));
 	} else if (/Sort it into a few groups/.test(prompt)) {
