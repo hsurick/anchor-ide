@@ -7,7 +7,7 @@ import { execFile } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
 import { AgentWrite, Hunk, parseDiff, wholeFileHunk } from './diff';
-import { privateFolder } from './familiarity';
+import { privateFolder, writePrivate } from './familiarity';
 
 export function git(cwd: string, ...args: string[]): Promise<string | undefined> {
 	return new Promise(resolve => {
@@ -98,7 +98,7 @@ export function logWrites(root: string, writes: AgentWrite[]): void {
 	}
 	try {
 		privateFolder(root);
-		fs.appendFileSync(writesFile(root), writes.map(w => JSON.stringify({ ...w, text: w.text?.slice(0, 20_000) })).join('\n') + '\n');
+		writePrivate(writesFile(root), writes.map(w => JSON.stringify({ ...w, text: w.text?.slice(0, 20_000) })).join('\n') + '\n', true);
 	} catch {
 		// without the log, reasoning cards say "best guess"
 	}

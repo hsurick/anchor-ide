@@ -22,6 +22,12 @@ export interface Hunk {
 }
 
 const SKIP = /(^|\/)(package-lock\.json|pnpm-lock\.yaml|yarn\.lock|Cargo\.lock|poetry\.lock|.*\.min\.(js|css)|.*\.(png|jpe?g|gif|ico|pdf|zip|woff2?|ttf|lockb?))$/i;
+/** Files that usually hold secrets: never read into a change, so never sent to an AI. */
+const SECRET_FILE = /(^|\/)(\.env(\..*)?|\.envrc|\.npmrc|\.pypirc|\.netrc|.*\.(pem|key|p12|pfx|keystore|jks)|id_(rsa|dsa|ecdsa|ed25519)(\.pub)?|credentials(\.\w+)?|secrets?(\.\w+)?|.*\.secret(s)?(\.\w+)?)$/i;
+
+export function isSecretFile(file: string): boolean {
+	return SECRET_FILE.test(file);
+}
 
 /** Reads `git diff` output. Binary files, lock files and deleted files are left out. */
 export function parseDiff(diff: string): Hunk[] {
@@ -66,7 +72,7 @@ export function parseDiff(diff: string): Hunk[] {
 			newFile = true;
 		} else if (line.startsWith('+++ ')) {
 			const name = line.slice(4).trim().replace(/^"|"$/g, '');
-			file = name === '/dev/null' || SKIP.test(name) ? undefined : name.replace(/^b\//, '');
+			file = name === '/dev/null' || SKIP.test(name) || SECRET_FILE.test(name) ? undefined : name.replace(/^b\//, '');
 		} else if (line.startsWith('@@')) {
 			close();
 			const m = /^@@ -\d+(?:,\d+)? \+(?<start>\d+)(?:,(?<count>\d+))? @@/.exec(line);
@@ -81,7 +87,7 @@ export function parseDiff(diff: string): Hunk[] {
 
 /** A file git doesn't track yet, as one hunk of added lines. */
 export function wholeFileHunk(file: string, content: string, id: number): Hunk | undefined {
-	if (SKIP.test(file) || content.includes('\u0000')) {
+	if (SKIP.test(file) || SECRET_FILE.test(file) || content.includes('\u0000')) {
 		return undefined;
 	}
 	const lines = content.replace(/\n$/, '').split('\n').slice(0, 400);
@@ -92,7 +98,11 @@ export function wholeFileHunk(file: string, content: string, id: number): Hunk |
 export function redactDiff(text: string): string {
 	return text
 		.replace(/((?:api[_-]?key|secret|token|passw(?:or)?d|credential|private[_-]?key|auth)\w*["']?\s*[:=]\s*)(["'`])[^"'`\n]{6,}\2/gi, '$1$2<hidden>$2')
-		.replace(/\b(sk|pk|ghp|gho|xox[abp]|AKIA)[-_A-Za-z0-9]{12,}\b/g, '<hidden>')
+		.replace(/\b(sk|pk|ghp|gho|github_pat|glpat|xox[abp]|AKIA|AIza)[-_A-Za-z0-9]{12,}\b/g, '<hidden>')
+		// user:password inside a URL
+		.replace(/(\w+:\/\/[^\s:/@"']+):[^\s@"']+@/g, '$1:<hidden>@')
+		// KEY=value and key: value lines, quoted or not, when the name says it is a secret
+		.replace(/^([+ -]?\s*(?:export\s+)?[\w.-]*(?:key|secret|token|passw(?:or)?d|pwd|credential|auth|private)[\w.-]*\s*[:=]\s*)(?!["'`]?<hidden>)[^\s#]{4,}/gim, '$1<hidden>')
 		.replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g, '<hidden private key>');
 }
 
@@ -179,6 +189,7 @@ export function changeTour(reply: string, hunks: Hunk[], source: 'agent' | 'gues
 				file: h.file, start: h.start, end: Math.min(h.end, h.start + 39), title, groupTitle: title, group,
 				text: str(g.text, 600) || title,
 				reasoning,
+				source: reasoning ? source : undefined,
 				question: i === 0 && typeof g.question?.text === 'string' && str(g.question.text, 300) ? { text: str(g.question.text, 300), covers: str(g.question.covers, 400) || undefined } : undefined,
 				added: h.added,
 			});

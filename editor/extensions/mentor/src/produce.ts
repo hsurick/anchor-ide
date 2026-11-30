@@ -8,7 +8,7 @@ import * as vscode from 'vscode';
 import * as fs from 'fs';
 import * as path from 'path';
 import { CheckRecord, Hunk, changeTour, checkPrompt, checkStops, groupPrompt, hunksForPrompt, parseDiff, reviewerNote, whyPrompt, whyStop, writerOf } from './diff';
-import { LEVEL_WORD, areaScore, loadEvents, logEvents, privateFolder } from './familiarity';
+import { LEVEL_WORD, areaScore, loadEvents, logEvents, privateFolder, writePrivate } from './familiarity';
 import { Scope, changes, git, loadWrites, outside, relativeTo } from './gitio';
 import { MentorAi } from './mentorAi';
 import { postMarkdown } from './share';
@@ -78,7 +78,7 @@ export class Producers implements vscode.Disposable {
 			void vscode.window.showWarningMessage(`Mentor: the walkthrough pointed at lines that aren't in the code (${dropped} stop${dropped === 1 ? '' : 's'}), so it wasn't started. Try asking again.`);
 			return false;
 		}
-		const exercise = walk.exercise && fs.existsSync(path.join(root, walk.exercise.file)) ? walk.exercise : undefined;
+		const exercise = walk.exercise && fs.existsSync(path.join(root, walk.exercise.file)) && !outside(rel(root, path.join(root, walk.exercise.file))) ? walk.exercise : undefined;
 		await this.walker.start(root, { ...walk, stops, exercise }, handlers);
 		if (dropped) {
 			void vscode.window.showInformationMessage(`Mentor: ${dropped} stop${dropped === 1 ? '' : 's'} pointed at lines that aren't in the code and ${dropped === 1 ? 'was' : 'were'} left out.`);
@@ -153,9 +153,13 @@ export class Producers implements vscode.Disposable {
 		return { hunks, what: found.what, outside: all.length - hunks.length };
 	}
 
-	/** The agent session that wrote most of these changes, if we know of one. */
-	private writer(root: string, hunks: Hunk[], preferred?: string): string | undefined {
-		const writes = loadWrites(root);
+	/**
+	 * The agent session that wrote most of these changes, if we know of one. The edit hook knows only the file,
+	 * so its notes count only for edits made since the last commit; Build mode's notes know the exact text.
+	 */
+	private async writer(root: string, hunks: Hunk[], preferred?: string): Promise<string | undefined> {
+		const committed = Number((await git(root, 'log', '-1', '--format=%ct'))?.trim()) * 1000 || 0;
+		const writes = loadWrites(root).filter(w => w.text !== undefined || w.time > committed);
 		const counts = new Map<string, number>();
 		for (const h of hunks) {
 			const session = writerOf(h, writes, f => path.resolve(root, f));
@@ -201,7 +205,7 @@ export class Producers implements vscode.Disposable {
 		}
 		const { text, sent } = hunksForPrompt(hunks);
 		const level = this.ai.level();
-		const answer = await this.askAboutChange(root, `Mentor: sorting ${found.what} by intent…`, this.writer(root, hunks, opts.session), fromAgent => groupPrompt(text, level, fromAgent, hunks.length, sent));
+		const answer = await this.askAboutChange(root, `Mentor: sorting ${found.what} by intent…`, await this.writer(root, hunks, opts.session), fromAgent => groupPrompt(text, level, fromAgent, hunks.length, sent));
 		if (answer) {
 			await this.startChecked(root, changeTour(answer.reply, hunks.slice(0, sent), answer.source));
 		}
@@ -266,7 +270,7 @@ export class Producers implements vscode.Disposable {
 	}
 
 	private async explain(root: string, hunk: Hunk, text: string): Promise<{ stop: Stop; source: 'agent' | 'guess' } | undefined> {
-		const session = this.writer(root, [hunk]);
+		const session = await this.writer(root, [hunk]);
 		let answer = await this.askAboutChange(root, 'Mentor: finding out why this was changed…', session, fromAgent => whyPrompt(text, fromAgent));
 		let stop = answer && whyStop(answer.reply, hunk);
 		// The writing session said it isn't its change: ask afresh, and call the answer a guess
@@ -327,9 +331,9 @@ export class Producers implements vscode.Disposable {
 			try {
 				const folder = privateFolder(root, 'checks');
 				const name = startedAt.replace(/[:.]/g, '-');
-				fs.writeFileSync(path.join(folder, `${name}.json`), JSON.stringify(record, null, 2) + '\n');
+				writePrivate(path.join(folder, `${name}.json`), JSON.stringify(record, null, 2) + '\n');
 				noteFile = path.join(folder, `${name}.md`);
-				fs.writeFileSync(noteFile, markdown + '\n');
+				writePrivate(noteFile, markdown + '\n');
 			} catch (err) {
 				void vscode.window.showWarningMessage(`Mentor: the check wasn't saved (${err instanceof Error ? err.message : err}). You can still copy the note.`);
 			}

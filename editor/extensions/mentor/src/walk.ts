@@ -43,6 +43,8 @@ export interface Stop {
 	reasoning?: Reasoning;
 	/** Changed lines inside this stop (a change tour). */
 	added?: [number, number][];
+	/** Where this stop's reasoning comes from: the session that wrote it, or the AI's best guess. Per stop: one change can have both. */
+	source?: 'agent' | 'guess';
 	/** Which group of a grouped diff this stop belongs to, from 0, and its title. */
 	group?: number;
 	groupTitle?: string;
@@ -130,7 +132,8 @@ export function parseWalkthrough(reply: string, kind: WalkKind): Walkthrough | u
 			reasoning: parseReasoning(s.reasoning),
 		});
 	}
-	const exercise = data.exercise && relPath(data.exercise.file) && int(data.exercise.line) > 0 ? { file: relPath(data.exercise.file), line: int(data.exercise.line) } : undefined;
+	const exFile = relPath(data.exercise?.file);
+	const exercise = exFile && !exFile.startsWith('/') && !exFile.split('/').includes('..') && int(data.exercise.line) > 0 ? { file: exFile, line: int(data.exercise.line) } : undefined;
 	return stops.length ? { kind, title: text(data.title, 90) || 'Walkthrough', stops, exercise } : undefined;
 }
 

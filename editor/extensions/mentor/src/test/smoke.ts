@@ -338,7 +338,8 @@ export async function run(): Promise<void> {
 			all: calls.length > 8,
 			noSettingsNoHooks: calls.every(a => a[a.indexOf('--setting-sources') + 1] === '' && a.includes('--strict-mcp-config') && a.includes('{"disableAllHooks":true}')),
 			neverBash: calls.every(a => a.slice(a.indexOf('--disallowedTools')).includes('Bash')),
-			editsOnlyOnce: calls.filter(a => a.includes('acceptEdits')).length,
+			editsOnlyOnce: calls.filter(a => a.some(x => /^(Edit|Write|MultiEdit)\(|^acceptEdits$/.test(x))).length,
+			onlyThePlansFile: calls.filter(a => a.some(x => /^(Edit|Write)\(/.test(x))).map(a => a.filter(x => /^Write\(/.test(x))),
 		};
 		result.product = product;
 	}
@@ -432,7 +433,7 @@ export async function run(): Promise<void> {
 				writesLogged: ['shipping.py'],
 				exercise: { tab: 'cheapest (yours).py', untitled: true, keepsSignature: true, hidesBody: true },
 				realFileUntouched: true,
-				calls: { all: true, noSettingsNoHooks: true, neverBash: true, editsOnlyOnce: 1 },
+				calls: { all: true, noSettingsNoHooks: true, neverBash: true, editsOnlyOnce: 1, onlyThePlansFile: [['Write(shipping.py)']] },
 			},
 		} : {}),
 		...(process.env.MENTOR_SMOKE_ONLINE ? { online: { hint: true, hintKeepsTheAnswer: true, why: true, whyKeepsTheFuture: true, tourAddedMoments: true, failureExplained: true, setupPython: { ready: true, usesVenv: true } } } : {}),

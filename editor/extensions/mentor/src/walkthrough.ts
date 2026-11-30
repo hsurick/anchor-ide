@@ -194,7 +194,7 @@ export class Walker implements vscode.Disposable {
 
 			const n = s.walk.stops.length;
 			const next = s.walk.stops[index + 1];
-			const source = st.extraSource ?? s.walk.source;
+			const source = st.extraSource ?? stop.source ?? s.walk.source;
 			const visuals = {
 				callout: this.callout(s, stop, st, index, source),
 				card: this.card(s, stop, st, index, pending),
@@ -454,7 +454,7 @@ export class Walker implements vscode.Disposable {
 			kind: s.walk.kind,
 			title: s.walk.title,
 			index: s.index,
-			source: reasoning ? (st.extraSource ?? s.walk.source ?? 'guess') : undefined,
+			source: reasoning ? (st.extraSource ?? (st.extra ? undefined : stop.source) ?? s.walk.source ?? 'guess') : undefined,
 			stops: s.walk.stops.map((x, i) => ({
 				title: s.walk.kind === 'check' ? x.question?.text ?? x.title : x.title,
 				where: `${x.file}:${x.start}`,

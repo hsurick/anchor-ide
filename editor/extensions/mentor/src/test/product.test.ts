@@ -274,3 +274,23 @@ test('a folder named like "..cache" is inside the project; credential values in 
 		hidden: !prompt.includes('abcdefghijklmnop') && prompt.includes('<hidden>'),
 	}, { outside: [false, true, true, false, true], hidden: true });
 });
+
+test('an approval covers only the files its plan names; secret files and values never reach a prompt', async () => {
+	const { planFiles, toolFlags } = await import('../chatParse');
+	const { isSecretFile } = await import('../diff');
+	const plan = '**✦ Implementation checkpoint: shipping**\n\nFile: [[billing/checkout.ts:10-16]] and a new `lib/shipping.ts`. Not ../etc/passwd or /abs/x.ts. See README.md.';
+	const flags = toolFlags(true, ['billing/checkout.ts']);
+	assert.deepStrictEqual({
+		files: planFiles(plan),
+		flags: flags.slice(0, flags.indexOf('--disallowedTools')).filter(f => /\(/.test(f)),
+		noBlanketApproval: !flags.includes('acceptEdits'),
+		secretFiles: ['.env', 'config/.env.local', 'id_rsa', 'certs/server.pem', 'src/env.ts', 'secrets.json', 'app.py'].map(isSecretFile),
+		redacted: redactDiff('+DATABASE_URL=postgres://app:hunter2@db/prod\n+export API_TOKEN=abc123def456\n+timeout = 30\n+password: s3cretvalue'),
+	}, {
+		files: ['billing/checkout.ts', 'lib/shipping.ts', 'README.md'],
+		flags: ['Edit(billing/checkout.ts)', 'MultiEdit(billing/checkout.ts)', 'Write(billing/checkout.ts)'],
+		noBlanketApproval: true,
+		secretFiles: [true, true, true, true, false, true, false],
+		redacted: '+DATABASE_URL=postgres://app:<hidden>@db/prod\n+export API_TOKEN=<hidden>\n+timeout = 30\n+password: <hidden>',
+	});
+});

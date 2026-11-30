@@ -52,9 +52,12 @@ export async function postSummary(file?: unknown): Promise<void> {
 
 /** Posts Markdown as a comment on the current branch's pull request, after showing exactly what will be posted. */
 export async function postMarkdown(root: string, markdown: string, what: string): Promise<void> {
+	// The whole text, beside the question: a dialog can only show the start of a long note
+	const preview = await vscode.workspace.openTextDocument({ language: 'markdown', content: markdown });
+	await vscode.window.showTextDocument(preview, { viewColumn: vscode.ViewColumn.Beside, preview: true, preserveFocus: true });
 	const choice = await vscode.window.showWarningMessage(`Post ${what} as a comment on the pull request for the current branch?`, {
 		modal: true,
-		detail: `It is posted on GitHub under your account, with the "gh" command-line tool. Everyone who can see the pull request can read it, including everything below.\n\n${markdown.length > 1500 ? markdown.slice(0, 1500) + '\n…' : markdown}`,
+		detail: `Exactly the text in the tab beside this is posted, on GitHub under your account, with the "gh" command-line tool. Everyone who can see the pull request can read it${/^> /m.test(markdown) ? ', including your answers word for word' : ''}.`,
 	}, 'Post');
 	if (!choice) {
 		return;

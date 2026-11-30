@@ -119,13 +119,28 @@ export function privateFolder(root: string, ...sub: string[]): string {
 
 const logFile = (root: string) => path.join(root, '.mentor', 'familiarity.jsonl');
 
+/** Writes or appends a file under .mentor, never through a link (a cloned project could plant one). */
+export function writePrivate(file: string, text: string, append = false): void {
+	if (fs.existsSync(file) && fs.lstatSync(file).isSymbolicLink()) {
+		throw new Error(`${file} is a link to somewhere else, so it was not written`);
+	}
+	// 'wx'-style safety for a new file: O_NOFOLLOW refuses a link created in between
+	const flags = (append ? fs.constants.O_APPEND : fs.constants.O_TRUNC) | fs.constants.O_WRONLY | fs.constants.O_CREAT | (fs.constants.O_NOFOLLOW ?? 0);
+	const fd = fs.openSync(file, flags, 0o600);
+	try {
+		fs.writeSync(fd, text);
+	} finally {
+		fs.closeSync(fd);
+	}
+}
+
 export function logEvents(root: string, events: Omit<FamEvent, 't'>[], now = Date.now()): void {
 	if (!events.length) {
 		return;
 	}
 	try {
 		privateFolder(root);
-		fs.appendFileSync(logFile(root), events.map(e => JSON.stringify({ t: now, ...e })).join('\n') + '\n');
+		writePrivate(logFile(root), events.map(e => JSON.stringify({ t: now, ...e })).join('\n') + '\n', true);
 	} catch {
 		// the map is a nicety: a read-only project just doesn't get colors
 	}

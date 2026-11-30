@@ -10,7 +10,7 @@ import { ChildProcess } from 'child_process';
 import { randomUUID } from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
-import { Checkpoint, Level, Mode, Pointer, checkpointOf, codePointers, contextNote, editedFile, systemPrompt, toolLabel, writtenText } from './chatParse';
+import { Checkpoint, Level, Mode, Pointer, checkpointOf, codePointers, contextNote, editedFile, planFiles, systemPrompt, toolLabel, writtenText } from './chatParse';
 import { runClaude } from './claude';
 import { LEVEL_LABEL, Level as Familiarity, chatNote } from './familiarity';
 import { logWrites, outside, relativeTo } from './gitio';
@@ -297,6 +297,10 @@ export class AskPanel implements vscode.WebviewViewProvider {
 		}
 		const resume = this.saved.sessionId;
 		this.saved.lastMode = mode;
+		// An approval covers the files its plan named, and Claude Code refuses edits anywhere else.
+		// "Skip checkpoints" has no plan: it may edit any file in the folder, and changed files are listed after.
+		const plan = write ? [...this.saved.messages].reverse().find(m => m.role === 'assistant' && m !== answer && !m.error && checkpointOf(m.text) === 'implementation')?.text : undefined;
+		const writeFiles = plan && text.startsWith('Approved') ? planFiles(plan) : undefined;
 		this.stopped = false;
 		this.starting = true; // until the process exists
 		const edited = new Map<string, string>(); // absolute file -> the text written
@@ -306,7 +310,7 @@ export class AskPanel implements vscode.WebviewViewProvider {
 			system: systemPrompt({ mode, level: this.level(), askFirst: this.askFirst(), familiarity: chatNote(fam?.area, fam?.level) }),
 			model: this.ai.model(),
 			resume, sessionId: resume ? undefined : randomUUID(),
-			write,
+			write, writeFiles,
 			timeoutMs: 600_000,
 			onStart: child => {
 				this.child = child;
@@ -342,13 +346,17 @@ export class AskPanel implements vscode.WebviewViewProvider {
 			answer.error = result.error;
 		}
 		if (result.denied.length) {
-			answer.steps!.push(`Not allowed here: ${[...new Set(result.denied)].join(', ')}`);
+			const blocked = [...new Set(result.denied)].map(d => d.replace(/ (\/\S+)$/, (_m, f: string) => ` ${relativeTo(root, f)}`));
+			answer.steps!.push(`Blocked: ${blocked.join(', ')}`);
+			const edits = blocked.filter(b => /^(Edit|Write|MultiEdit) /.test(b)).map(b => b.replace(/^\w+ /, ''));
+			if (writeFiles && edits.length) {
+				void vscode.window.showWarningMessage(`Mentor: Claude tried to change ${edits.join(', ')}, which the approved plan didn't name, and it was blocked. If it's needed, ask Claude to add it to a new checkpoint.`);
+			}
 		}
 		if (edited.size) {
 			answer.files = [...edited.keys()].map(f => relativeTo(root, f));
-			// The approval covered the plan it was shown; say so when Claude touched a file the plan never named
-			const plan = [...this.saved.messages].reverse().find(m => m.role === 'assistant' && m !== answer && checkpointOf(m.text) === 'implementation')?.text ?? '';
-			const unplanned = answer.files.filter(f => !plan.includes(path.basename(f)));
+			// Without a plan to limit edits ("Skip checkpoints"), say which files changed that no plan named
+			const unplanned = writeFiles?.length ? [] : answer.files.filter(f => !(plan ?? '').includes(f));
 			if (write && unplanned.length) {
 				answer.steps!.push(`Not in the approved plan: ${unplanned.join(', ')}`);
 				void vscode.window.showWarningMessage(`Mentor: Claude also changed ${unplanned.join(', ')}, which the approved plan didn't name. Check it in Source Control.`);
@@ -377,8 +385,8 @@ export class AskPanel implements vscode.WebviewViewProvider {
 			return undefined;
 		}
 		const file = path.resolve(root, p.file);
-		const rel = path.relative(root, file);
-		return !outside(rel) && fs.existsSync(file) ? vscode.Uri.file(file) : undefined;
+		// Checked after following links, so a link in the project can't lead a citation outside it
+		return fs.existsSync(file) && !outside(relativeTo(root, file)) ? vscode.Uri.file(file) : undefined;
 	}
 
 	/** Opens the file an answer points at, with the lines in view. */

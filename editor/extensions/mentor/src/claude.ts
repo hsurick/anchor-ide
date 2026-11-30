@@ -20,6 +20,8 @@ export interface ClaudeRun {
 	sessionId?: string;
 	/** Let it edit files this turn. */
 	write?: boolean;
+	/** With `write`: only these files (relative to cwd). */
+	writeFiles?: string[];
 	/** Keep nothing on disk about this turn. */
 	ephemeral?: boolean;
 	onEvent?: (event: StreamEvent) => void;
@@ -43,7 +45,7 @@ export function claudeArgs(run: ClaudeRun): string[] {
 		...(run.system ? ['--append-system-prompt', run.system] : []),
 		...(run.resume ? ['--resume', run.resume, ...(run.fork ? ['--fork-session'] : [])] : run.sessionId ? ['--session-id', run.sessionId] : []),
 		...(run.ephemeral && !run.resume ? ['--no-session-persistence'] : []),
-		...toolFlags(!!run.write),
+		...toolFlags(!!run.write, run.writeFiles),
 	];
 }
 

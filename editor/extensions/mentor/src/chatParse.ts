@@ -41,7 +41,7 @@ export function parseStreamLine(line: string): StreamEvent | undefined {
 			sessionId: data.session_id,
 			isError: !!data.is_error || data.subtype !== 'success',
 			result: typeof data.result === 'string' ? data.result : '',
-			denied: Array.isArray(data.permission_denials) ? data.permission_denials.map((d: any) => String(d?.tool_name ?? 'a tool')) : [],
+			denied: Array.isArray(data.permission_denials) ? data.permission_denials.map((d: any) => `${d?.tool_name ?? 'a tool'}${typeof d?.tool_input?.file_path === 'string' ? ` ${d.tool_input.file_path}` : ''}`) : [],
 		};
 	}
 	return undefined;
@@ -136,14 +136,33 @@ export function systemPrompt(opts: { mode: Mode; level: Level; askFirst: boolean
 	return lines.join('\n');
 }
 
-/** Tools Claude Code may use in one turn. Commands and the web stay off: nothing to approve them with, and a file in the project could ask for them. */
-export function toolFlags(write: boolean): string[] {
+/**
+ * Tools Claude Code may use in one turn. Commands and the web stay off: nothing to approve them with, and a file in
+ * the project could ask for them. With `files`, edits are allowed to those files only, enforced by Claude Code itself:
+ * an edit anywhere else is refused, even if something Claude read tells it to make one.
+ */
+export function toolFlags(write: boolean, files?: string[]): string[] {
 	const read = ['Read', 'Grep', 'Glob', 'TodoWrite', 'Task'];
 	const edit = ['Edit', 'MultiEdit', 'Write'];
 	const never = ['Bash', 'WebFetch', 'WebSearch', 'NotebookEdit'];
+	if (write && files?.length) {
+		return ['--allowedTools', ...read, ...files.flatMap(f => edit.map(tool => `${tool}(${f})`)), '--disallowedTools', ...never];
+	}
 	return write
 		? ['--allowedTools', ...read, ...edit, '--disallowedTools', ...never, '--permission-mode', 'acceptEdits']
 		: ['--allowedTools', ...read, '--disallowedTools', ...edit, ...never];
+}
+
+/** The files an Implementation checkpoint names: its pointers, and paths written in it. Only plain relative paths. */
+export function planFiles(text: string): string[] {
+	const found = new Set<string>();
+	for (const p of codePointers(text)) {
+		found.add(p.file);
+	}
+	for (const m of text.matchAll(/(?<![\w./-])((?:[\w-]+\/)*[\w-]+\.(?:py|ts|tsx|js|jsx|mjs|cjs|json|go|rs|rb|java|kt|cs|php|swift|c|cc|cpp|h|hpp|vue|svelte|css|scss|html|md|yml|yaml|toml|sql|sh))(?![\w/-])/g)) {
+		found.add(m[1]);
+	}
+	return [...found].map(f => f.replace(/^\.\//, '')).filter(f => /^[\w./-]+$/.test(f) && !f.split('/').includes('..') && !f.startsWith('/'));
 }
 
 /** What the person's message says about where they are, without pasting the code. */
