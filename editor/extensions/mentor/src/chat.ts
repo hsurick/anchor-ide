@@ -95,7 +95,7 @@ export class AskPanel implements vscode.WebviewViewProvider {
 	private pointLabel = ASK_LABEL;
 	/** The bigger view of a diagram, in a tab beside the code. */
 	private diagramPanel?: vscode.WebviewPanel;
-	private diagramShown?: { diagram: Diagram; step: number };
+	private diagramShown?: { diagram: Diagram; step: number; predict?: boolean };
 	private diagramTool?: string;
 
 	constructor(private readonly context: vscode.ExtensionContext, private readonly ai: MentorAi, private readonly host: AskHost) {
@@ -116,10 +116,10 @@ export class AskPanel implements vscode.WebviewViewProvider {
 			{ dispose: () => this.child?.kill() },
 			{ dispose: () => this.diagramPanel?.dispose() },
 			// A walkthrough stop's diagram opens in the same bigger view
-			vscode.commands.registerCommand('mentor.diagram.open', (arg: Partial<Diagram> | undefined) => {
+			vscode.commands.registerCommand('mentor.diagram.open', (arg: Partial<Diagram> | undefined, how?: { predict?: boolean }) => {
 				// Checked again: a command can be run with anything
 				const diagram = diagramFrom(arg, typeof arg?.id === 'string' ? arg.id : randomUUID());
-				return diagram ? this.openDiagram(diagram, 0) : undefined;
+				return diagram ? this.openDiagram(diagram, 0, !!how?.predict) : undefined;
 			}),
 		);
 	}
@@ -575,10 +575,10 @@ export class AskPanel implements vscode.WebviewViewProvider {
 	}
 
 	/** Shows a diagram bigger, in a tab beside the code, at the step the chat card is on. */
-	private openDiagram(diagram: Diagram, step: number): void {
+	private openDiagram(diagram: Diagram, step: number, predict = false): void {
 		const media = vscode.Uri.joinPath(this.context.extensionUri, 'media');
-		this.diagramShown = { diagram, step };
-		const show = () => void this.diagramPanel?.webview.postMessage({ type: 'show', view: this.diagramShown && safeLayout(this.diagramShown.diagram), step: this.diagramShown?.step ?? 0 });
+		this.diagramShown = { diagram, step, predict };
+		const show = () => void this.diagramPanel?.webview.postMessage({ type: 'show', view: this.diagramShown && safeLayout(this.diagramShown.diagram), step: this.diagramShown?.step ?? 0, predict: this.diagramShown?.predict, canAsk: !this.host.locked() });
 		if (this.diagramPanel) {
 			this.diagramPanel.title = `Diagram: ${diagram.title}`;
 			this.diagramPanel.reveal(undefined, true);
@@ -595,7 +595,7 @@ export class AskPanel implements vscode.WebviewViewProvider {
 <link rel="stylesheet" href="${uri('chat.css')}">
 <link rel="stylesheet" href="${uri('diagram.css')}">
 </head><body data-page="diagram"><div id="root"></div><script nonce="${nonce}" src="${uri('diagram.js')}"></script></body></html>`;
-		panel.webview.onDidReceiveMessage((m: { type: string; id?: string; step?: number; file?: string; start?: number; end?: number }) => {
+		panel.webview.onDidReceiveMessage((m: { type: string; id?: string; step?: number; file?: string; start?: number; end?: number; right?: number; tried?: number }) => {
 			const shown = this.diagramShown;
 			if (m.type === 'ready') {
 				show();
@@ -603,6 +603,9 @@ export class AskPanel implements vscode.WebviewViewProvider {
 				this.showStep(shown.diagram, m.step);
 				// The chat's card follows the bigger view
 				void this.view?.webview.postMessage({ type: 'diagramStep', id: shown.diagram.id, step: m.step });
+			} else if (m.type === 'score' && shown && m.id === shown.diagram.id) {
+				// A check's walkthrough keeps the score for the reviewer note
+				void vscode.commands.executeCommand('mentor.walk.diagramScore', m.id, m.right, m.tried);
 			} else if (m.type === 'why' && shown && m.id === shown.diagram.id && typeof m.step === 'number') {
 				void this.askWhy(shown.diagram, m.step);
 			} else if (m.type === 'point' && m.file && m.start) {

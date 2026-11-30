@@ -303,11 +303,14 @@ export async function run(): Promise<void> {
 		fs.appendFileSync(path.join(root, 'cart.py'), '\n\ndef is_free(name):\n    return name == "pen"\n');
 		await vscode.commands.executeCommand('mentor.changeTour');
 		product.changeTour = brief();
-		product.changeTourDiagram = api.walk().stops.find((st: { diagram?: string }) => st.diagram)?.diagram;
+		product.changeTourDiagram = api.walk().stops.find((st: { diagram?: { title: string } }) => st.diagram)?.diagram?.title;
 		await vscode.commands.executeCommand('mentor.walk.stop');
 		await vscode.commands.executeCommand('mentor.check');
 		product.check = brief();
 		product.askLockedDuringCheck = api.ask().locked;
+		// A question's diagram opens with Guess First on; the score goes in the reviewer note
+		await vscode.commands.executeCommand('mentor.walk.diagram', 0);
+		await vscode.commands.executeCommand('mentor.walk.diagramScore', walk().stops[0].diagram.id, 1, 2);
 		await vscode.commands.executeCommand('mentor.walk.answer', 0, 'So only pens are free.');
 		await vscode.commands.executeCommand('mentor.walk.next');
 		await vscode.commands.executeCommand('mentor.walk.next'); // the second is left unanswered: skipped in the note
@@ -449,7 +452,7 @@ export async function run(): Promise<void> {
 					'**Skipped**',
 					'**2. Why is this check needed?** (`cart.py` line 26)',
 					'> So only pens are free.',
-					"AI's read: **Explained well** (Says the main point.)",
+					"AI's read: **Explained well** (Says the main point.) Guessed 1 of 2 moves in the diagram before seeing them (checked by the editor, not AI).",
 				],
 				chatWalkthrough: { kind: 'tour', title: 'Cart from chat', index: 0, stops: 2, waiting: false, drawn: true, source: undefined },
 				tourDiagram: { open: 'A price through the discount', codeStillActive: 'cart.py' },

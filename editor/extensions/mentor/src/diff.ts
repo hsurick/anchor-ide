@@ -5,7 +5,7 @@
  *--------------------------------------------------------------------------------------------*/
 
 import { randomUUID } from 'crypto';
-import { diagramFrom } from './diagram';
+import { DIAGRAM_SHAPE, diagramFrom } from './diagram';
 import { DIAGRAM_ON_A_STOP, Reasoning, Stop, Verdict, VERDICT_LABEL, Walkthrough, jsonIn, parseReasoning } from './walk';
 
 export interface Hunk {
@@ -160,6 +160,7 @@ export function checkPrompt(hunks: string, level: string, total: number, sent: n
 		'You may read the surrounding files.',
 		'Reply with only one JSON object. No prose before or after it, no code fence.',
 		'Shape: {"title": "what the change does, at most 8 words", "questions": [{"hunk": 2, "line": 14, "text": "the question", "covers": "what a good answer says, one sentence"}]}',
+		`Optional on at most one question: "diagram", a stepped picture shaped ${DIAGRAM_SHAPE}, of how data moves through the changed code. The person guesses where each arrow goes before it is drawn, so make each arrow a move worth predicting, and keep the step texts from answering the questions.`,
 		'Rules: 3 to 5 questions (fewer if the change is tiny, at least 1). Each is about one specific place: "hunk" is its number and "line" a changed line in it. Ask why a choice was made, what would break if a line moved or went away, what calls it, or how it was tested. No questions a generic answer fits, none answerable by reading one line aloud, and none about style.',
 		'', hunks,
 	].filter(l => l !== '').join('\n');
@@ -239,6 +240,7 @@ export function checkStops(reply: string, hunks: Hunk[]): Walkthrough | undefine
 			file: h.file, start, end: Math.min(run[1], Math.max(line, start) + 4),
 			title: question, text: '', added: h.added,
 			question: { text: question, covers: typeof q.covers === 'string' ? q.covers.trim().slice(0, 400) : undefined },
+			diagram: diagramFrom(q.diagram, randomUUID()),
 		});
 	}
 	const title = typeof data.title === 'string' ? data.title.trim().slice(0, 90) : '';
@@ -280,6 +282,8 @@ export interface CheckAnswer {
 	/** They asked for a tour of this part before answering. */
 	neededTour?: boolean;
 	skipped?: boolean;
+	/** They stepped through this question's diagram, guessing each arrow before it was drawn. */
+	guesses?: { right: number; tried: number };
 }
 
 export interface CheckRecord {
@@ -309,7 +313,7 @@ export function reviewerNote(r: CheckRecord): string {
 	const weakest = sorted[0] && weakness(sorted[0]) > 0 ? sorted[0] : undefined;
 	const quote = (s: string) => s.split('\n').map(l => `> ${l}`).join('\n');
 	const how = (a: CheckAnswer) => a.skipped ? '**Skipped**'
-		: `${a.neededTour ? '**Needed a tour, then answered.** ' : ''}${a.read ? `AI's read: **${VERDICT_LABEL[a.read.verdict]}**${a.read.why ? ` (${a.read.why})` : ''}` : 'No AI read (AI was off or failed)'}`;
+		: `${a.neededTour ? '**Needed a tour, then answered.** ' : ''}${a.read ? `AI's read: **${VERDICT_LABEL[a.read.verdict]}**${a.read.why ? ` (${a.read.why})` : ''}` : 'No AI read (AI was off or failed)'}${a.guesses ? ` Guessed ${a.guesses.right} of ${a.guesses.tried} moves in the diagram before seeing them (checked by the editor, not AI).` : ''}`;
 	return [
 		`### Understanding check: ${r.title}`,
 		'',

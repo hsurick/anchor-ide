@@ -133,6 +133,7 @@
 			box.classList.remove('guessing');
 			score.tried++;
 			if (nid === move.to) { score.right++; }
+			opts.onScore && opts.onScore(score.right, score.tried);
 			step = i;
 			show(true);
 			result.replaceChildren(nid === move.to ? `✓ Right: it goes to ${label(move.to)}.` : `Not quite: you picked ${label(nid)}; it goes to ${label(move.to)}.`);
@@ -239,13 +240,15 @@
 		const root = document.getElementById('root');
 		let current;
 		const draw = () => root.replaceChildren(card(current.view, {
-			big: true, step: current.step,
+			big: true, step: current.step, predict: current.predict,
+			onScore: (right, tried) => vscode.postMessage({ type: 'score', id: current.view.id, right, tried }),
 			onStep: s => { current.step = s; vscode.setState(current); vscode.postMessage({ type: 'step', id: current.view.id, step: s }); },
 			onPoint: p => vscode.postMessage({ type: 'point', ...p }),
-			onAsk: s => vscode.postMessage({ type: 'why', id: current.view.id, step: s }),
+			// No "Why?" while Ask is paused (an understanding check is open)
+			onAsk: current.canAsk === false ? undefined : s => vscode.postMessage({ type: 'why', id: current.view.id, step: s }),
 		}));
 		window.addEventListener('message', e => {
-			if (e.data.type === 'show' && e.data.view) { current = { view: e.data.view, step: e.data.step }; vscode.setState(current); draw(); }
+			if (e.data.type === 'show' && e.data.view) { current = { view: e.data.view, step: e.data.step, predict: e.data.predict, canAsk: e.data.canAsk }; vscode.setState(current); draw(); }
 			else if (e.data.type === 'step' && current) { current.step = e.data.step; vscode.setState(current); const card = root.querySelector('.diagram-card'); if (card) { card.setStep(e.data.step); } }
 		});
 		current = vscode.getState();

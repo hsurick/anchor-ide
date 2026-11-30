@@ -24,6 +24,8 @@ export interface StopState {
 	neededTour?: boolean;
 	/** The first answer has been counted towards familiarity. */
 	counted?: boolean;
+	/** Guesses made in this stop's diagram (a check opens it with Guess First on). */
+	guesses?: { right: number; tried: number };
 	/** A tour of this part is being prepared. */
 	explaining?: boolean;
 	/** The explanation given when they asked for that tour. */
@@ -98,7 +100,15 @@ export class Walker implements vscode.Disposable {
 			vscode.commands.registerCommand('mentor.walk.stop', () => this.stop()),
 			vscode.commands.registerCommand('mentor.walk.diagram', (index: unknown) => {
 				const diagram = typeof index === 'number' ? this.state?.walk.stops[index]?.diagram : undefined;
-				return diagram ? vscode.commands.executeCommand('mentor.diagram.open', diagram) : undefined;
+				// In a check the diagram is a test too: guess each arrow first, and the score goes in the reviewer note
+				return diagram ? vscode.commands.executeCommand('mentor.diagram.open', diagram, { predict: this.state?.walk.kind === 'check' }) : undefined;
+			}),
+			vscode.commands.registerCommand('mentor.walk.diagramScore', (id: unknown, right: unknown, tried: unknown) => {
+				const s = this.state;
+				const index = s && typeof id === 'string' ? s.walk.stops.findIndex(st => st.diagram?.id === id) : -1;
+				if (s && index >= 0 && Number.isInteger(right) && Number.isInteger(tried) && (tried as number) >= (right as number) && (right as number) >= 0) {
+					s.states[index].guesses = { right: right as number, tried: tried as number };
+				}
 			}),
 			vscode.commands.registerCommand('mentor.walk.answer', (index: unknown, text: unknown) => typeof index === 'number' && typeof text === 'string' ? this.answer(index, text) : undefined),
 			vscode.commands.registerCommand('mentor.walk.showMe', (index: unknown) => typeof index === 'number' ? this.showMe(index) : undefined),
@@ -550,7 +560,7 @@ export class Walker implements vscode.Disposable {
 				skipped: !!s.states[i].skipped,
 				neededTour: !!s.states[i].neededTour,
 				asks: !!x.question,
-				diagram: x.diagram?.title,
+				diagram: x.diagram && { title: x.diagram.title, id: x.diagram.id },
 			})),
 			text: s.walk.kind !== 'check' && st.revealed ? stop.text : undefined,
 			reasoning,
