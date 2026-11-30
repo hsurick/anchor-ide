@@ -4,7 +4,9 @@
  *  Pure: no vscode, no git. Unit tested.
  *--------------------------------------------------------------------------------------------*/
 
-import { Reasoning, Stop, Verdict, VERDICT_LABEL, Walkthrough, jsonIn, parseReasoning } from './walk';
+import { randomUUID } from 'crypto';
+import { diagramFrom } from './diagram';
+import { DIAGRAM_ON_A_STOP, Reasoning, Stop, Verdict, VERDICT_LABEL, Walkthrough, jsonIn, parseReasoning } from './walk';
 
 export interface Hunk {
 	/** 1-based, in the order of the diff. */
@@ -135,6 +137,7 @@ export function groupPrompt(hunks: string, level: string, fromAgent: boolean, to
 		'Reply with only one JSON object. No prose before or after it, no code fence.',
 		`Shape: {"title": "what the whole change does, at most 8 words", "groups": [{"title": "at most 6 words", "hunks": [1, 3], "text": "what this group does, 1 or 2 sentences", ${REASONING_SHAPE}, "question": {"text": "a question to answer before reading why", "covers": "what a good answer says"}}]}`,
 		'Rules: 1 to 6 groups. Every hunk number appears in exactly one group. 2 or 3 options at most, one of them chosen. "question" is optional, on at most half the groups.',
+		`${DIAGRAM_ON_A_STOP.replace('at most one stop', 'at most one group').replace('from that stop', 'from that group')} For a change, it often helps to show how data moves now, with the step where it differs from before saying so.`,
 		'', hunks,
 	].filter(l => l !== '').join('\n');
 }
@@ -190,6 +193,7 @@ export function changeTour(reply: string, hunks: Hunk[], source: 'agent' | 'gues
 				text: str(g.text, 600) || title,
 				reasoning,
 				source: reasoning ? source : undefined,
+				diagram: i === 0 ? diagramFrom(g.diagram, randomUUID()) : undefined,
 				question: i === 0 && typeof g.question?.text === 'string' && str(g.question.text, 300) ? { text: str(g.question.text, 300), covers: str(g.question.covers, 400) || undefined } : undefined,
 				added: h.added,
 			});

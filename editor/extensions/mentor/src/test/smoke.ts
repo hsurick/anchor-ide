@@ -303,6 +303,7 @@ export async function run(): Promise<void> {
 		fs.appendFileSync(path.join(root, 'cart.py'), '\n\ndef is_free(name):\n    return name == "pen"\n');
 		await vscode.commands.executeCommand('mentor.changeTour');
 		product.changeTour = brief();
+		product.changeTourDiagram = api.walk().stops.find((st: { diagram?: string }) => st.diagram)?.diagram;
 		await vscode.commands.executeCommand('mentor.walk.stop');
 		await vscode.commands.executeCommand('mentor.check');
 		product.check = brief();
@@ -452,6 +453,7 @@ export async function run(): Promise<void> {
 				],
 				chatWalkthrough: { kind: 'tour', title: 'Cart from chat', index: 0, stops: 2, waiting: false, drawn: true, source: undefined },
 				tourDiagram: { open: 'A price through the discount', codeStillActive: 'cart.py' },
+				changeTourDiagram: 'A pen through the cart',
 				conceptDiagram: { title: 'Stack and heap', code: false, steps: ['Drawing a diagram: Stack and heap'] },
 				blockDiagram: ['How the total adds up'],
 				approvedWithoutFiles: 'The plan didn\'t name the files it would change, so nothing was sent to Claude or written',

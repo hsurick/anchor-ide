@@ -550,6 +550,7 @@ export class Walker implements vscode.Disposable {
 				skipped: !!s.states[i].skipped,
 				neededTour: !!s.states[i].neededTour,
 				asks: !!x.question,
+				diagram: x.diagram?.title,
 			})),
 			text: s.walk.kind !== 'check' && st.revealed ? stop.text : undefined,
 			reasoning,

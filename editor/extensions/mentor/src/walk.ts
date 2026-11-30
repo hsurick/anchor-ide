@@ -259,7 +259,7 @@ export function tracePrompt(name: string, file: string, line: number, level: str
 }
 
 /** A diagram inside a walkthrough: rare, and only where a picture beats words. */
-const DIAGRAM_ON_A_STOP = `Optional on at most one stop: "diagram": a stepped picture shaped ${DIAGRAM_SHAPE}, only where how data, a request or memory moves is easier to see than to read. The person opens it from that stop.`;
+export const DIAGRAM_ON_A_STOP = `Optional on at most one stop: "diagram": a stepped picture shaped ${DIAGRAM_SHAPE}, only where how data, a request or memory moves is easier to see than to read. The person opens it from that stop.`;
 
 /** For Ask: how to answer a request for a walkthrough so the editor can run it. */
 export const CHAT_WALKTHROUGH_RULE = [
