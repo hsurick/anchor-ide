@@ -50,11 +50,22 @@
 			const from = byId[e.from], to = byId[e.to];
 			if (!from || !to) { continue; }
 			const a = at(from), b = at(to);
-			const forward = b.x >= a.x;
-			const x1 = a.x + (forward ? W : 0), y1 = a.y + H / 2, x2 = b.x + (forward ? 0 : W), y2 = b.y + H / 2;
-			const bend = Math.max(40, Math.abs(x2 - x1) / 2) * (forward ? 1 : -1);
 			const onPath = d.here && (e.from === d.here || e.to === d.here);
-			lines.appendChild(svg('path', { d: `M${x1},${y1} C${x1 + bend},${y1} ${x2 - bend},${y2} ${x2},${y2}`, class: onPath ? 'edge here' : 'edge' }));
+			let path;
+			if (Math.abs(b.x - a.x) < W + 20) {
+				// Boxes above one another: bottom to top, so the line doesn't loop back on itself
+				const down = b.y >= a.y;
+				const x1 = a.x + W / 2, y1 = a.y + (down ? H : 0), x2 = b.x + W / 2, y2 = b.y + (down ? 0 : H);
+				const bend = Math.max(30, Math.abs(y2 - y1) / 2) * (down ? 1 : -1);
+				path = `M${x1},${y1} C${x1},${y1 + bend} ${x2},${y2 - bend} ${x2},${y2}`;
+			} else {
+				const forward = b.x >= a.x;
+				const x1 = a.x + (forward ? W : 0), y1 = a.y + H / 2, x2 = b.x + (forward ? 0 : W), y2 = b.y + H / 2;
+				// Half the gap: a fixed minimum overshoots a small gap and makes the line loop
+				const bend = Math.max(12, Math.abs(x2 - x1) / 2) * (forward ? 1 : -1);
+				path = `M${x1},${y1} C${x1 + bend},${y1} ${x2 - bend},${y2} ${x2},${y2}`;
+			}
+			lines.appendChild(svg('path', { d: path, class: onPath ? 'edge here' : 'edge' }));
 		}
 		box.appendChild(lines);
 		for (const a of d.areas) {
