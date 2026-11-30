@@ -15,7 +15,7 @@ P=$T/$NAME; rm -rf "$P"; cp -R "$SRC" "$P"
 rm -rf "$P/.mentor" "$P/.git"
 ( cd "$P" && git init -q && git add -A && git -c user.name=Sam -c user.email=sam@example.com commit -q -m "Start" )
 if [ -n "${MENTOR_UI_CHANGE:-}" ]; then cp -R "$MENTOR_UI_CHANGE"/. "$P"/; fi
-printf '{"mentor.pythonPath": "%s", "mentor.ai.confirmBeforeSending": %s, "workbench.startupEditor": "none", "terminal.integrated.gpuAcceleration": "off", "window.newWindowDimensions": "default"}' "$E/.venv/bin/python" "${MENTOR_UI_CONSENT:+true}${MENTOR_UI_CONSENT:-false}" > $T/ud/User/settings.json
+printf '{"mentor.pythonPath": "%s", "mentor.ai.confirmBeforeSending": %s, "workbench.startupEditor": "none", "window.dialogStyle": "custom", "terminal.integrated.gpuAcceleration": "off", "window.newWindowDimensions": "default"}' "$E/.venv/bin/python" "${MENTOR_UI_CONSENT:+true}${MENTOR_UI_CONSENT:-false}" > $T/ud/User/settings.json
 # In the background: the window never takes focus from what you're doing
 "$E/tools/launch.sh" $T/log.txt --user-data-dir=$T/ud --extensions-dir=$T/ed --disable-workspace-trust --remote-debugging-port=$PORT "$P"
 sleep 3
