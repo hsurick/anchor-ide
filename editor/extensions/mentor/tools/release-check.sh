@@ -21,13 +21,13 @@ NAME="smoke test in the packaged app"
 check bash -c "MENTOR_APP='$APP' '$E/test.sh' > $OUT/smoke.log 2>&1"
 
 NAME="first-run check (Set Up Python with the system python3, a full session)"
-check bash -c "T=/tmp/cmfr; rm -rf \$T; mkdir -p \$T; cp -R '$E/sample' \$T/practice; '$APP/Contents/MacOS/Code Mentor' --extensionDevelopmentPath='$APP/Contents/Resources/app/extensions/mentor' --extensionTestsPath='$E/out/test/firstrun.js' --user-data-dir=\$T/ud --extensions-dir=\$T/ed --disable-workspace-trust \$T/practice > $OUT/firstrun.log 2>&1; r=\$?; rm -rf \$T; exit \$r"
+check bash -c "T=/tmp/cmfr; rm -rf \$T; mkdir -p \$T; cp -R '$E/sample' \$T/practice; MENTOR_APP='$APP' MENTOR_TEST_DONE=\$T/passed '$E/tools/launch.sh' $OUT/firstrun.log --wait --extensionDevelopmentPath='$APP/Contents/Resources/app/extensions/mentor' --extensionTestsPath='$E/out/test/firstrun.js' --user-data-dir=\$T/ud --extensions-dir=\$T/ed --disable-workspace-trust \$T/practice; test -f \$T/passed; r=\$?; rm -rf \$T; exit \$r"
 
 NAME="real-UI check in the packaged app"
 check bash -c "MENTOR_APP='$APP' '$E/tools/ui-check.sh' '$E/tools/arrival-check.json' > $OUT/ui.log 2>&1; grep -q '1 of 1 right' $OUT/ui.log"
 
 NAME="first window on a fresh profile (screenshot: $OUT/first-window.png)"
-check bash -c "T=/tmp/cmfw; rm -rf \$T; mkdir -p \$T; '$APP/Contents/MacOS/Code Mentor' --user-data-dir=\$T/ud --extensions-dir=\$T/ed --remote-debugging-port=9339 > \$T/log.txt 2>&1 & sleep 3; node '$E/tools/cdp.mjs' 9339 '$E/tools/first-window.json' > $OUT/first-window.log 2>&1; pkill -f \"user-data-dir=\$T\"; sleep 2; pkill -9 -f \"user-data-dir=\$T\"; rm -rf \$T; grep -q 'no sign-in modal true' $OUT/first-window.log"
+check bash -c "T=/tmp/cmfw; rm -rf \$T; mkdir -p \$T; MENTOR_APP='$APP' '$E/tools/launch.sh' \$T/log.txt --user-data-dir=\$T/ud --extensions-dir=\$T/ed --remote-debugging-port=9339; sleep 3; node '$E/tools/cdp.mjs' 9339 '$E/tools/first-window.json' > $OUT/first-window.log 2>&1; pkill -f \"user-data-dir=\$T\"; sleep 2; pkill -9 -f \"user-data-dir=\$T\"; rm -rf \$T; grep -q 'no sign-in modal true' $OUT/first-window.log"
 
 printf '%s\n' "${results[@]}" | tee $OUT/summary.txt
 ! printf '%s\n' "${results[@]}" | grep -q '^FAIL'

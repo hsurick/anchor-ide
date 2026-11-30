@@ -70,6 +70,12 @@ interface ILoadOptions {
 	readonly disableExtensions?: boolean;
 }
 
+/**
+ * Code Mentor: set by its test scripts (CODE_MENTOR_NO_FOCUS=1) so a window opened for a check shows without
+ * taking focus from the app the person is using.
+ */
+const noFocus = !!process.env['CODE_MENTOR_NO_FOCUS'];
+
 const enum ReadyState {
 
 	/**
@@ -364,7 +370,11 @@ export abstract class BaseWindow extends Disposable implements IBaseWindow {
 			// to reduce flicker from the default window size
 			// to maximize or fullscreen, we only show after
 			if (!minimized) {
-				this._win?.show();
+				if (noFocus) {
+					this._win?.showInactive();
+				} else {
+					this._win?.show();
+				}
 			}
 		}
 
@@ -435,6 +445,9 @@ export abstract class BaseWindow extends Disposable implements IBaseWindow {
 	}
 
 	focus(options?: { mode: FocusMode }): void {
+		if (noFocus) {
+			return;
+		}
 		switch (options?.mode ?? FocusMode.Transfer) {
 			case FocusMode.Transfer:
 				this.doFocusWindow();
@@ -851,7 +864,11 @@ export class CodeWindow extends BaseWindow implements ICodeWindow {
 
 			// Create the browser window
 			mark('code/willCreateCodeBrowserWindow');
-			this._win = new electron.BrowserWindow(options);
+			const showNow = options.show !== false;
+			this._win = new electron.BrowserWindow(noFocus ? { ...options, show: false } : options);
+			if (noFocus && showNow) {
+				this._win.showInactive();
+			}
 			mark('code/didCreateCodeBrowserWindow');
 
 			this._id = this._win.id;

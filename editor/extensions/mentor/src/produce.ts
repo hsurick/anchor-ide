@@ -13,6 +13,7 @@ import { Scope, changes, git, loadWrites, outside, projectLines, relativeTo } fr
 import { MentorAi } from './mentorAi';
 import { postMarkdown } from './share';
 import { snapDiagram } from './diagram';
+import { scratchNote } from './bugPlant';
 import { Stop, Walkthrough, familiarityNote, functionRange, parseWalkthrough, snapCode, snapStops, tourPrompt, tracePrompt } from './walk';
 import { WalkHandlers, WalkState, Walker } from './walkthrough';
 
@@ -461,6 +462,7 @@ export class Producers implements vscode.Disposable {
 		const fn = name?.n ?? name?.m ?? 'this function';
 		const note = python ? '#' : '//';
 		const scratch = [
+			...scratchNote(doc.languageId),
 			`${note} Write ${fn} yourself. The original is hidden; this is a scratch copy and the real file stays as it is.`,
 			`${note} When you are done, click "Compare with the Original" in the status bar.`,
 			'',

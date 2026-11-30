@@ -66,3 +66,23 @@ export function fixState(now: string, fixed: string, broken: string): 'fixed' | 
 	const lines = (s: string) => s.split('\n').map(squash).filter(Boolean).join('\n');
 	return lines(now) === lines(fixed) ? 'fixed' : lines(now) === lines(broken) ? 'unchanged' : 'different';
 }
+
+/** A comment, wrapped to fit the editor: one line per about 90 characters. */
+export function wrapComment(note: string, text: string, width = 90): string[] {
+	const lines: string[] = [];
+	let line = '';
+	for (const word of text.split(/\s+/).filter(Boolean)) {
+		if (line && line.length + word.length + 1 > width) {
+			lines.push(`${note} ${line}`);
+			line = word;
+		} else {
+			line = line ? `${line} ${word}` : word;
+		}
+	}
+	return line ? [...lines, `${note} ${line}`] : lines;
+}
+
+/** A first line for a scratch copy: TypeScript and JavaScript stop flagging names the copy can't see (its imports aren't there). */
+export function scratchNote(languageId: string): string[] {
+	return /^(typescript|javascript)(react)?$/.test(languageId) ? ['// @ts-nocheck'] : [];
+}

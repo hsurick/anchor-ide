@@ -16,8 +16,8 @@ rm -rf "$P/.mentor" "$P/.git"
 ( cd "$P" && git init -q && git add -A && git -c user.name=Sam -c user.email=sam@example.com commit -q -m "Start" )
 if [ -n "${MENTOR_UI_CHANGE:-}" ]; then cp -R "$MENTOR_UI_CHANGE"/. "$P"/; fi
 printf '{"mentor.pythonPath": "%s", "mentor.ai.confirmBeforeSending": %s, "workbench.startupEditor": "none", "terminal.integrated.gpuAcceleration": "off", "window.newWindowDimensions": "default"}' "$E/.venv/bin/python" "${MENTOR_UI_CONSENT:+true}${MENTOR_UI_CONSENT:-false}" > $T/ud/User/settings.json
-if [ -n "${MENTOR_APP:-}" ]; then CODE=("$MENTOR_APP/Contents/MacOS/Code Mentor"); else CODE=(./scripts/code.sh); fi
-"${CODE[@]}" --user-data-dir=$T/ud --extensions-dir=$T/ed --disable-workspace-trust --remote-debugging-port=$PORT "$P" > $T/log.txt 2>&1 &
+# In the background: the window never takes focus from what you're doing
+"$E/tools/launch.sh" $T/log.txt --user-data-dir=$T/ud --extensions-dir=$T/ed --disable-workspace-trust --remote-debugging-port=$PORT "$P"
 sleep 3
 node "$E/tools/cdp.mjs" $PORT "$SCRIPT" 2>&1 | grep -v Warning
 if [ -z "${MENTOR_UI_KEEP:-}" ]; then pkill -f "user-data-dir=$T/ud"; sleep 2; pkill -9 -f "user-data-dir=$T/ud" 2>/dev/null; fi

@@ -9,7 +9,7 @@ import * as path from 'path';
 import { logEvents } from './familiarity';
 import { relativeTo } from './gitio';
 import { MentorAi } from './mentorAi';
-import { Plant, bugHuntPrompt, fixState, parsePlant, squash } from './bugPlant';
+import { Plant, bugHuntPrompt, fixState, parsePlant, scratchNote, squash, wrapComment } from './bugPlant';
 import { functionRange } from './walk';
 
 interface Hunt {
@@ -99,9 +99,10 @@ export class BugHunt implements vscode.Disposable {
 		const fn = name?.n ?? name?.m ?? 'this function';
 		const note = doc.languageId === 'python' ? '#' : '//';
 		const header = [
-			`${note} Bug hunt: one line of this copy of ${fn} has a bug. Your real file is untouched.`,
-			`${note} What goes wrong: ${plant.symptom.replace(/\s+/g, ' ')}`,
-			`${note} Read it, trace it by hand, then put the cursor on the wrong line and click "This Line Is the Bug" in the status bar.`,
+			...scratchNote(doc.languageId),
+			...wrapComment(note, `Bug hunt: one line of this copy of ${fn} has a bug. Your real file is untouched.`),
+			...wrapComment(note, `What goes wrong: ${plant.symptom.replace(/\s+/g, ' ')}`),
+			...wrapComment(note, 'Read it, trace it by hand, then put the cursor on the wrong line and click "This Line Is the Bug" in the status bar.'),
 			'',
 		];
 		const broken = own.map((l, i) => i === plant.line - 1 ? plant.buggy.slice(indent > 0 ? Math.min(indent, plant.buggy.length - plant.buggy.trimStart().length) : 0) : l);

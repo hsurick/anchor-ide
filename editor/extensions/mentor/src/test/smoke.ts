@@ -518,4 +518,8 @@ export async function run(): Promise<void> {
 			clipboardMatches: true,
 		},
 	});
+	// Passed: say so for test.sh (the editor's exit code doesn't reach it when started with `open`)
+	if (process.env.MENTOR_TEST_DONE) {
+		fs.writeFileSync(process.env.MENTOR_TEST_DONE, 'passed');
+	}
 }

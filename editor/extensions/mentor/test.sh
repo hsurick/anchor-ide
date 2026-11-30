@@ -13,11 +13,14 @@ T=$PWD/.build/mt; rm -rf "$T"
 # MENTOR_APP=<path to Code Mentor.app> runs the smoke test in a packaged app instead of the source build
 # (and tests the add-on inside the app, not this source folder: only the test scripts come from here)
 ADDON=$E
-if [ -n "${MENTOR_APP:-}" ]; then CODE=("$MENTOR_APP/Contents/MacOS/Code Mentor"); ADDON="$MENTOR_APP/Contents/Resources/app/extensions/mentor"; export MENTOR_SMOKE_PYTHON="$E/.venv/bin/python"; else CODE=(./scripts/code.sh); fi
+if [ -n "${MENTOR_APP:-}" ]; then ADDON="$MENTOR_APP/Contents/Resources/app/extensions/mentor"; export MENTOR_SMOKE_PYTHON="$E/.venv/bin/python"; fi
 export MENTOR_SMOKE_USER_DATA="$T/ud"
 # Offline, Claude Code is a fake that gives canned answers (tools/fake-claude); MENTOR_SMOKE_ONLINE uses the real one
 if [ -z "${MENTOR_SMOKE_ONLINE:-}" ]; then export MENTOR_CLAUDE_COMMAND="$E/tools/fake-claude/claude" MENTOR_FAKE_CLAUDE=1 FAKE_CLAUDE_LOG="$T/fake-claude.log"; fi
 SAMPLE=$T/sample; mkdir -p "$T"; cp -R "$E/sample" "$SAMPLE" 2>/dev/null || mkdir -p "$SAMPLE"
-"${CODE[@]}" --extensionDevelopmentPath="$ADDON" --extensionTestsPath="$E/out/test/smoke.js" \
-	--user-data-dir="$T/ud" --extensions-dir="$T/ed" --disable-workspace-trust "$SAMPLE" "$@" > "$T/log.txt" 2>&1 || { grep -A30 -E "AssertionError|Error:" "$T/log.txt" | grep -v "^\[" | head -60; echo "smoke test FAILED, full log: $T/log.txt"; exit 1; }
+# In the background: the window never takes focus from what you're doing (tools/launch.sh)
+export MENTOR_TEST_DONE="$T/passed"; rm -f "$MENTOR_TEST_DONE"
+"$E/tools/launch.sh" "$T/log.txt" --wait --extensionDevelopmentPath="$ADDON" --extensionTestsPath="$E/out/test/smoke.js" \
+	--user-data-dir="$T/ud" --extensions-dir="$T/ed" --disable-workspace-trust "$SAMPLE" "$@"
+[ -f "$MENTOR_TEST_DONE" ] || { grep -A30 -E "AssertionError|Error:" "$T/log.txt" | grep -v "^\[" | head -60; echo "smoke test FAILED, full log: $T/log.txt"; exit 1; }
 echo "smoke test passed"

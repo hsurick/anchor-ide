@@ -37,4 +37,7 @@ export async function run(): Promise<void> {
 		recorded: { steps: (result.recorded as { steps: number }).steps, questions: 5 },
 		record: { answered: 5, correct: 5, attempt: 1 },
 	});
+	if (process.env.MENTOR_TEST_DONE) {
+		fs.writeFileSync(process.env.MENTOR_TEST_DONE, 'passed');
+	}
 }
