@@ -53,11 +53,16 @@ export class Producers implements vscode.Disposable {
 					this.compareItem.hide();
 				}
 			}),
-			// Code that arrives 30 or more characters at a time was pasted (or inserted by a tool), not written
+			// Code that arrives 30 or more characters at a time was pasted (or inserted by a tool), not written.
+			// Undo and redo don't count, and deleting takes it back down
 			vscode.workspace.onDidChangeTextDocument(e => {
 				const ex = this.exerciseState;
-				if (ex && e.document.uri.toString() === ex.scratch.toString()) {
-					ex.bulk += e.contentChanges.filter(c => c.text.replace(/\s/g, '').length >= 30).reduce((n, c) => n + c.text.replace(/\s/g, '').length, 0);
+				if (!ex || e.document.uri.toString() !== ex.scratch.toString() || e.reason === vscode.TextDocumentChangeReason.Undo || e.reason === vscode.TextDocumentChangeReason.Redo) {
+					return;
+				}
+				for (const c of e.contentChanges) {
+					const added = c.text.replace(/\s/g, '').length;
+					ex.bulk = Math.max(0, ex.bulk - Math.max(0, c.rangeLength - c.text.length)) + (added >= 30 ? added : 0);
 				}
 			}),
 		);
@@ -484,8 +489,9 @@ export class Producers implements vscode.Disposable {
 		const ext = path.extname(doc.uri.fsPath);
 		const scratchDoc = await vscode.workspace.openTextDocument(vscode.Uri.from({ scheme: 'untitled', path: `${fn} (yours)${ext}` }));
 		this.exerciseState = undefined;
+		// Fresh every time: a copy of the same function still open from before starts over, not doubled up
 		const fill = new vscode.WorkspaceEdit();
-		fill.insert(scratchDoc.uri, new vscode.Position(0, 0), scratch);
+		fill.replace(scratchDoc.uri, new vscode.Range(0, 0, scratchDoc.lineCount, 0), scratch);
 		await vscode.workspace.applyEdit(fill);
 		await this.walker.stop();
 		const editor = await vscode.window.showTextDocument(scratchDoc, { preview: false });
@@ -514,11 +520,8 @@ export class Producers implements vscode.Disposable {
 		const shared = [...names(mine)].filter(n => theirs.has(n)).length;
 		// ...and was typed: most of it pasted in (from the real file, say) shows nothing about what they know
 		const added = Math.max(1, mine.replace(/\s/g, '').length - ex.start);
-		// The original copied in, line for line, also shows nothing (whatever way it arrived)
-		const squashLines = (t: string) => t.split('\n').map(l => l.replace(/\s+/g, ' ').trim()).filter(l => l && !/^(#|\/\/)/.test(l));
-		const body = squashLines(ex.original).slice(ex.given);
-		const copied = body.length >= 2 && body.every(l => squashLines(mine).includes(l));
-		const pastedMost = copied || (ex.bulk >= 30 && ex.bulk >= added * 0.5);
+		// (retyping it correctly from memory is fine: only how the code arrived counts)
+		const pastedMost = ex.bulk >= 30 && Math.min(ex.bulk, added) >= added * 0.5;
 		if (pastedMost) {
 			void vscode.window.showInformationMessage(`Most of your ${ex.name} was pasted in, so it doesn't count on the map as written yourself. Try typing it.`);
 		} else if (wrote >= Math.min(2, ex.original.split('\n').filter(l => l.trim()).length - ex.given) && shared >= Math.min(4, theirs.size * 0.4)) {

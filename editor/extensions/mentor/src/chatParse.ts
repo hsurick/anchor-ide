@@ -154,15 +154,33 @@ export function commandWarning(command: string): string | undefined {
  * about checkpoints, or quotes a file that has one, must never get an Approve button.
  */
 export function checkpointOf(text: string): Checkpoint | undefined {
-	const lines = text.replace(/\r/g, '').replace(/^```[\s\S]*?^```/gm, '').split('\n').filter(l => !/^\s*>/.test(l));
-	// The last rule with something after it (a closing "---" at the very end doesn't start a section)
-	const rule = lines.map((l, i) => /^\s*(---|\*\*\*)\s*$/.test(l) && lines.slice(i + 1).some(x => x.trim())).lastIndexOf(true);
-	let last: Checkpoint | undefined;
-	for (const line of lines.slice(rule + 1)) {
-		const m = /^\s*(?:#+\s*)?(?:\*\*)?\s*✦\s*(?<kind>Build|Design|Implementation) checkpoint\b/i.exec(line);
+	// Code blocks (``` or ~~~, indented or not, closed or not) and "> " quotes don't count
+	const lines: string[] = [];
+	let fence: string | undefined;
+	for (const line of text.replace(/\r/g, '').split('\n')) {
+		const m = /^\s*(```|~~~)/.exec(line);
 		if (m) {
-			last = m.groups!.kind.toLowerCase() as Checkpoint;
+			fence = fence === undefined ? m[1] : fence === m[1] ? undefined : fence;
+			continue;
 		}
+		if (fence === undefined && !/^\s*>/.test(line)) {
+			lines.push(line);
+		}
+	}
+	// A heading is its own section: the first line, or right after a "---" rule (as Claude is told to write it)
+	let last: Checkpoint | undefined;
+	let afterRule = true;
+	for (const line of lines) {
+		if (!line.trim()) {
+			continue;
+		}
+		const m = /^\s*(?:#+\s*)?(?:\*\*)?\s*✦\s*(?<kind>Build|Design|Implementation) checkpoint\b/i.exec(line);
+		if (m && afterRule) {
+			last = m.groups!.kind.toLowerCase() as Checkpoint;
+		} else if (/^\s*(?:#+\s*)?(?:\*\*)?\s*✦\s*Implementation report\b/i.test(line)) {
+			last = undefined; // the code was already written: nothing left to approve
+		}
+		afterRule = /^\s*(---|\*\*\*)\s*$/.test(line);
 	}
 	return last;
 }

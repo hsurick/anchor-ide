@@ -149,9 +149,21 @@ function buildCard(doc: Document, card: IMentorCard, run: (action: IMentorAction
 		input.setAttribute('aria-label', card.input.label);
 		input.value = typed.get(card.id) ?? '';
 		const box = input;
-		box.addEventListener('input', () => typed.set(card.id, box.value));
+		// Pasted text counts while it is still there: never more than the box holds, and nothing once it is emptied.
+		// Text dragged within the box is the person's own
+		let draggingOwn = false;
+		box.addEventListener('input', () => {
+			typed.set(card.id, box.value);
+			pasted.set(card.id, box.value.trim() ? Math.min(pasted.get(card.id) ?? 0, box.value.length) : 0);
+		});
 		box.addEventListener('paste', e => pasted.set(card.id, (pasted.get(card.id) ?? 0) + (e.clipboardData?.getData('text/plain').length ?? 0)));
-		box.addEventListener('drop', e => pasted.set(card.id, (pasted.get(card.id) ?? 0) + (e.dataTransfer?.getData('text/plain').length ?? 0)));
+		box.addEventListener('dragstart', () => draggingOwn = true);
+		box.addEventListener('dragend', () => draggingOwn = false);
+		box.addEventListener('drop', e => {
+			if (!draggingOwn) {
+				pasted.set(card.id, (pasted.get(card.id) ?? 0) + (e.dataTransfer?.getData('text/plain').length ?? 0));
+			}
+		});
 		// Enter sends, Shift+Enter makes a new line, Esc goes back to the code. Typing never reaches the code,
 		// but Alt shortcuts (next and back stop), F1 and Cmd/Ctrl+P still work from here.
 		box.addEventListener('keydown', e => {

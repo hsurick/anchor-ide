@@ -452,15 +452,23 @@ export class AskPanel implements vscode.WebviewViewProvider {
 		this.saved.messages.push(answer);
 		this.pointers = [];
 		this.drawPointers();
-		// A session belongs to one folder; switching folders starts a new one
+		// An approval is for the folder its plan was made in: approving from a file in another folder writes nothing
+		if (write && this.saved.root && this.saved.root !== root) {
+			this.saved.messages.splice(-2);
+			void vscode.window.showWarningMessage(`Mentor: this plan was made for ${path.basename(this.saved.root)}. Open a file in that folder, then approve it.`);
+			this.save();
+			return;
+		}
+		// A session belongs to one folder; switching folders starts a new one, without the other folder's chat
+		const otherFolder = !!this.saved.root && this.saved.root !== root;
 		if (this.saved.root !== root) {
 			this.saved.sessionId = undefined;
 			this.saved.root = root;
 		}
 		this.save();
 
-		// An approval covers the files its plan named, and Claude Code refuses edits anywhere else.
-		// "Skip checkpoints" has no plan: it may edit any file in the folder, and changed files are listed after.
+		// An approval (Approve and Write, or Skip checkpoints) covers the files its plan named, and Claude Code refuses
+		// edits anywhere else.
 		// The plan is the answer the approval was given on: the one just before it, never an older one
 		const before = this.saved.messages[this.saved.messages.length - 3];
 		const plan = write && before?.role === 'assistant' && !before.error && checkpointOf(shown(before.text)) === 'implementation' ? before.text : undefined;
@@ -476,7 +484,7 @@ export class AskPanel implements vscode.WebviewViewProvider {
 		// No Claude session for a chat that has earlier messages (saved from when there were two modes, or its first turn
 		// failed): the new session gets the recent chat, and on an approval the whole plan it approves
 		let switched = '';
-		if (!this.saved.sessionId && this.saved.messages.length > 2) {
+		if (!this.saved.sessionId && !otherFolder && this.saved.messages.length > 2) {
 			const recent = this.saved.messages.slice(0, -2).slice(-6).map(m => `${m.role === 'user' ? 'Them' : 'You'}: ${m === before && plan ? shown(m.text).slice(0, 12_000) : shown(m.text).replace(/\s+/g, ' ').slice(0, 600)}`).join('\n');
 			switched = `(Earlier in this chat:\n${recent})\n\n`;
 		}
@@ -560,12 +568,6 @@ export class AskPanel implements vscode.WebviewViewProvider {
 		}
 		if (edited.size) {
 			answer.files = [...edited.keys()].map(f => relativeTo(root, f));
-			// Without a plan to limit edits ("Skip checkpoints"), say which files changed that no plan named
-			const unplanned = writeFiles?.length ? [] : answer.files.filter(f => !shown(plan ?? '').includes(f));
-			if (write && unplanned.length) {
-				answer.steps!.push(`Not in the approved plan: ${unplanned.join(', ')}`);
-				void vscode.window.showWarningMessage(`Mentor: Claude also changed ${unplanned.join(', ')}, which the approved plan didn't name. Check it in Source Control.`);
-			}
 			// Remembered so a reasoning card on these lines can ask this session why, instead of guessing
 			if (this.saved.sessionId) {
 				logWrites(root, [...edited.entries()].map(([file, written]) => ({ file: relativeTo(root, file), session: this.saved.sessionId!, time: Date.now(), text: written })));

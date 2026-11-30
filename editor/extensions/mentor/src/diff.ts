@@ -299,7 +299,7 @@ function pasteLine(a: CheckAnswer): string {
 	if (!a.pasted || a.pasted < 20) {
 		return '';
 	}
-	return ` **${mostlyPasted(a.answer, a.pasted) ? 'Mostly pasted in, not typed' : 'Partly pasted in'}** (${a.pasted} of ${a.answer.length} characters; noted by the editor, not AI).`;
+	return ` **${mostlyPasted(a.answer, a.pasted) ? 'Mostly pasted in' : 'Partly pasted in'}** (${a.pasted} of its ${a.answer.length} characters arrived by paste; noted by the editor, not AI).`;
 }
 
 export interface CheckRecord {

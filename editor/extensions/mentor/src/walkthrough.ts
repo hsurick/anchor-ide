@@ -433,7 +433,7 @@ export class Walker implements vscode.Disposable {
 		// Only the first answer to a question counts towards familiarity: a second try has seen "a good answer says"
 		if (!st.counted) {
 			st.counted = true;
-			// An answer mostly pasted in is a try, not knowledge shown: it doesn't move the map
+			// An answer mostly pasted in counts as a try, not as knowledge shown (scored like a missed answer)
 			logEvents(s.root, [{ file: stop.file, kind, ok: mostlyPasted(st.answer ?? '', st.pasted) ? 0 : st.read ? { well: 1, partly: 0.5, missed: 0 }[st.read.verdict] : undefined }]);
 		}
 		s.handlers.answered?.(s);

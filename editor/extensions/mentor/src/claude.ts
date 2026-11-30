@@ -125,13 +125,15 @@ export function projectNotes(cwd: string): string {
 
 /** What went wrong, in words a person can act on, instead of Claude Code's raw output. */
 export function friendlyError(raw: string): string {
-	// Before the usage check: "you may not have access to it" isn't a limit
-	if (/selected model|invalid model|model[^.\n]*(not (exist|found)|not available)|unknown model/i.test(raw)) {
-		return 'The Claude model Mentor is set to use isn\'t available to your Claude Code. Change it in Settings (Mentor › Ask: Model, or Mentor › AI: Model), or leave it empty to use the default.';
-	}
-	if (/limit|rate|quota|usage/i.test(raw)) {
+	if (/\blimit\b|\brate.?limit|quota|usage/i.test(raw)) {
 		const reset = /resets? [^.\n]+/i.exec(raw)?.[0];
 		return `Claude Code has hit its usage limit${reset ? ` (${reset})` : ''}. Try again later.`;
+	}
+	if (/overload|\b529\b/i.test(raw)) {
+		return 'Claude is busy right now. Try again in a minute.';
+	}
+	if (/issue with the selected model|may not exist|invalid model|unknown model/i.test(raw)) {
+		return 'The Claude model Mentor is set to use isn\'t available to your Claude Code. Change it in Settings (Mentor › Ask: Model, or Mentor › AI: Model), or leave it empty to use the default.';
 	}
 	if (/log ?in|auth|credential|api key|401|403/i.test(raw)) {
 		return 'Claude Code isn\'t logged in. Run "claude" in a terminal once to log in, then try again.';

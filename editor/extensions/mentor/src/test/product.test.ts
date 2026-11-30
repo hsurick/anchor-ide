@@ -310,9 +310,16 @@ test('only a checkpoint heading that ends an answer gets buttons, not one quoted
 		checkpointOf('Next I would write an **Implementation checkpoint** listing the files.'),
 		checkpointOf('The prompt says:\n```\n**✦ Implementation checkpoint: <summary>**\n```\nThat is how Build works.'),
 		checkpointOf('> **✦ Implementation checkpoint: quoted from a file**\n\nThat line is from the README.'),
-		checkpointOf('---\n**✦ Implementation checkpoint: old**\n\nDone.\n\n---\nAnything else?'),
+		checkpointOf('---\n**✦ Implementation checkpoint: closing remark**\n\nI will change `a.py`.\n\n---\nAnything else?'),
 		checkpointOf('---\n**✦ Implementation checkpoint: closing rule**\n\nI will change `a.py`.\n\n---\n'),
-	], ['implementation', 'design', undefined, undefined, undefined, undefined, 'implementation']);
+		// A plan with a rule inside it still gets its buttons
+		checkpointOf('---\n**✦ Implementation checkpoint: two files**\n\n`a.py`: add x.\n\n---\n\n`b.py`: call x.'),
+		// Shown as an example in prose, inside ~~~ or an unclosed fence, or already written: no buttons
+		checkpointOf('The heading looks like:\n**✦ Implementation checkpoint: <summary>**'),
+		checkpointOf('~~~\n**✦ Implementation checkpoint: x**\n~~~'),
+		checkpointOf('Like this:\n```\n---\n**✦ Implementation checkpoint: x**'),
+		checkpointOf('---\n**✦ Implementation checkpoint: x**\n\n---\n**✦ Implementation report**\n\nDone.'),
+	], ['implementation', 'design', undefined, undefined, undefined, 'implementation', 'implementation', 'implementation', undefined, undefined, undefined, undefined]);
 });
 
 test('a suggested test command is read from the report, and one that does more than run tests is flagged', () => {
@@ -364,7 +371,7 @@ test('an answer mostly pasted in is said so in the reviewer note, and is where t
 	});
 	assert.deepStrictEqual({
 		start: note.includes('**Start your review at `a.py` line 1:** this answer was mostly pasted in'),
-		line: note.includes('**Mostly pasted in, not typed** (58 of 60 characters; noted by the editor, not AI)'),
+		line: note.includes('**Mostly pasted in** (58 of its 60 characters arrived by paste; noted by the editor, not AI)'),
 		countsWell: note.includes('an AI read 1 of them as explained well'),
 	}, { start: true, line: true, countsWell: true });
 });
@@ -374,10 +381,16 @@ test('Claude Code failures are said in words a person can act on', () => {
 		friendlyError('There\'s an issue with the selected model (sonnet-typo-9). It may not exist or you may not have access to it. Run --model to pick a different model.'),
 		friendlyError('Claude AI usage limit reached|resets 5pm'),
 		friendlyError('Something odd happened.'),
+		friendlyError('Claude usage limit reached for the selected model. Your limit resets at 5pm'),
+		friendlyError('529 The model is currently not available due to overload'),
+		friendlyError('Failed to generate response'),
 	].map(m => m.split('.')[0]), [
 		'The Claude model Mentor is set to use isn\'t available to your Claude Code',
 		'Claude Code has hit its usage limit (resets 5pm)',
 		'Claude Code stopped with a problem: Something odd happened',
+		'Claude Code has hit its usage limit (resets at 5pm)',
+		'Claude is busy right now',
+		'Claude Code stopped with a problem: Failed to generate response',
 	]);
 });
 
