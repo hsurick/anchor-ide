@@ -88,7 +88,7 @@ The spec is the [Product doc](https://claude.ai/artifact/YUE3DJLQcc6cnq9yYa2z1K)
 | 6.16 | **Understanding check**: 3 to 5 questions about your own diff | Smoke test with a fake `claude` | done |
 | 6.17 | **Reviewer note** for the pull request, weak spots first | Unit test of the note | done |
 | 6.18 | Works on any language, without running the code | Tours, map and check run on the TypeScript fixture | done |
-| 6.19 | Packaged app rebuilt with all of it; release check green | `tools/release-check.sh` | done: built from 9443e255; release check green (the UI check waits for the code lens now, after a timing flake) |
+| 6.19 | Packaged app rebuilt with all of it; release check green | `tools/release-check.sh` | done: rebuilt from e6b2097a with diagrams; release check green, including the packaged smoke test |
 | 6.20 | **Stepped diagrams** (flow, memory, calls) in Ask and on walkthrough stops, with a bigger view beside the code | Unit test, smoke test, `tools/diagram-check.json` with real Claude | done |
 
 ## Later
