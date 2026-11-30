@@ -101,6 +101,7 @@ The spec is the [Product doc](https://claude.ai/artifact/YUE3DJLQcc6cnq9yYa2z1K)
 | 6.29 | **Bug hunt** and **heap objects** reviewed by Fable twice; test windows invisible | Release check 7/7 on 95ea4740 | done |
 | 6.30 | Proof: the reviewer note says when an answer was **mostly pasted in** (measured by the editor's answer box) | Unit test; real check: a pasted answer marked, a typed one not | done |
 | 6.31 | First impression: Get Started, the Guide panel and the empty editor lead with Ask and understanding; the chat starts wider | Real app screenshots | done |
+| 6.32 | **Quiz Me on This File** (answers count on the map) and **pick up a tour where you left it** after the window closes | Smoke test (quiz answered; tour saved while open, forgotten when finished); real app: reload, Continue, back at stop 2 of 3 | done |
 
 ## Later
 

@@ -277,6 +277,7 @@ export async function run(): Promise<void> {
 		// Codebase tour: stops checked against the files (the made-up one is dropped), drawn in the code
 		await vscode.commands.executeCommand('mentor.walkthrough', 'How the cart adds up');
 		product.tour = brief();
+		const savedTitle = api.walkSaved()?.walk.title;
 		product.secondStopAsksFirst = (await vscode.commands.executeCommand('mentor.walk.next'), brief());
 		product.askLockedDuringTour = api.ask().locked ?? 'open';
 		await vscode.commands.executeCommand('mentor.walk.answer', 1, 'it gets the discount');
@@ -287,6 +288,8 @@ export async function run(): Promise<void> {
 		product.tourDiagram = { open: api.ask().diagramOpen, codeStillActive: path.basename(vscode.window.activeTextEditor?.document.uri.path ?? '') };
 		await vscode.commands.executeCommand('mentor.walk.next'); // past the last stop: finished
 		product.finished = walk() ?? 'closed';
+		// Saved while it was open (to pick up after the window closes); forgotten once finished
+		product.tourSaved = { whileOpen: !!savedTitle, afterFinish: !!api.walkSaved() };
 		const events = fs.readFileSync(path.join(root, '.mentor', 'familiarity.jsonl'), 'utf8').trim().split('\n').map(l => JSON.parse(l)).map(e => `${e.file}:${e.kind}${e.ok !== undefined ? `:${e.ok}` : ''}`);
 		product.familiarity = events;
 		const map = await api.map(root);
@@ -514,6 +517,7 @@ export async function run(): Promise<void> {
 				writesLogged: ['shipping.py'],
 				exercise: { tab: 'cheapest (yours).py', untitled: true, keepsSignature: true, hidesBody: true },
 				quiz: { title: 'Quiz: the cart', stops: 2, asks: true, waiting: true, answered: true },
+				tourSaved: { whileOpen: true, afterFinish: false },
 				pastedExercise: { typedCounted: 0, pastedCounted: 0 },
 				bugHunt: { tab: 'running_total (bug hunt).py', planted: '    total = 1', wrongPick: [false, 1], rightPick: [true, 2], stillBrokenKeepsHunt: true, ended: undefined, logged: [['calc.py', 0.5]], realFileUntouched: true },
 				realFileUntouched: true,

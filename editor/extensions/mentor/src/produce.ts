@@ -150,6 +150,31 @@ export class Producers implements vscode.Disposable {
 		}
 	}
 
+	/** Offers to pick up the tour that was open when the window closed (in this folder, within two weeks). */
+	async offerResume(): Promise<void> {
+		const saved = this.walker.saved();
+		const root = this.ai.root();
+		if (!saved || !root || saved.root !== root || this.walker.current() || Date.now() - saved.savedAt > 14 * 86_400_000) {
+			return;
+		}
+		// The code may have changed since: stops are found again, and one that no longer matches is left out
+		const snapped = snapStops(saved.walk.stops, projectLines(root));
+		if (!snapped.stops.length) {
+			this.walker.forget();
+			return;
+		}
+		const same = snapped.stops.length === saved.walk.stops.length;
+		const at = same ? saved.index : 0;
+		const choice = await vscode.window.showInformationMessage(`Pick up the walkthrough "${saved.walk.title}" where you left it (stop ${at + 1} of ${snapped.stops.length})?`, 'Continue', 'Not Now');
+		if (choice !== 'Continue') {
+			if (choice === 'Not Now') {
+				this.walker.forget();
+			}
+			return;
+		}
+		await this.walker.resume({ ...saved, walk: { ...saved.walk, stops: snapped.stops }, index: at, states: same ? saved.states : snapped.stops.map(() => ({ visited: false, revealed: false })) });
+	}
+
 	async trace(): Promise<void> {
 		const editor = vscode.window.activeTextEditor;
 		const root = this.ai.root();

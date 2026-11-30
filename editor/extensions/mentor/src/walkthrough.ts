@@ -46,6 +46,11 @@ export interface WalkState {
 	startedAt: number;
 }
 
+/** A tour saved as it goes, so it can be picked up again after the window closes. */
+export interface SavedWalk { root: string; walk: Walkthrough; index: number; states: StopState[]; savedAt: number }
+
+const SAVED_WALK = 'mentor.walk.saved';
+
 export interface WalkHandlers {
 	/** In a check: explain this part when the person isn't sure. */
 	explain?(stop: Stop): Promise<{ stop: Stop; source: 'agent' | 'guess' } | undefined>;
@@ -62,6 +67,8 @@ const AMBER = 'rgba(226, 179, 64, 0.10)';
 export class Walker implements vscode.Disposable {
 	private state?: WalkState;
 	private nextId = 1;
+	/** Where a tour is saved as it goes (the workspace's storage). */
+	private store?: vscode.Memento;
 	private drawing = false;
 	/** AI reads of answers still on their way. */
 	private readonly reads = new Set<Promise<void>>();
@@ -137,6 +144,43 @@ export class Walker implements vscode.Disposable {
 		return this.state;
 	}
 
+	/** Saves tours as they go in this storage, so one can be picked up after the window closes. */
+	remember(store: vscode.Memento): void {
+		this.store = store;
+	}
+
+	/** The tour saved from last time, if any. */
+	saved(): SavedWalk | undefined {
+		return this.store?.get<SavedWalk>(SAVED_WALK);
+	}
+
+	/** Forgets the saved tour (the person said not now). */
+	forget(): void {
+		void this.store?.update(SAVED_WALK, undefined);
+	}
+
+	/** Picks a saved tour up again where it was left. */
+	async resume(saved: SavedWalk): Promise<boolean> {
+		if (this.state) {
+			return false;
+		}
+		this.generation++;
+		await this.beforeStart();
+		this.state = { id: this.nextId++, root: saved.root, walk: saved.walk, index: Math.min(saved.index, saved.walk.stops.length - 1), states: saved.states, handlers: {}, startedAt: Date.now() };
+		await vscode.commands.executeCommand('setContext', 'mentor.walking', true);
+		await this.show();
+		return true;
+	}
+
+	/** Tours and change tours are saved as they go; a check isn't (it saves its own record after every answer). */
+	private persist(s: WalkState): void {
+		if (!this.store || s.walk.kind === 'check' || s.handlers.finished) {
+			return;
+		}
+		const states = s.states.map(({ reading, explaining, ...kept }) => kept);
+		void this.store.update(SAVED_WALK, { root: s.root, walk: s.walk, index: s.index, states, savedAt: Date.now() } satisfies SavedWalk);
+	}
+
 	/** True while an understanding check is being answered: Ask is paused so the answers are the person's own. */
 	checking(): boolean {
 		return this.state?.walk.kind === 'check';
@@ -184,6 +228,7 @@ export class Walker implements vscode.Disposable {
 		if (!s) {
 			return;
 		}
+		this.persist(s);
 		const index = s.index;
 		const st = s.states[index];
 		let stop = s.walk.stops[index];
@@ -504,6 +549,10 @@ export class Walker implements vscode.Disposable {
 	private async clear(): Promise<WalkState | undefined> {
 		const s = this.state;
 		this.state = undefined;
+		// Ended (finished or closed): nothing to pick up
+		if (s && this.store?.get<SavedWalk>(SAVED_WALK)?.walk.title === s.walk.title) {
+			void this.store.update(SAVED_WALK, undefined);
+		}
 		this.generation++;
 		this.drawn = 0;
 		for (const e of vscode.window.visibleTextEditors) {

@@ -95,6 +95,7 @@ export function activate(context: vscode.ExtensionContext) {
 	let shownWalk = 0;
 	const familiarity = new FamiliarityMap(context, () => mentorAi.root(), () => askPanel.refresh());
 	// A check stops Ask and closes any diagram: both could give the answers away
+	walker.remember(context.workspaceState);
 	const producers = new Producers(mentorAi, walker, () => !!session || starting > settled, () => { askPanel.stop(); askPanel.closeDiagram(); });
 	// Ask is paused while predictions or an understanding check wait; files it changes after an approval get a change tour and the replay offer
 	const askPanel = new AskPanel(context, mentorAi, {
@@ -922,6 +923,10 @@ export function activate(context: vscode.ExtensionContext) {
 		void context.globalState.update('mentor.askShown', true);
 		void vscode.commands.executeCommand(`${AskPanel.viewId}.focus`).then(() => vscode.commands.executeCommand('workbench.action.focusActiveEditorGroup'), () => undefined);
 	}
+	// A tour left open last time: offer to pick it up (not in tests, which start fresh)
+	if (!process.env.MENTOR_SMOKE_USER_DATA) {
+		void producers.offerResume();
+	}
 	// The very first launch, with no folder open: show how to start
 	if (!context.globalState.get('mentor.welcomed') && !vscode.workspace.workspaceFolders?.length && !process.env.MENTOR_SMOKE_USER_DATA) {
 		void context.globalState.update('mentor.welcomed', true);
@@ -937,6 +942,8 @@ export function activate(context: vscode.ExtensionContext) {
 		runAskTests: (index: number) => askPanel.runTests(index, askPanel.state().messages[index]?.suggest?.command ?? ''),
 		lastNote: () => producers.lastNoteFile,
 		bugHunt: () => bugHunt.state(),
+		walkSaved: () => walker.saved(),
+		resumeWalk: () => { const saved = walker.saved(); return saved ? walker.resume(saved) : Promise.resolve(false); },
 		map: (root: string) => familiarity.data(root),
 		lastAgentEdits: () => lastAgentEdits,
 		panel: () => panelState,
