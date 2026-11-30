@@ -97,6 +97,8 @@ The spec is the [Product doc](https://claude.ai/artifact/YUE3DJLQcc6cnq9yYa2z1K)
 | 6.25 | Build can suggest a test command; the editor runs it once when you click Run, never Claude; a failure goes to Claude only if you ask | Unit tests (command flags, Claude never gets Bash); smoke test runs the fake's suggestion | done |
 | 6.26 | **Bug hunt** (Product doc gap P4): a planted one-line bug in a scratch copy; the editor checks the pick and the fix | Unit tests; smoke test with the fake Claude | done |
 | 6.27 | Draw This Call draws lists and objects as heap boxes; names sharing one point at the same box | Recorder test (shared list); unit test from a recording's shape; checked on a real recording | done |
+| 6.28 | **One chat, no modes** (Product doc): questions get answers, change requests get checkpoints; writes still only after Approve and Write | Unit test (one prompt); smoke test builds without a mode switch; real Claude routed 6 mixed requests correctly | done |
+| 6.29 | **Bug hunt** and **heap objects** reviewed by Fable twice; test windows invisible | Release check 7/7 on 95ea4740 | done |
 
 ## Later
 

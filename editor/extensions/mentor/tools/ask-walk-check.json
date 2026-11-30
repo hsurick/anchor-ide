@@ -1,24 +1,184 @@
 [
- ["wait", 7000],
- ["key", "p", "KeyP", 80, 4], ["wait", 800], ["type", "billing/checkout.ts"], ["wait", 900], ["key", "Enter", "Enter", 13], ["wait", 2000],
- ["key", "l", "KeyL", 76, 4], ["wait", 1500],
- ["type", "Walk me through how checkout works, start to finish"], ["key", "Enter", "Enter", 13],
- ["waitFor", "!!document.querySelector('.mentor-bar')", 200000, "walkthrough from chat"],
- ["wait", 1500], ["shot", "/tmp/cmui/shots/askwalk-1.png"],
- ["log", "document.querySelector('.mentor-bar-label')?.textContent", "bar"],
- ["webview", "doc.querySelector('.messages')?.innerText.slice(-600)", "purpose=webviewView"],
- ["clickText", ".mentor-bar-close", "×"], ["wait", 1000],
- ["key", "p", "KeyP", 80, 4], ["wait", 800], ["type", "billing/checkout.ts"], ["wait", 900], ["key", "Enter", "Enter", 13], ["wait", 1500],
- ["webview", "[...doc.querySelectorAll('.modes button')].find(b => b.textContent === 'Build').click() || 'build'", "purpose=webviewView"], ["wait", 600],
- ["webview", "doc.querySelector('textarea').focus() || 'focused'", "purpose=webviewView"],
- ["type", "Add a shipping fee to orderTotal: 5 dollars, free when the goods are 50 or more. I'd add it after the loop. Go straight to the implementation checkpoint."], ["key", "Enter", "Enter", 13],
- ["waitFor", "true", 1000],
- ["wait", 60000],
- ["webview", "(b => b ? (b.click(), 'approved') : 'no approve button: ' + doc.querySelector('.messages').innerText.slice(-400))([...doc.querySelectorAll('button')].find(b => b.textContent === 'Approve and Write'))", "purpose=webviewView"],
- ["wait", 70000],
- ["webview", "(b => b ? (b.click(), 'tour clicked') : 'no tour button: ' + doc.querySelector('.messages').innerText.slice(-500))([...doc.querySelectorAll('button')].find(b => /What Claude Wrote/.test(b.textContent)))", "purpose=webviewView"],
- ["waitFor", "!!document.querySelector('.mentor-bar')", 200000, "change tour of what Claude wrote"],
- ["wait", 2000], ["shot", "/tmp/cmui/shots/build-tour.png"],
- ["log", "document.querySelector('.mentor-callout')?.innerText.slice(0, 300)", "why"],
- ["webview", "doc.querySelector('.badge')?.textContent", "mentor.panel"]
+[
+"wait",
+7000
+],
+[
+"key",
+"p",
+"KeyP",
+80,
+4
+],
+[
+"wait",
+800
+],
+[
+"type",
+"billing/checkout.ts"
+],
+[
+"wait",
+900
+],
+[
+"key",
+"Enter",
+"Enter",
+13
+],
+[
+"wait",
+2000
+],
+[
+"key",
+"l",
+"KeyL",
+76,
+4
+],
+[
+"wait",
+1500
+],
+[
+"type",
+"Walk me through how checkout works, start to finish"
+],
+[
+"key",
+"Enter",
+"Enter",
+13
+],
+[
+"waitFor",
+"!!document.querySelector('.mentor-bar')",
+200000,
+"walkthrough from chat"
+],
+[
+"wait",
+1500
+],
+[
+"shot",
+"/tmp/cmui/shots/askwalk-1.png"
+],
+[
+"log",
+"document.querySelector('.mentor-bar-label')?.textContent",
+"bar"
+],
+[
+"webview",
+"doc.querySelector('.messages')?.innerText.slice(-600)",
+"purpose=webviewView"
+],
+[
+"clickText",
+".mentor-bar-close",
+"\u00d7"
+],
+[
+"wait",
+1000
+],
+[
+"key",
+"p",
+"KeyP",
+80,
+4
+],
+[
+"wait",
+800
+],
+[
+"type",
+"billing/checkout.ts"
+],
+[
+"wait",
+900
+],
+[
+"key",
+"Enter",
+"Enter",
+13
+],
+[
+"wait",
+1500
+],
+[
+"wait",
+600
+],
+[
+"webview",
+"doc.querySelector('textarea').focus() || 'focused'",
+"purpose=webviewView"
+],
+[
+"type",
+"Add a shipping fee to orderTotal: 5 dollars, free when the goods are 50 or more. I'd add it after the loop. Go straight to the implementation checkpoint."
+],
+[
+"key",
+"Enter",
+"Enter",
+13
+],
+[
+"waitFor",
+"true",
+1000
+],
+[
+"wait",
+60000
+],
+[
+"webview",
+"(b => b ? (b.click(), 'approved') : 'no approve button: ' + doc.querySelector('.messages').innerText.slice(-400))([...doc.querySelectorAll('button')].find(b => b.textContent === 'Approve and Write'))",
+"purpose=webviewView"
+],
+[
+"wait",
+70000
+],
+[
+"webview",
+"(b => b ? (b.click(), 'tour clicked') : 'no tour button: ' + doc.querySelector('.messages').innerText.slice(-500))([...doc.querySelectorAll('button')].find(b => /What Claude Wrote/.test(b.textContent)))",
+"purpose=webviewView"
+],
+[
+"waitFor",
+"!!document.querySelector('.mentor-bar')",
+200000,
+"change tour of what Claude wrote"
+],
+[
+"wait",
+2000
+],
+[
+"shot",
+"/tmp/cmui/shots/build-tour.png"
+],
+[
+"log",
+"document.querySelector('.mentor-callout')?.innerText.slice(0, 300)",
+"why"
+],
+[
+"webview",
+"doc.querySelector('.badge')?.textContent",
+"mentor.panel"
+]
 ]
