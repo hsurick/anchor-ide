@@ -4,7 +4,7 @@ import * as assert from 'assert';
 import * as fs from 'fs';
 import * as path from 'path';
 import { test } from 'node:test';
-import { claudeArgs, projectNotes } from '../claude';
+import { claudeArgs, friendlyError, projectNotes } from '../claude';
 import { fixState, parsePlant } from '../bugPlant';
 import { CheckRecord, changeTour, checkStops, hunksForPrompt, parseDiff, redactDiff, reviewerNote, whyStop, wholeFileHunk, writerOf } from '../diff';
 import { FamEvent, areaScore, areasOf, chatNote, edgesOf, fileScore, importsOf, layout, recentChanges, resolveImport, suggestNext } from '../familiarity';
@@ -352,6 +352,18 @@ test('a planted bug is one real line change inside the function, and a fix is ch
 		signature: undefined, same: undefined, outside: undefined, twoLines: undefined, noSymptom: undefined, rewrite: undefined, margin: '    total = 1', empty: undefined, commentOnly: undefined,
 		fixState: ['fixed', 'unchanged', 'different'],
 	});
+});
+
+test('Claude Code failures are said in words a person can act on', () => {
+	assert.deepStrictEqual([
+		friendlyError('There\'s an issue with the selected model (sonnet-typo-9). It may not exist or you may not have access to it. Run --model to pick a different model.'),
+		friendlyError('Claude AI usage limit reached|resets 5pm'),
+		friendlyError('Something odd happened.'),
+	].map(m => m.split('.')[0]), [
+		'The Claude model Mentor is set to use isn\'t available to your Claude Code',
+		'Claude Code has hit its usage limit (resets 5pm)',
+		'Claude Code stopped with a problem: Something odd happened',
+	]);
 });
 
 test('Claude Code always starts locked down: no settings, no hooks, no MCP, no commands', () => {

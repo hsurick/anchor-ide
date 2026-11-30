@@ -125,6 +125,10 @@ export function projectNotes(cwd: string): string {
 
 /** What went wrong, in words a person can act on, instead of Claude Code's raw output. */
 export function friendlyError(raw: string): string {
+	// Before the usage check: "you may not have access to it" isn't a limit
+	if (/selected model|invalid model|model[^.\n]*(not (exist|found)|not available)|unknown model/i.test(raw)) {
+		return 'The Claude model Mentor is set to use isn\'t available to your Claude Code. Change it in Settings (Mentor › Ask: Model, or Mentor › AI: Model), or leave it empty to use the default.';
+	}
 	if (/limit|rate|quota|usage/i.test(raw)) {
 		const reset = /resets? [^.\n]+/i.exec(raw)?.[0];
 		return `Claude Code has hit its usage limit${reset ? ` (${reset})` : ''}. Try again later.`;
@@ -136,7 +140,7 @@ export function friendlyError(raw: string): string {
 		return 'Claude Code couldn\'t reach Claude just now (busy or offline). Try again in a minute.';
 	}
 	const line = raw.split('\n').map(l => l.trim()).filter(l => l && !/^(Message ID|Request ID|msg_|req_)/i.test(l)).pop();
-	return `Claude Code stopped with a problem${line ? `: ${line.slice(0, 200)}` : ''}. Try again.`;
+	return `Claude Code stopped with a problem${line ? `: ${line.slice(0, 200).replace(/[.\s]+$/, '')}` : ''}. Try again.`;
 }
 
 /** Runs one turn. Never rejects: a failure comes back as `error`. */
@@ -199,7 +203,8 @@ export function runClaude(run: ClaudeRun): Promise<ClaudeResult> {
 			if (buffer.trim()) {
 				onLine(buffer);
 			}
-			if (!text.trim() && done?.result) {
+			// The final result is the answer, unless it is the error (then it's said once, as the error)
+			if (!text.trim() && done?.result && !done.isError) {
 				text = done.result;
 			}
 			let error = failed;
