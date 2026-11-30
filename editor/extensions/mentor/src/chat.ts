@@ -16,7 +16,7 @@ import { LEVEL_LABEL, Level as Familiarity, chatNote } from './familiarity';
 import { Diagram, hasDiagram, layoutDiagram, parseDiagram, snapDiagram, withoutDiagrams } from './diagram';
 import { logWrites, outside, projectLines, relativeTo } from './gitio';
 import { MentorAi } from './mentorAi';
-import { Walkthrough, parseWalkthrough, withoutWalkthrough } from './walk';
+import { Walkthrough, parseWalkthrough, snapCode, withoutWalkthrough } from './walk';
 
 interface Message {
 	role: 'user' | 'assistant';
@@ -93,6 +93,8 @@ export class AskPanel implements vscode.WebviewViewProvider {
 			vscode.workspace.onDidChangeConfiguration(e => e.affectsConfiguration('mentor.ask') || e.affectsConfiguration('mentor.ai') ? this.schedulePost() : undefined),
 			{ dispose: () => this.child?.kill() },
 			{ dispose: () => this.diagramPanel?.dispose() },
+			// A walkthrough stop's diagram opens in the same bigger view
+			vscode.commands.registerCommand('mentor.diagram.open', (diagram: Diagram) => diagram?.steps ? this.openDiagram(diagram, 0) : undefined),
 		);
 	}
 
@@ -232,6 +234,7 @@ export class AskPanel implements vscode.WebviewViewProvider {
 		const busy = !!this.child || this.starting;
 		return {
 			type: 'state',
+			diagramOpen: this.diagramPanel ? this.diagramShown?.diagram.title : undefined,
 			messages: this.saved.messages.map((m, i) => ({
 				role: m.role, steps: m.steps, files: m.files, error: m.error,
 				// A walkthrough's JSON is for the editor, not for reading
@@ -418,7 +421,7 @@ export class AskPanel implements vscode.WebviewViewProvider {
 		// A walkthrough in the answer runs in the code; a diagram is drawn in the chat, and its steps point at the code
 		answer.walk = /```walkthrough/.test(answer.text) && !answer.error ? parseWalkthrough(withoutDiagrams(answer.text), 'tour') : undefined;
 		const diagram = hasDiagram(answer.text) && !answer.error ? parseDiagram(answer.text, randomUUID()) : undefined;
-		answer.diagram = diagram && snapDiagram(diagram, projectLines(root));
+		answer.diagram = diagram && snapDiagram(diagram, snapCode(projectLines(root)));
 		if (hasDiagram(answer.text) && !answer.diagram && !answer.error) {
 			answer.error = 'Claude\'s diagram couldn\'t be read, so it isn\'t shown. Ask again for it.';
 		}
@@ -491,11 +494,12 @@ export class AskPanel implements vscode.WebviewViewProvider {
 		const show = () => void this.diagramPanel?.webview.postMessage({ type: 'show', view: layoutDiagram(this.diagramShown!.diagram), step: this.diagramShown!.step });
 		if (this.diagramPanel) {
 			this.diagramPanel.title = `Diagram: ${diagram.title}`;
-			this.diagramPanel.reveal(undefined, false);
+			this.diagramPanel.reveal(undefined, true);
 			show();
 			return;
 		}
-		const panel = this.diagramPanel = vscode.window.createWebviewPanel('mentor.diagram', `Diagram: ${diagram.title}`, vscode.ViewColumn.Beside, { enableScripts: true, localResourceRoots: [media] });
+		// Opened beside the code without taking the keyboard from it, so a walkthrough's keys keep working
+		const panel = this.diagramPanel = vscode.window.createWebviewPanel('mentor.diagram', `Diagram: ${diagram.title}`, { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true }, { enableScripts: true, localResourceRoots: [media] });
 		const nonce = randomUUID().replace(/-/g, '');
 		const uri = (file: string) => panel.webview.asWebviewUri(vscode.Uri.joinPath(media, file));
 		panel.webview.html = `<!DOCTYPE html>

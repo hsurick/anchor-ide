@@ -12,7 +12,8 @@ import { LEVEL_WORD, areaScore, loadEvents, logEvents, privateFolder, writePriva
 import { Scope, changes, git, loadWrites, outside, projectLines, relativeTo } from './gitio';
 import { MentorAi } from './mentorAi';
 import { postMarkdown } from './share';
-import { Stop, Walkthrough, familiarityNote, functionRange, parseWalkthrough, snapStops, tourPrompt, tracePrompt } from './walk';
+import { snapDiagram } from './diagram';
+import { Stop, Walkthrough, familiarityNote, functionRange, parseWalkthrough, snapCode, snapStops, tourPrompt, tracePrompt } from './walk';
 import { WalkHandlers, WalkState, Walker } from './walkthrough';
 
 const rel = relativeTo;
@@ -68,7 +69,10 @@ export class Producers implements vscode.Disposable {
 			void vscode.window.showWarningMessage('Mentor: Claude\'s reply wasn\'t a walkthrough the editor could read. Try asking again.');
 			return false;
 		}
-		const { stops, dropped } = snapStops(walk.stops, projectLines(root));
+		const read = projectLines(root);
+		const snapped = snapStops(walk.stops, read);
+		const dropped = snapped.dropped;
+		const stops = snapped.stops.map(s => s.diagram ? { ...s, diagram: snapDiagram(s.diagram, snapCode(read)) } : s);
 		if (!stops.length) {
 			void vscode.window.showWarningMessage(`Mentor: the walkthrough pointed at lines that aren't in the code (${dropped} stop${dropped === 1 ? '' : 's'}), so it wasn't started. Try asking again.`);
 			return false;

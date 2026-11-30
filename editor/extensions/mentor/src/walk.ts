@@ -5,6 +5,9 @@
  *  and the prompts. No vscode here, so it is unit tested.
  *--------------------------------------------------------------------------------------------*/
 
+import { randomUUID } from 'crypto';
+import { DIAGRAM_SHAPE, Diagram, DiagramCode, diagramFrom } from './diagram';
+
 export type WalkKind = 'tour' | 'change' | 'trace' | 'check';
 export type Verdict = 'well' | 'partly' | 'missed';
 
@@ -41,6 +44,8 @@ export interface Stop {
 	/** A name to mark everywhere it appears in the file (a trace). */
 	highlight?: string;
 	reasoning?: Reasoning;
+	/** A stepped diagram of this part, opened from the stop's card. */
+	diagram?: Diagram;
 	/** Changed lines inside this stop (a change tour). */
 	added?: [number, number][];
 	/** Where this stop's reasoning comes from: the session that wrote it, or the AI's best guess. Per stop: one change can have both. */
@@ -48,6 +53,14 @@ export interface Stop {
 	/** Which group of a grouped diff this stop belongs to, from 0, and its title. */
 	group?: number;
 	groupTitle?: string;
+}
+
+/** For a diagram's steps: finds their lines in the real files by anchor text, as stops are found. */
+export function snapCode(read: (file: string) => string[] | undefined): (code: DiagramCode) => DiagramCode | undefined {
+	return code => {
+		const s = snapStops([{ ...code, title: '', text: '-' }], read).stops[0];
+		return s && { file: s.file, start: s.start, end: s.end, anchor: s.anchor };
+	};
 }
 
 export interface Walkthrough {
@@ -130,6 +143,7 @@ export function parseWalkthrough(reply: string, kind: WalkKind): Walkthrough | u
 			table: parseTable(s.table),
 			highlight: /^[A-Za-z_$][\w$.]*$/.test(text(s.highlight, 60)) ? text(s.highlight, 60) : undefined,
 			reasoning: parseReasoning(s.reasoning),
+			diagram: diagramFrom(s.diagram, randomUUID()),
 		});
 	}
 	const exFile = relPath(data.exercise?.file);
@@ -228,6 +242,7 @@ export function tourPrompt(ask: string, level: string, familiarity: string): str
 		`- ${familiarity}`,
 		'- Optional per stop: "arrowTo": the line number, in the same file, of the function these lines call.',
 		'- Optional per stop: "table": {"title": "...", "header": ["..."], "rows": [["..."]]} only where a small table explains better than a sentence, such as the cases of a branch or the values of a loop.',
+		`- ${DIAGRAM_ON_A_STOP}`,
 		'- Optional "exercise": one short function from the tour (under 25 lines) worth writing from scratch to learn it; "line" is the line of its definition.',
 		'- Plain words, no hype. Never invent code that is not in the files.',
 	].join('\n');
@@ -243,12 +258,16 @@ export function tracePrompt(name: string, file: string, line: number, level: str
 	].join('\n');
 }
 
+/** A diagram inside a walkthrough: rare, and only where a picture beats words. */
+const DIAGRAM_ON_A_STOP = `Optional on at most one stop: "diagram": a stepped picture shaped ${DIAGRAM_SHAPE}, only where how data, a request or memory moves is easier to see than to read. The person opens it from that stop.`;
+
 /** For Ask: how to answer a request for a walkthrough so the editor can run it. */
 export const CHAT_WALKTHROUGH_RULE = [
 	'When the person asks to be walked through code, toured around, shown the code that does something, or to trace where a variable gets its value, do not explain it in prose. Reply with one short sentence, then a walkthrough the editor will run as stops in the real code, in a fenced block that starts with ```walkthrough and holds one JSON object:',
 	`{"title": "at most 6 words", "stops": [${STOP_SHAPE}]}`,
 	'Keep the prose to one or two sentences and ask nothing in it: questions belong in the stops, where the code is on screen.',
 	'4 to 8 stops of 1 to 12 lines each, in the order things happen. Read the files and copy each "anchor" exactly. A stop may also have "question": {"text", "covers"} (ask about code they have already seen), "arrowTo": a line in the same file that the lines call, "highlight": a name to mark (for a trace), and "table": {"title", "header", "rows"}.',
+	DIAGRAM_ON_A_STOP,
 ].join('\n');
 
 export function readAnswerPrompt(question: string, covers: string | undefined, answer: string, code: string): string {

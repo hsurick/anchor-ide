@@ -7,8 +7,9 @@ import { test } from 'node:test';
 import { claudeArgs } from '../claude';
 import { CheckRecord, changeTour, checkStops, hunksForPrompt, parseDiff, redactDiff, reviewerNote, whyStop, wholeFileHunk, writerOf } from '../diff';
 import { FamEvent, areaScore, areasOf, chatNote, edgesOf, fileScore, importsOf, layout, recentChanges, resolveImport, suggestNext } from '../familiarity';
-import { layoutDiagram, parseDiagram, withoutDiagrams, wrap } from '../diagram';
-import { functionRange, jsonIn, occurrences, parseRead, parseWalkthrough, snapStops, trail, withoutWalkthrough } from '../walk';
+import { planFiles } from '../chatParse';
+import { layoutDiagram, parseDiagram, snapDiagram, withoutDiagrams, wrap } from '../diagram';
+import { functionRange, jsonIn, occurrences, parseRead, parseWalkthrough, snapCode, snapStops, trail, withoutWalkthrough } from '../walk';
 
 const shop = path.join(__dirname, '..', '..', 'tools', 'fixtures', 'shop');
 const read = (file: string) => fs.existsSync(path.join(shop, file)) ? fs.readFileSync(path.join(shop, file), 'utf8').split('\n') : undefined;
@@ -354,4 +355,10 @@ test('a diagram is read from a reply, checked, laid out, and stepped', () => {
 	const ys = seq.frames[2].edges.map(e => e.points[0][1]);
 	assert.ok(ys[0] < ys[1] && ys[1] < ys[2]);
 	assert.deepStrictEqual(wrap('a very long label that will not fit', 60, 2), ['a very', 'long…']);
+
+	// Steps' lines are found by their anchor, as stops are; a walkthrough stop can carry a diagram; a plan's diagram grants no files
+	assert.deepStrictEqual(snapDiagram(d, snapCode(read)).steps.map(s => s.code && [s.code.file, s.code.start]), [['routes/auth.ts', 6], undefined, undefined]);
+	const walk = parseWalkthrough(JSON.stringify({ title: 'T', stops: [{ file: 'routes/auth.ts', start: 6, text: 'The route.', diagram: { nodes: ['a', 'b'], steps: [{ text: 'a to b', arrow: { from: 'a', to: 'b' } }] } }] }), 'tour')!;
+	assert.deepStrictEqual(walk.stops[0].diagram?.steps[0].arrow, { from: 'a', to: 'b', label: undefined });
+	assert.deepStrictEqual(planFiles(withoutDiagrams('**✦ Implementation checkpoint: x**\nChange `routes/auth.ts`.\n```diagram\n{"steps": [{"code": {"file": "lib/db.ts"}}]}\n```')), ['routes/auth.ts']);
 });

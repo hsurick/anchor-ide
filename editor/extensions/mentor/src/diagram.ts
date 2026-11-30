@@ -4,8 +4,6 @@
  *  layout is worked out here too, so the chat card and the bigger view draw the same thing. No vscode here.
  *--------------------------------------------------------------------------------------------*/
 
-import { snapStops } from './walk';
-
 export type DiagramKind = 'flow' | 'memory' | 'sequence';
 
 interface DiagramNode { id: string; label: string; lane?: 'stack' | 'heap' }
@@ -36,10 +34,13 @@ export interface Diagram {
 	steps: DiagramStep[];
 }
 
+/** The JSON Claude writes for a diagram. */
+export const DIAGRAM_SHAPE = '{"title": "at most 6 words", "kind": "flow" | "memory" | "sequence", "nodes": [{"id": "short-id", "label": "at most 4 words", "lane": "stack" | "heap" (memory only)}], "edges": [{"from": "id", "to": "id", "label": "optional, 1 to 3 words"}], "steps": [{"text": "one or two plain sentences", "focus": ["ids this step is about"], "arrow": {"from": "id", "to": "id", "label": "what moves, 1 to 3 words"}, "set": {"id": "the value it holds now"}, "drop": ["ids that go away now"], "code": {"file": "path relative to the working folder", "start": 12, "end": 15, "anchor": "the exact text of line start, copied from the file"}}]}';
+
 /** For Ask: how to answer with a diagram, so the editor can draw it. */
 export const CHAT_DIAGRAM_RULE = [
 	'Diagrams: when the person asks how data, a value, a request or memory moves, what happens step by step in memory, how parts call each other, or asks for a diagram or picture, answer with a stepped diagram instead of a walkthrough. Reply with one or two sentences, then a fenced block that starts with ```diagram and holds one JSON object:',
-	'{"title": "at most 6 words", "kind": "flow" | "memory" | "sequence", "nodes": [{"id": "short-id", "label": "at most 4 words", "lane": "stack" | "heap" (memory only)}], "edges": [{"from": "id", "to": "id", "label": "optional, 1 to 3 words"}], "steps": [{"text": "one or two plain sentences", "focus": ["ids this step is about"], "arrow": {"from": "id", "to": "id", "label": "what moves, 1 to 3 words"}, "set": {"id": "the value it holds now"}, "drop": ["ids that go away now"], "code": {"file": "path relative to the working folder", "start": 12, "end": 15, "anchor": "the exact text of line start, copied from the file"}}]}',
+	DIAGRAM_SHAPE,
 	'"flow": parts of the program and how data or a request moves between them. "memory": variables (lane "stack") and the objects they point to (lane "heap"); an arrow from a variable to an object is a reference; "set" shows values changing; boxes appear on the first step that mentions them. "sequence": who calls whom, in order, one arrow per step.',
 	'3 to 8 steps and at most 10 boxes. Every step has "text"; the rest is optional. Use "code" on most steps, reading the file to get the lines right. Values in a memory diagram are an example you chose, so pick small, realistic ones.',
 	'Use a walkthrough instead when they ask to be walked through, toured around, or shown the code itself stop by stop. Never send both in one reply.',
@@ -83,12 +84,15 @@ function code(v: any): DiagramCode | undefined {
 
 /** Reads and checks a ```diagram block. Anything that doesn't fit is left out; too little left means no diagram. */
 export function parseDiagram(reply: string, id: string): Diagram | undefined {
-	let data: any;
 	try {
-		data = JSON.parse(diagramBody(reply) ?? '');
+		return diagramFrom(JSON.parse(diagramBody(reply) ?? ''), id);
 	} catch {
 		return undefined;
 	}
+}
+
+/** Checks a diagram's JSON, from a ```diagram block or from a walkthrough stop. */
+export function diagramFrom(data: any, id: string): Diagram | undefined {
 	if (!data || typeof data !== 'object' || !Array.isArray(data.steps)) {
 		return undefined;
 	}
@@ -144,14 +148,9 @@ export function parseDiagram(reply: string, id: string): Diagram | undefined {
 	return { id, title: str(data.title, 60) || 'Diagram', kind, nodes, edges, steps };
 }
 
-/** Checks each step's lines against the real files, by their anchor text. A step whose lines aren't there keeps its words but loses its highlight. */
-export function snapDiagram(d: Diagram, read: (file: string) => string[] | undefined): Diagram {
-	return {
-		...d, steps: d.steps.map(s => {
-			const snapped = s.code ? snapStops([{ ...s.code, title: '', text: s.text }], read).stops[0] : undefined;
-			return { ...s, code: snapped ? { file: snapped.file, start: snapped.start, end: snapped.end, anchor: snapped.anchor } : undefined };
-		}),
-	};
+/** Checks each step's lines against the real files (`snap`: see snapCode in walk.ts). A step whose lines aren't there keeps its words but loses its highlight. */
+export function snapDiagram(d: Diagram, snap: (code: DiagramCode) => DiagramCode | undefined): Diagram {
+	return { ...d, steps: d.steps.map(s => ({ ...s, code: s.code && snap(s.code) })) };
 }
 
 // ---- Layout: positions worked out once, then what each step shows ----

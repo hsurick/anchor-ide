@@ -30,7 +30,7 @@ process.stdin.on('end', () => {
 		stops: [
 			{ file: 'cart.py', start: 10, end: 11, anchor: 'def cart_total(items, coupon=None):', title: 'The total starts at zero', text: 'cart_total adds up every line of the cart. **total** starts at 0.' },
 			{ file: 'cart.py', start: 12, end: 15, anchor: '    for name, price, quantity in items:', title: 'One line at a time', text: 'Each line is price times quantity; a coupon can discount one item.', question: { text: 'What happens to a line whose name matches the coupon?', covers: 'It gets apply_discount.' }, arrowTo: 4, table: { title: 'Two lines', header: ['name', 'line'], rows: [['apple', '2.0'], ['pear', '1.5']] } },
-			{ file: 'cart.py', start: 4, end: 7, anchor: 'def apply_discount(price, percent):', title: 'The discount', text: 'Checks the percent, then takes it off.', highlight: 'percent' },
+			{ file: 'cart.py', start: 4, end: 7, anchor: 'def apply_discount(price, percent):', title: 'The discount', text: 'Checks the percent, then takes it off.', highlight: 'percent', diagram: { title: 'A price through the discount', kind: 'flow', nodes: ['price', 'apply_discount', 'new price'], steps: [{ text: 'The price goes in.', arrow: { from: 'price', to: 'apply_discount' } }, { text: 'A lower price comes out.', arrow: { from: 'apply_discount', to: 'new price' } }] } },
 			{ file: 'test_cart.py', start: 1, anchor: 'NOT A REAL LINE', title: 'Made up', text: 'A stop that points at nothing: it must be dropped.' },
 		],
 		exercise: { file: 'cart.py', line: 20 },

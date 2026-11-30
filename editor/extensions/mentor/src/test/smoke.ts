@@ -282,6 +282,9 @@ export async function run(): Promise<void> {
 		await vscode.commands.executeCommand('mentor.walk.answer', 1, 'it gets the discount');
 		product.answered = (({ waiting, stops }) => ({ waiting, verdict: stops[1].verdict }))(walk());
 		await vscode.commands.executeCommand('mentor.walk.next');
+		// A stop can carry a diagram, opened beside the code from its card
+		await vscode.commands.executeCommand('mentor.walk.diagram', walk().index);
+		product.tourDiagram = { open: api.ask().diagramOpen, codeStillActive: path.basename(vscode.window.activeTextEditor?.document.uri.path ?? '') };
 		await vscode.commands.executeCommand('mentor.walk.next'); // past the last stop: finished
 		product.finished = walk() ?? 'closed';
 		const events = fs.readFileSync(path.join(root, '.mentor', 'familiarity.jsonl'), 'utf8').trim().split('\n').map(l => JSON.parse(l)).map(e => `${e.file}:${e.kind}${e.ok !== undefined ? `:${e.ok}` : ''}`);
@@ -438,6 +441,7 @@ export async function run(): Promise<void> {
 					"AI's read: **Explained well** (Says the main point.)",
 				],
 				chatWalkthrough: { kind: 'tour', title: 'Cart from chat', index: 0, stops: 2, waiting: false, drawn: true, source: undefined },
+				tourDiagram: { open: 'A price through the discount', codeStillActive: 'cart.py' },
 				// The made-up line loses its highlight, not its step
 				chatDiagram: { text: 'Here is how the total is built.', title: 'How the total adds up', kind: 'flow', code: ['cart.py:10', 'cart.py:12', null, null], tourWaits: true, highlighted: 'cart.py' },
 				buildCheckpoint: { checkpoint: 'implementation', wrote: false },

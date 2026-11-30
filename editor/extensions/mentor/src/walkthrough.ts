@@ -96,6 +96,10 @@ export class Walker implements vscode.Disposable {
 			vscode.commands.registerCommand('mentor.walk.prev', () => this.goTo((this.state?.index ?? 0) - 1)),
 			vscode.commands.registerCommand('mentor.walk.goTo', (index: unknown) => typeof index === 'number' ? this.goTo(index) : undefined),
 			vscode.commands.registerCommand('mentor.walk.stop', () => this.stop()),
+			vscode.commands.registerCommand('mentor.walk.diagram', (index: unknown) => {
+				const diagram = typeof index === 'number' ? this.state?.walk.stops[index]?.diagram : undefined;
+				return diagram ? vscode.commands.executeCommand('mentor.diagram.open', diagram) : undefined;
+			}),
 			vscode.commands.registerCommand('mentor.walk.answer', (index: unknown, text: unknown) => typeof index === 'number' && typeof text === 'string' ? this.answer(index, text) : undefined),
 			vscode.commands.registerCommand('mentor.walk.showMe', (index: unknown) => typeof index === 'number' ? this.showMe(index) : undefined),
 			vscode.commands.registerCommand('mentor.walk.skip', (index: unknown) => typeof index === 'number' ? this.skip(index) : undefined),
@@ -265,6 +269,18 @@ export class Walker implements vscode.Disposable {
 	}
 
 	private card(s: WalkState, stop: Stop, st: StopState, index: number, pending: boolean) {
+		const card = this.questionCard(s, stop, st, index, pending);
+		if (!stop.diagram || (!card && !st.revealed)) {
+			return card;
+		}
+		// A stop with a diagram offers it: on its question card, or on a card of its own
+		const show = { label: 'Show the Diagram', command: 'mentor.walk.diagram', args: [index], primary: !card };
+		return card
+			? { ...card, buttons: [...(card.buttons ?? []), show] }
+			: { id: `${s.id}:${index}:diagram`, afterLine: stop.end, label: 'Diagram', title: stop.diagram.title, text: 'A stepped picture of how this part works. It opens beside the code; step through it there.', buttons: [show] };
+	}
+
+	private questionCard(s: WalkState, stop: Stop, st: StopState, index: number, pending: boolean) {
 		const q = stop.question;
 		if (!q) {
 			return undefined;
