@@ -13,7 +13,7 @@ import * as path from 'path';
 import { Checkpoint, Level, Mode, Pointer, checkpointOf, codePointers, contextNote, editedFile, planFiles, systemPrompt, toolLabel, writtenText } from './chatParse';
 import { runClaude } from './claude';
 import { LEVEL_LABEL, Level as Familiarity, chatNote } from './familiarity';
-import { Diagram, hasDiagram, layoutDiagram, parseDiagram, snapDiagram, withoutDiagrams } from './diagram';
+import { Diagram, DiagramView, diagramFrom, hasDiagram, layoutDiagram, parseDiagram, snapDiagram, withoutDiagrams } from './diagram';
 import { logWrites, outside, projectLines, relativeTo } from './gitio';
 import { MentorAi } from './mentorAi';
 import { Walkthrough, parseWalkthrough, snapCode, withoutWalkthrough } from './walk';
@@ -25,10 +25,21 @@ interface Message {
 	steps?: string[];
 	files?: string[];
 	error?: string;
+	/** Something to say that isn't an error, so it doesn't hide the answer's checkpoint. */
+	notice?: string;
 	/** A walkthrough this answer carries, to run in the code. */
 	walk?: Walkthrough;
 	/** A stepped diagram this answer carries, drawn in the chat. */
 	diagram?: Diagram;
+}
+
+/** One bad diagram mustn't take the chat down with it: it is left out instead. */
+function safeLayout(diagram: Diagram): DiagramView | undefined {
+	try {
+		return layoutDiagram(diagram);
+	} catch {
+		return undefined;
+	}
 }
 
 /** A reply as the chat shows it: the walkthrough and diagram data are for the editor, not for reading. */
@@ -94,7 +105,11 @@ export class AskPanel implements vscode.WebviewViewProvider {
 			{ dispose: () => this.child?.kill() },
 			{ dispose: () => this.diagramPanel?.dispose() },
 			// A walkthrough stop's diagram opens in the same bigger view
-			vscode.commands.registerCommand('mentor.diagram.open', (diagram: Diagram) => diagram?.steps ? this.openDiagram(diagram, 0) : undefined),
+			vscode.commands.registerCommand('mentor.diagram.open', (arg: Partial<Diagram> | undefined) => {
+				// Checked again: a command can be run with anything
+				const diagram = diagramFrom(arg, typeof arg?.id === 'string' ? arg.id : randomUUID());
+				return diagram ? this.openDiagram(diagram, 0) : undefined;
+			}),
 		);
 	}
 
@@ -113,7 +128,7 @@ export class AskPanel implements vscode.WebviewViewProvider {
 <link rel="stylesheet" href="${css}">
 <link rel="stylesheet" href="${diagramCss}">
 </head><body><div id="root"></div><script nonce="${nonce}" src="${diagramJs}"></script><script nonce="${nonce}" src="${js}"></script></body></html>`;
-		view.webview.onDidReceiveMessage((m: { type: string; text?: string; file?: string; start?: number; end?: number; mode?: Mode; action?: string; command?: string; index?: number; args?: unknown[]; step?: number }) => {
+		view.webview.onDidReceiveMessage((m: { type: string; text?: string; file?: string; start?: number; end?: number; mode?: Mode; action?: string; command?: string; index?: number; args?: unknown[]; step?: number; id?: string }) => {
 			switch (m.type) {
 				case 'ready': this.post(); break;
 				case 'send': if (m.text?.trim()) { void this.send(m.text.trim()); } break;
@@ -134,14 +149,18 @@ export class AskPanel implements vscode.WebviewViewProvider {
 					break;
 				}
 				case 'diagramStep': {
-					const diagram = typeof m.index === 'number' ? this.saved.messages[m.index]?.diagram : undefined;
+					const diagram = this.diagramById(m.id);
 					if (diagram && typeof m.step === 'number') {
 						this.showStep(diagram, m.step);
+						// The bigger view of the same diagram follows
+						if (this.diagramPanel && this.diagramShown?.diagram.id === diagram.id) {
+							void this.diagramPanel.webview.postMessage({ type: 'step', step: m.step });
+						}
 					}
 					break;
 				}
 				case 'diagramOpen': {
-					const diagram = typeof m.index === 'number' ? this.saved.messages[m.index]?.diagram : undefined;
+					const diagram = this.diagramById(m.id);
 					if (diagram) {
 						this.openDiagram(diagram, typeof m.step === 'number' ? m.step : 0);
 					}
@@ -215,7 +234,8 @@ export class AskPanel implements vscode.WebviewViewProvider {
 
 	private lastCheckpoint(): Checkpoint | undefined {
 		const last = this.saved.messages[this.saved.messages.length - 1];
-		return !this.child && !this.starting && last?.role === 'assistant' && !last.error && this.saved.mode === 'build' ? checkpointOf(last.text) : undefined;
+		// Read from what the person sees: a heading inside a diagram's data never makes an Approve button
+		return !this.child && !this.starting && last?.role === 'assistant' && !last.error && this.saved.mode === 'build' ? checkpointOf(shown(last.text)) : undefined;
 	}
 
 	private schedulePost(): void {
@@ -236,12 +256,12 @@ export class AskPanel implements vscode.WebviewViewProvider {
 			type: 'state',
 			diagramOpen: this.diagramPanel ? this.diagramShown?.diagram.title : undefined,
 			messages: this.saved.messages.map((m, i) => ({
-				role: m.role, steps: m.steps, files: m.files, error: m.error,
+				role: m.role, steps: m.steps, files: m.files, error: m.error, notice: m.notice,
 				// A walkthrough's JSON is for the editor, not for reading
 				text: m.role === 'assistant' ? shown(m.text) : m.text,
 				preparing: busy && i === this.saved.messages.length - 1 && /```walkthrough/.test(m.text),
 				drawing: busy && i === this.saved.messages.length - 1 && hasDiagram(m.text),
-				diagram: m.diagram ? layoutDiagram(m.diagram) : undefined,
+				diagram: m.diagram ? safeLayout(m.diagram) : undefined,
 				walk: m.walk ? { title: m.walk.title, stops: m.walk.stops.length, files: new Set(m.walk.stops.map(s => s.file)).size, running: this.host.walking() === m.walk.title } : undefined,
 				canTour: m.role === 'assistant' && !!m.files?.length,
 			})),
@@ -270,6 +290,9 @@ export class AskPanel implements vscode.WebviewViewProvider {
 
 	private newChat(): void {
 		this.stop();
+		// The old chat's diagram doesn't stay open, pointing at code
+		this.diagramPanel?.dispose();
+		this.diagramShown = undefined;
 		this.saved = { messages: [], mode: this.saved.mode };
 		this.pointers = [];
 		this.drawPointers();
@@ -341,9 +364,15 @@ export class AskPanel implements vscode.WebviewViewProvider {
 		this.saved.lastMode = mode;
 		// An approval covers the files its plan named, and Claude Code refuses edits anywhere else.
 		// "Skip checkpoints" has no plan: it may edit any file in the folder, and changed files are listed after.
-		const plan = write ? [...this.saved.messages].reverse().find(m => m.role === 'assistant' && m !== answer && !m.error && checkpointOf(m.text) === 'implementation')?.text : undefined;
+		const plan = write ? [...this.saved.messages].reverse().find(m => m.role === 'assistant' && m !== answer && !m.error && checkpointOf(shown(m.text)) === 'implementation')?.text : undefined;
 		// A diagram's file names are for highlighting, not for permission to change them
 		const writeFiles = plan && text.startsWith('Approved') ? planFiles(shown(plan)) : undefined;
+		// An approval is for the files the plan names: a plan that names none approves nothing
+		if (write && text.startsWith('Approved') && !writeFiles?.length) {
+			answer.error = 'The plan didn\'t name the files it would change, so nothing was written. Ask Claude for an Implementation checkpoint that lists each file.';
+			this.save();
+			return;
+		}
 		this.stopped = false;
 		this.starting = true; // until the process exists
 		const edited = new Map<string, string>(); // absolute file -> the text written
@@ -407,7 +436,7 @@ export class AskPanel implements vscode.WebviewViewProvider {
 		if (edited.size) {
 			answer.files = [...edited.keys()].map(f => relativeTo(root, f));
 			// Without a plan to limit edits ("Skip checkpoints"), say which files changed that no plan named
-			const unplanned = writeFiles?.length ? [] : answer.files.filter(f => !(plan ?? '').includes(f));
+			const unplanned = writeFiles?.length ? [] : answer.files.filter(f => !shown(plan ?? '').includes(f));
 			if (write && unplanned.length) {
 				answer.steps!.push(`Not in the approved plan: ${unplanned.join(', ')}`);
 				void vscode.window.showWarningMessage(`Mentor: Claude also changed ${unplanned.join(', ')}, which the approved plan didn't name. Check it in Source Control.`);
@@ -423,7 +452,7 @@ export class AskPanel implements vscode.WebviewViewProvider {
 		const diagram = hasDiagram(answer.text) && !answer.error ? parseDiagram(answer.text, randomUUID()) : undefined;
 		answer.diagram = diagram && snapDiagram(diagram, snapCode(projectLines(root)));
 		if (hasDiagram(answer.text) && !answer.diagram && !answer.error) {
-			answer.error = 'Claude\'s diagram couldn\'t be read, so it isn\'t shown. Ask again for it.';
+			answer.notice = 'Claude\'s diagram couldn\'t be read, so it isn\'t shown. Ask again for it.';
 		}
 		this.pointers = answer.walk ? [] : codePointers(shown(answer.text));
 		this.pointLabel = ASK_LABEL;
@@ -473,6 +502,10 @@ export class AskPanel implements vscode.WebviewViewProvider {
 		return vscode.window.visibleTextEditors.find(e => e.viewColumn && e.viewColumn !== diagram)?.viewColumn ?? (diagram === vscode.ViewColumn.One ? vscode.ViewColumn.Two : vscode.ViewColumn.One);
 	}
 
+	private diagramById(id: string | undefined): Diagram | undefined {
+		return id ? this.saved.messages.find(m => m.diagram?.id === id)?.diagram : undefined;
+	}
+
 	/** Highlights the lines a diagram's step is about. Not while a walkthrough has the code. */
 	private showStep(diagram: Diagram, step: number): void {
 		const code = diagram.steps[step]?.code;
@@ -491,7 +524,7 @@ export class AskPanel implements vscode.WebviewViewProvider {
 	private openDiagram(diagram: Diagram, step: number): void {
 		const media = vscode.Uri.joinPath(this.context.extensionUri, 'media');
 		this.diagramShown = { diagram, step };
-		const show = () => void this.diagramPanel?.webview.postMessage({ type: 'show', view: layoutDiagram(this.diagramShown!.diagram), step: this.diagramShown!.step });
+		const show = () => void this.diagramPanel?.webview.postMessage({ type: 'show', view: this.diagramShown && safeLayout(this.diagramShown.diagram), step: this.diagramShown?.step ?? 0 });
 		if (this.diagramPanel) {
 			this.diagramPanel.title = `Diagram: ${diagram.title}`;
 			this.diagramPanel.reveal(undefined, true);
@@ -514,6 +547,8 @@ export class AskPanel implements vscode.WebviewViewProvider {
 				show();
 			} else if (m.type === 'step' && shown && m.id === shown.diagram.id && typeof m.step === 'number') {
 				this.showStep(shown.diagram, m.step);
+				// The chat's card follows the bigger view
+				void this.view?.webview.postMessage({ type: 'diagramStep', id: shown.diagram.id, step: m.step });
 			} else if (m.type === 'point' && m.file && m.start) {
 				void this.reveal({ file: m.file, start: m.start, end: m.end ?? m.start }, true);
 			}

@@ -54,7 +54,7 @@
 	function card(view, opts) {
 		let step = Math.min(Math.max(0, opts.step || 0), view.frames.length - 1);
 		const id = view.id;
-		const box = el('div', { class: `diagram-card${opts.big ? ' big' : ''}`, role: 'group', 'aria-label': `Diagram: ${view.title}` });
+		const box = el('div', { class: `diagram-card${opts.big ? ' big' : ''}`, role: 'group', 'aria-label': `Diagram: ${view.title}`, tabindex: opts.big ? '0' : undefined });
 
 		// ---- the drawing: boxes made once, then each step changes their state ----
 		const pic = svg('svg', { viewBox: `0 0 ${view.width} ${view.height}`, class: 'diagram-svg', role: 'img' });
@@ -113,13 +113,14 @@
 			// In memory, arrows between the columns are short: only the step's own arrow is labelled
 			labelLayer.replaceChildren(...f.edges.filter(e => e.label && (view.kind !== 'memory' || e.state === 'new')).map(e => {
 				const g = svg('g', { class: edgeClass(e) });
-				g.appendChild(svg('text', { x: e.lx, y: e.ly, 'text-anchor': 'middle', class: 'dg-elabel' }, e.label));
+				g.appendChild(svg('text', { x: e.lx, y: e.ly, 'text-anchor': e.side ? 'start' : 'middle', class: 'dg-elabel' }, e.label));
 				return g;
 			}));
 			pic.setAttribute('aria-label', `${view.title}, step ${step + 1} of ${view.frames.length}: ${f.text}`);
 			counter.textContent = `Step ${step + 1} of ${view.frames.length}`;
 			words.replaceChildren(...inline(f.text, opts.onPoint), f.code ? ' ' : '', f.code ? pointer(f.code, opts.onPoint) : '');
-			back.disabled = step === 0;
+			// Not `disabled`: a disabled button drops the keyboard focus, and the arrow keys with it
+			back.setAttribute('aria-disabled', String(step === 0));
 			next.textContent = step + 1 < view.frames.length ? 'Next ›' : 'Start Over';
 			next.setAttribute('aria-label', step + 1 < view.frames.length ? 'Next step' : 'Start over from step 1');
 			[...dots.children].forEach((d, i) => { d.classList.toggle('on', i === step); d.classList.toggle('done', i < step); d.setAttribute('aria-current', i === step ? 'step' : 'false'); });
@@ -131,6 +132,9 @@
 			show(true);
 			opts.onStep && opts.onStep(step);
 		}
+
+		/** Moves to a step without telling anyone: the other view of the same diagram moved. */
+		box.setStep = i => { if (i >= 0 && i < view.frames.length && i !== step) { step = i; show(true); } };
 
 		box.addEventListener('keydown', e => {
 			if (e.target.tagName === 'TEXTAREA' || e.altKey || e.metaKey || e.ctrlKey) { return; }
@@ -170,7 +174,8 @@
 			onPoint: p => vscode.postMessage({ type: 'point', ...p }),
 		}));
 		window.addEventListener('message', e => {
-			if (e.data.type === 'show') { current = { view: e.data.view, step: e.data.step }; vscode.setState(current); draw(); }
+			if (e.data.type === 'show' && e.data.view) { current = { view: e.data.view, step: e.data.step }; vscode.setState(current); draw(); }
+			else if (e.data.type === 'step' && current) { current.step = e.data.step; vscode.setState(current); const card = root.querySelector('.diagram-card'); if (card) { card.setStep(e.data.step); } }
 		});
 		current = vscode.getState();
 		if (current) { draw(); }

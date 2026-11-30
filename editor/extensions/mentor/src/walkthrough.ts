@@ -188,7 +188,8 @@ export class Walker implements vscode.Disposable {
 			} else {
 				stop = { ...stop, start: Math.min(stop.start, doc.lineCount), end: Math.min(stop.end, doc.lineCount) };
 			}
-			const editor = await vscode.window.showTextDocument(doc, { preview: false, preserveFocus: !focus });
+			// With a diagram's tab in front, the code still opens in the code's column, not over the diagram
+			const editor = await vscode.window.showTextDocument(doc, { preview: false, preserveFocus: !focus, viewColumn: vscode.window.activeTextEditor ? undefined : vscode.window.visibleTextEditors[0]?.viewColumn });
 			if (this.state !== s || s.index !== index) {
 				return;
 			}

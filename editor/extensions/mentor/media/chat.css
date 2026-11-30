@@ -11,7 +11,7 @@ button { font-family: inherit; font-size: inherit; color: var(--vscode-button-se
 button:hover { background: var(--vscode-button-secondaryHoverBackground); }
 button.primary { color: var(--vscode-button-foreground); background: var(--vscode-button-background); }
 button.primary:hover { background: var(--vscode-button-hoverBackground); }
-button[disabled] { opacity: .5; cursor: default; }
+button[disabled], button[aria-disabled="true"] { opacity: .5; cursor: default; }
 button.link { background: none; color: var(--vscode-textLink-foreground); padding: 4px 2px; margin-left: auto; }
 button.link:hover { background: none; text-decoration: underline; }
 button:focus-visible, textarea:focus-visible, input:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 1px; }

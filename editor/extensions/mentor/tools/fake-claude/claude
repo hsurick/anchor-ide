@@ -61,7 +61,7 @@ process.stdin.on('end', () => {
 		tool('Write', { file_path: path.resolve('shipping.py'), content });
 		text = say('**✦ Implementation report**\n\nAdded `shipping` in [[shipping.py:1-2]].');
 	} else if (/Code Mentor/.test(system) && /Build mode follows VibeWise/.test(system)) {
-		text = say('---\n**✦ Implementation checkpoint: add shipping.py**\n\nI will add `shipping(total)` to shipping.py.');
+		text = say(/no files/.test(prompt) ? '---\n**✦ Implementation checkpoint: as in the diagram**\n\nI will make the changes shown.' : '---\n**✦ Implementation checkpoint: add shipping.py**\n\nI will add `shipping(total)` to shipping.py.');
 	} else if (/Code Mentor/.test(system) && /diagram|how does .* move/i.test(prompt)) {
 		// A stepped diagram; with "both", a walkthrough too, which must not start by itself
 		const diagram = {

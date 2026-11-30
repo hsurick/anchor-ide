@@ -104,7 +104,7 @@ export function diagramFrom(data: any, id: string): Diagram | undefined {
 		}
 	};
 	for (const n of Array.isArray(data.nodes) ? data.nodes : []) {
-		typeof n === 'string' ? add(str(n, 40), str(n, 40)) : add(str(n?.id, 40), str(n?.label, 48), n?.lane);
+		typeof n === 'string' ? add(str(n, 48), str(n, 48)) : add(str(n?.id, 48), str(n?.label, 48), n?.lane);
 	}
 	// Claude sometimes names a box by its label instead of its id
 	const ref = (v: unknown): string | undefined => {
@@ -113,7 +113,7 @@ export function diagramFrom(data: any, id: string): Diagram | undefined {
 	};
 	const arrow = (v: any): DiagramArrow | undefined => {
 		const from = ref(v?.from), to = ref(v?.to);
-		return from && to ? { from, to, label: str(v.label, 32) || undefined } : undefined;
+		return from && to ? { from, to, label: str(v.label, 18) || undefined } : undefined;
 	};
 	const steps: DiagramStep[] = [];
 	for (const s of data.steps.slice(0, MAX_STEPS)) {
@@ -121,11 +121,12 @@ export function diagramFrom(data: any, id: string): Diagram | undefined {
 		if (!text) {
 			continue;
 		}
-		const set: Record<string, string> = {};
+		// No prototype: a box called "constructor" or "toString" is just a name
+		const set: Record<string, string> = Object.create(null);
 		for (const [key, value] of Object.entries(s.set && typeof s.set === 'object' ? s.set : {}).slice(0, 8)) {
 			// In a memory diagram a value can bring its variable into being
 			if (kind === 'memory' && !ref(key)) {
-				add(str(key, 40), str(key, 40), 'stack');
+				add(str(key, 48), str(key, 48), 'stack');
 			}
 			const target = ref(key);
 			if (target) {
@@ -160,7 +161,7 @@ type EdgeState = 'base' | 'on' | 'new';
 type Point = [number, number];
 
 interface PlacedNode { id: string; x: number; y: number; w: number; h: number; lines: string[] }
-interface PlacedEdge { points: Point[]; head: Point[]; label?: string; lx: number; ly: number; state: EdgeState }
+interface PlacedEdge { points: Point[]; head: Point[]; label?: string; lx: number; ly: number; state: EdgeState; /** Label starts at lx instead of centring on it. */ side?: boolean }
 interface Frame {
 	text: string;
 	code?: DiagramCode;
@@ -227,9 +228,18 @@ function head(from: Point, to: Point): Point[] {
 	return [[r(to[0]), r(to[1])], [r(to[0] - ux * 7 - uy * 4), r(to[1] - uy * 7 + ux * 4)], [r(to[0] - ux * 7 + uy * 4), r(to[1] - uy * 7 - ux * 4)]];
 }
 
-/** An arrow between two boxes; `bend` moves it sideways, so arrows both ways between two boxes don't overlap. */
-function between(a: PlacedNode, b: PlacedNode, bend: number): Omit<PlacedEdge, 'label' | 'state'> {
+/**
+ * An arrow between two boxes; `bend` moves it sideways, so arrows both ways between two boxes don't overlap.
+ * One going straight up or down past other boxes (a reply going back up a flow) goes around them on the right.
+ */
+function between(a: PlacedNode, b: PlacedNode, bend: number, others: PlacedNode[]): Omit<PlacedEdge, 'label' | 'state'> {
 	const ax = a.x + a.w / 2, ay = a.y + a.h / 2, bx = b.x + b.w / 2, by = b.y + b.h / 2;
+	const inTheWay = others.filter(n => n !== a && n !== b && n.x < Math.max(ax, bx) && n.x + n.w > Math.min(ax, bx) && n.y + n.h > Math.min(ay, by) && n.y < Math.max(ay, by));
+	if (Math.abs(ax - bx) < 1 && inTheWay.length) {
+		const side = Math.max(a.x + a.w, b.x + b.w, ...inTheWay.map(n => n.x + n.w)) + 10 + bend;
+		const points: Point[] = [[a.x + a.w, ay], [side, ay], [side, by], [b.x + b.w + 1, by]];
+		return { points, head: head(points[2], points[3]), lx: side + 4, ly: (ay + by) / 2 + 3, side: true };
+	}
 	const len = Math.hypot(bx - ax, by - ay) || 1;
 	const ox = -(by - ay) / len * bend, oy = (bx - ax) / len * bend;
 	const start = border({ ...a, x: a.x + ox, y: a.y + oy }, bx + ox, by + oy);
@@ -267,7 +277,14 @@ export function layoutDiagram(d: Diagram): DiagramView {
 		Object.keys(s.set).forEach(mention);
 	}
 	d.nodes.forEach(n => mention(n.id));
+	// A flow keeps the order Claude listed its boxes in: replies going back up don't reorder the column
+	if (d.kind === 'flow') {
+		order.splice(0, order.length, ...d.nodes.map(n => n.id));
+	}
 	const all = order.map(id => placed.get(id)!);
+	// Memory: what is pointed at lives on the heap, unless Claude said otherwise
+	const pointedAt = new Set([...d.edges, ...d.steps.map(s => s.arrow)].filter(Boolean).map(a => a!.to));
+	const laneOf = (id: string) => byId.get(id)?.lane ?? (pointedAt.has(id) ? 'heap' : 'stack');
 
 	if (d.kind === 'sequence') {
 		// One column per box, arrows top to bottom in step order
@@ -282,8 +299,6 @@ export function layoutDiagram(d: Diagram): DiagramView {
 		}
 	} else if (d.kind === 'memory') {
 		// Variables on the left, the objects they point to on the right
-		const pointedAt = new Set([...d.edges, ...d.steps.map(s => s.arrow)].filter(Boolean).map(a => a!.to));
-		const laneOf = (id: string) => byId.get(id)?.lane ?? (pointedAt.has(id) ? 'heap' : 'stack');
 		const columns = (['stack', 'heap'] as const).filter(l => all.some(n => laneOf(n.id) === l));
 		const gap = 24;
 		width = PAD * 2 + columns.length * W + (columns.length - 1) * gap;
@@ -330,20 +345,23 @@ export function layoutDiagram(d: Diagram): DiagramView {
 	// What each step shows
 	const firstSeen = new Map<string, number>();
 	d.steps.forEach((s, i) => [...s.focus, s.arrow?.from, s.arrow?.to, ...Object.keys(s.set)].forEach(id => id && !firstSeen.has(id) && firstSeen.set(id, i)));
-	const values: Record<string, string> = {};
+	const values = new Map<string, string>();
 	const droppedAt = new Map<string, number>();
-	const arrows: { arrow: DiagramArrow; step: number }[] = [];
+	let arrows: { arrow: DiagramArrow; step: number }[] = [];
 	const frames: Frame[] = d.steps.map((s, i) => {
-		Object.assign(values, s.set);
+		Object.entries(s.set).forEach(([id, v]) => values.set(id, v));
+		// A box used again after it went away comes back (a function called a second time)
+		[...Object.keys(s.set), ...s.focus, s.arrow?.from, s.arrow?.to].forEach(id => id && droppedAt.delete(id));
 		s.drop.forEach(id => droppedAt.set(id, i));
-		// A value set again brings a dropped box back
-		Object.keys(s.set).forEach(id => droppedAt.get(id) !== i && droppedAt.delete(id));
+		// ...without the references it had before it went away
+		const dropped = new Set(s.drop.filter(id => droppedAt.get(id) === i));
+		arrows = arrows.filter(a => !dropped.has(a.arrow.from) && !dropped.has(a.arrow.to));
 		if (s.arrow) {
-			// In memory, a variable points at one thing at a time
-			const replaced = d.kind === 'memory' ? arrows.findIndex(a => a.arrow.from === s.arrow!.from) : -1;
+			// In memory, a variable points at one thing at a time (an object can point at several)
+			const replaced = d.kind === 'memory' && laneOf(s.arrow.from) === 'stack' ? arrows.findIndex(a => a.arrow.from === s.arrow!.from) : -1;
 			replaced >= 0 ? arrows.splice(replaced, 1, { arrow: s.arrow, step: i }) : arrows.push({ arrow: s.arrow, step: i });
 		}
-		const nodes: Frame['nodes'] = {};
+		const nodes: Frame['nodes'] = Object.create(null);
 		for (const n of d.nodes) {
 			const appears = d.kind === 'memory' ? firstSeen.get(n.id) ?? 0 : 0;
 			const gone = droppedAt.get(n.id);
@@ -351,20 +369,23 @@ export function layoutDiagram(d: Diagram): DiagramView {
 				: gone === i ? 'gone'
 					: s.focus.includes(n.id) || s.arrow?.from === n.id || s.arrow?.to === n.id ? (appears === i && i > 0 ? 'new' : 'focus')
 						: appears === i && i > 0 ? 'new' : 'on';
-			nodes[n.id] = { state, value: values[n.id] !== undefined && state !== 'hidden' ? wrap(values[n.id], W - 12, 2, MONO) : undefined };
+			const value = values.get(n.id);
+			nodes[n.id] = { state, value: value !== undefined && state !== 'hidden' ? wrap(value, W - 12, 2, MONO) : undefined };
 		}
 		const shown = (id: string) => nodes[id].state !== 'hidden';
 		const edges: PlacedEdge[] = [];
 		if (d.kind === 'sequence') {
 			let r = 0;
 			const top = PAD + Math.max(...all.map(n => n.h)) + 18;
-			for (const { arrow, step } of arrows) {
+			for (const { arrow, step } of arrows.filter(a => shown(a.arrow.from) && shown(a.arrow.to))) {
 				const a = placed.get(arrow.from)!, b = placed.get(arrow.to)!;
 				const y = top + r++ * 34 + 10;
 				const x1 = a.x + a.w / 2, x2 = b.x + b.w / 2;
 				const self = a === b;
 				const points: Point[] = self ? [[x1, y - 6], [x1 + 26, y - 6], [x1 + 26, y + 8], [x1 + 4, y + 8]] : [[x1 + Math.sign(x2 - x1) * 3, y], [x2 - Math.sign(x2 - x1) * 3, y]];
-				edges.push({ points, head: head(points[points.length - 2], points[points.length - 1]), label: arrow.label, lx: self ? x1 + 30 : (x1 + x2) / 2, ly: y - 5, state: step === i ? 'new' : 'on' });
+				// A self call's label goes on the side with room
+				const left = self && x1 + 30 + (arrow.label?.length ?? 0) * 5.5 > width;
+				edges.push({ points, head: head(points[points.length - 2], points[points.length - 1]), label: arrow.label, lx: self ? (left ? x1 - 6 - (arrow.label?.length ?? 0) * 2.75 : x1 + 30 + (arrow.label?.length ?? 0) * 2.75) : (x1 + x2) / 2, ly: y - 5, state: step === i ? 'new' : 'on' });
 			}
 		} else {
 			const drawn = [...d.edges.map(e => ({ arrow: e, state: 'base' as EdgeState })), ...arrows.map(a => ({ arrow: a.arrow, state: (a.step === i ? 'new' : 'on') as EdgeState }))];
@@ -372,15 +393,18 @@ export function layoutDiagram(d: Diagram): DiagramView {
 				if (!shown(arrow.from) || !shown(arrow.to) || arrow.from === arrow.to) {
 					continue;
 				}
-				// A step's arrow drawn over a fixed connection replaces it
-				if (state === 'base' && arrows.some(a => a.arrow.from === arrow.from && a.arrow.to === arrow.to)) {
+				// A step's arrow drawn over a fixed connection replaces it; in memory a variable's new reference replaces its fixed one
+				if (state === 'base' && arrows.some(a => a.arrow.from === arrow.from && (a.arrow.to === arrow.to || (d.kind === 'memory' && laneOf(arrow.from) === 'stack')))) {
 					continue;
 				}
 				const back = drawn.some(o => o.arrow.from === arrow.to && o.arrow.to === arrow.from);
-				edges.push({ ...between(placed.get(arrow.from)!, placed.get(arrow.to)!, back ? 5 : 0), label: arrow.label, state });
+				edges.push({ ...between(placed.get(arrow.from)!, placed.get(arrow.to)!, back ? 5 : 0, all.filter(n => shown(n.id))), label: arrow.label, state });
 			}
 		}
-		return { text: s.text, code: s.code, nodes, edges };
+		return { text: s.text, code: s.code && { file: s.code.file, start: s.code.start, end: s.code.end }, nodes, edges };
 	});
+	// Arrows routed around the side, and their labels, get room
+	const reach = frames.flatMap(f => f.edges.flatMap(e => [...e.points.map(p => p[0]), e.label ? e.lx + e.label.length * (e.side ? 6 : 3) : 0]));
+	width = Math.max(width, ...reach.map(x => x + 4));
 	return { id: d.id, title: d.title, kind: d.kind, width: Math.round(width), height: Math.round(height), lanes, nodes: sized, frames };
 }

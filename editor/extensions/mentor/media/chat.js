@@ -13,6 +13,8 @@
 	/** The step each diagram is on, kept across redraws and restarts. */
 	const steps = (vscode.getState() || {}).steps || {};
 	const save = () => vscode.setState({ draft, steps });
+	/** Cards kept across redraws, so a redraw doesn't cut a step's animation or lose a wide diagram's scroll. */
+	const cards = new Map();
 
 	// ---- Markdown: the parts Claude uses in short answers ----
 
@@ -124,13 +126,17 @@
 		if (m.drawing && !m.diagram) { body.appendChild(el('p', { class: 'muted thinking' }, 'Drawing a diagram…')); }
 		if (m.diagram) {
 			const id = m.diagram.id;
-			body.appendChild(window.MentorDiagram.card(m.diagram, {
-				step: steps[id] || 0,
-				onStep: step => { steps[id] = step; save(); send('diagramStep', { index, step }); },
-				onPoint: p => send('point', p),
-				onOpen: step => send('diagramOpen', { index, step }),
-			}));
+			if (!cards.has(id)) {
+				cards.set(id, window.MentorDiagram.card(m.diagram, {
+					step: steps[id] || 0,
+					onStep: step => { steps[id] = step; save(); send('diagramStep', { id, step }); },
+					onPoint: p => send('point', p),
+					onOpen: step => send('diagramOpen', { id, step }),
+				}));
+			}
+			body.appendChild(cards.get(id));
 		}
+		if (m.notice) { body.appendChild(el('p', { class: 'muted' }, m.notice)); }
 		if (m.walk) {
 			body.appendChild(el('div', { class: 'walk-card' },
 				el('div', { class: 'walk-title' }, `Walkthrough: ${m.walk.title}`),
@@ -207,7 +213,13 @@
 	}
 
 	window.addEventListener('message', e => {
-		if (e.data.type === 'state') { state = e.data; render(state); }
+		if (e.data.type === 'state') {
+			state = e.data;
+			const live = new Set(state.messages.map(m => m.diagram && m.diagram.id));
+			for (const id of [...cards.keys()]) { if (!live.has(id)) { cards.delete(id); } }
+			render(state);
+		}
+		else if (e.data.type === 'diagramStep') { steps[e.data.id] = e.data.step; save(); const card = cards.get(e.data.id); if (card) { card.setStep(e.data.step); } }
 		else if (e.data.type === 'focusInput') {
 			const box = document.querySelector('textarea');
 			if (e.data.text && !draft.trim()) { draft = e.data.text; save(); if (box) { box.value = draft; } }

@@ -59,7 +59,7 @@ export interface Stop {
 export function snapCode(read: (file: string) => string[] | undefined): (code: DiagramCode) => DiagramCode | undefined {
 	return code => {
 		const s = snapStops([{ ...code, title: '', text: '-' }], read).stops[0];
-		return s && { file: s.file, start: s.start, end: s.end, anchor: s.anchor };
+		return s && { file: s.file, start: s.start, end: s.end, anchor: s.anchor?.slice(0, 300) };
 	};
 }
 

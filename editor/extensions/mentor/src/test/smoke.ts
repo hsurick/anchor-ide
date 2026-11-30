@@ -334,6 +334,10 @@ export async function run(): Promise<void> {
 		product.buildWrote = { wrote: fs.existsSync(path.join(root, 'shipping.py')), files: api.ask().messages.at(-1).files };
 		const writes = fs.readFileSync(path.join(root, '.mentor', 'agent-writes.jsonl'), 'utf8').trim().split('\n').map(l => JSON.parse(l).file);
 		product.writesLogged = writes;
+		// An approval of a plan that names no files writes nothing
+		await api.sendToAsk('Plan it, with no files named');
+		await api.sendToAsk('Approved. Write the code for this step.', true);
+		product.approvedWithoutFiles = api.ask().messages.at(-1).error?.split('.')[0];
 		api.askMode('ask');
 
 		// Write a function yourself: a scratch copy, the real file untouched
@@ -442,6 +446,7 @@ export async function run(): Promise<void> {
 				],
 				chatWalkthrough: { kind: 'tour', title: 'Cart from chat', index: 0, stops: 2, waiting: false, drawn: true, source: undefined },
 				tourDiagram: { open: 'A price through the discount', codeStillActive: 'cart.py' },
+				approvedWithoutFiles: 'The plan didn\'t name the files it would change, so nothing was written',
 				// The made-up line loses its highlight, not its step
 				chatDiagram: { text: 'Here is how the total is built.', title: 'How the total adds up', kind: 'flow', code: ['cart.py:10', 'cart.py:12', null, null], tourWaits: true, highlighted: 'cart.py' },
 				buildCheckpoint: { checkpoint: 'implementation', wrote: false },

@@ -356,6 +356,22 @@ test('a diagram is read from a reply, checked, laid out, and stepped', () => {
 	assert.ok(ys[0] < ys[1] && ys[1] < ys[2]);
 	assert.deepStrictEqual(wrap('a very long label that will not fit', 60, 2), ['a very', 'long…']);
 
+	// From Fable's review: names that are also JavaScript's own, a reply going back up a flow, things coming back after they went away
+	const block = (o: object) => '```diagram\n' + JSON.stringify(o) + '\n```';
+	const odd = layoutDiagram(parseDiagram(block({ kind: 'memory', nodes: ['constructor', '__proto__'], steps: [{ text: 'a', set: { constructor: '1', toString: '2' } }] }), 'o')!);
+	assert.deepStrictEqual(Object.entries(odd.frames[0].nodes).map(([k, v]) => [k, v.state, v.value]), [['constructor', 'on', ['1']], ['__proto__', 'on', undefined], ['toString', 'on', ['2']]]);
+	const loop = layoutDiagram(parseDiagram(block({ nodes: ['a', 'b', 'c'], edges: [{ from: 'a', to: 'b' }, { from: 'b', to: 'c' }], steps: [{ text: 'c answers a', arrow: { from: 'c', to: 'a' } }] }), 'l')!);
+	const back = loop.frames[0].edges.find(e => e.state === 'new')!;
+	assert.deepStrictEqual([loop.nodes.map(n => n.y).every((y, i, ys) => !i || y > ys[i - 1]), back.points.length, back.points[1][0] > loop.nodes[0].x + loop.nodes[0].w], [true, 4, true], 'the reply goes around b, not through it');
+	const again = layoutDiagram(parseDiagram(block({ kind: 'memory', nodes: [{ id: 'a', lane: 'stack' }, { id: 'o', lane: 'heap' }, { id: 'list', lane: 'heap' }, 'n1', 'n2'], steps: [
+		{ text: 'a points at o', arrow: { from: 'a', to: 'o' } },
+		{ text: 'a goes away', drop: ['a'] },
+		{ text: 'a is back, pointing at nothing yet', focus: ['a'] },
+		{ text: 'list head', arrow: { from: 'list', to: 'n1' } },
+		{ text: 'list tail', arrow: { from: 'list', to: 'n2' } },
+	] }), 'a')!);
+	assert.deepStrictEqual(again.frames.map(f => [f.nodes.a.state, f.edges.length]), [['focus', 1], ['gone', 0], ['focus', 0], ['on', 1], ['on', 2]], 'a comes back without its old reference; an object keeps both its arrows');
+
 	// Steps' lines are found by their anchor, as stops are; a walkthrough stop can carry a diagram; a plan's diagram grants no files
 	assert.deepStrictEqual(snapDiagram(d, snapCode(read)).steps.map(s => s.code && [s.code.file, s.code.start]), [['routes/auth.ts', 6], undefined, undefined]);
 	const walk = parseWalkthrough(JSON.stringify({ title: 'T', stops: [{ file: 'routes/auth.ts', start: 6, text: 'The route.', diagram: { nodes: ['a', 'b'], steps: [{ text: 'a to b', arrow: { from: 'a', to: 'b' } }] } }] }), 'tour')!;
