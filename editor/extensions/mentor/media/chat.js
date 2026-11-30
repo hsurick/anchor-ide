@@ -77,7 +77,9 @@
 			el('div', { class: 'row' },
 				// Building: a plan is being agreed, checkpoint by checkpoint; Claude writes only after Approve and Write
 				s.building ? el('span', { class: 'chip building', title: 'Building with Claude: you decide the design; nothing is written until you click Approve and Write' }, '✦ Building') : el('span'),
-				el('button', { class: 'icon', title: 'New chat', 'aria-label': 'New chat', onclick: () => send('new') }, '+ New')),
+				el('span', { class: 'header-actions' },
+					el('button', { class: 'icon', title: 'Recent chats in this folder', 'aria-label': 'Recent chats', onclick: () => send('history') }, 'Recent'),
+					el('button', { class: 'icon', title: 'New chat (this one is kept in Recent)', 'aria-label': 'New chat', onclick: () => send('new') }, '+ New'))),
 			chips(s));
 	}
 

@@ -140,6 +140,11 @@
         "category": "Mentor"
       },
       {
+        "command": "mentor.ask.history",
+        "title": "Recent Chats",
+        "category": "Mentor"
+      },
+      {
         "command": "mentor.ask.build",
         "title": "Build Something With Claude",
         "category": "Mentor"

@@ -83,3 +83,5 @@ button.tour:hover { background: color-mix(in srgb, var(--vscode-testing-iconPass
 .card.run.failed { border-color: var(--vscode-testing-iconFailed, var(--vscode-errorForeground)); }
 
 .chip.building { background: color-mix(in srgb, var(--vscode-testing-iconPassed) 25%, transparent); color: var(--vscode-foreground); }
+
+.header-actions { display: inline-flex; gap: 4px; }

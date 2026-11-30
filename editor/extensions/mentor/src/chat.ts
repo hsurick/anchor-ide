@@ -71,6 +71,9 @@ export interface AskHost {
 }
 
 const SAVE_KEY = 'mentor.ask';
+/** Earlier chats in this folder, newest first: each keeps its messages and its Claude Code session. */
+const HISTORY_KEY = 'mentor.ask.history';
+const HISTORY_MAX = 10;
 const ASK_LABEL = '◂ Ask is pointing here';
 const LEVELS: Level[] = ['beginner', 'intermediate', 'advanced'];
 /** Commands the Ask page may run through its buttons. */
@@ -167,6 +170,7 @@ export class AskPanel implements vscode.WebviewViewProvider {
 				case 'send': if (m.text?.trim()) { void this.send(m.text.trim()); } break;
 				case 'stop': this.stop(); break;
 				case 'new': this.newChat(); break;
+				case 'history': void this.openHistory(); break;
 				case 'askFirst': void this.config().update('askFirst', !this.askFirst(), vscode.ConfigurationTarget.Global); break;
 				case 'level': void this.config().update('level', LEVELS[(LEVELS.indexOf(this.level()) + 1) % LEVELS.length], vscode.ConfigurationTarget.Global); break;
 				case 'point': if (m.file && m.start) { void this.reveal({ file: m.file, start: m.start, end: m.end ?? m.start }); } break;
@@ -345,17 +349,64 @@ export class AskPanel implements vscode.WebviewViewProvider {
 		this.schedulePost();
 	}
 
-	private newChat(): void {
+	newChat(): void {
 		this.stop();
+		this.keepInHistory();
+		this.switchTo({ messages: [] });
+	}
+
+	/** The chat on screen goes into Recent Chats (if it has anything in it), so + New doesn't lose it. */
+	private keepInHistory(): void {
+		if (!this.saved.messages.some(m => m.role === 'user')) {
+			return;
+		}
+		const history = this.context.workspaceState.get<Saved[]>(HISTORY_KEY) ?? [];
+		const kept = history.filter(h => !(h.sessionId && h.sessionId === this.saved.sessionId));
+		void this.context.workspaceState.update(HISTORY_KEY, [{ ...this.saved, messages: this.saved.messages.slice(-100) }, ...kept].slice(0, HISTORY_MAX));
+	}
+
+	private switchTo(chat: Saved): void {
 		// The old chat's diagram doesn't stay open, pointing at code (a walkthrough stop's diagram does)
 		if (this.diagramById(this.diagramShown?.diagram.id)) {
 			this.diagramPanel?.dispose();
 			this.diagramShown = undefined;
 		}
-		this.saved = { messages: [] };
+		this.saved = chat;
 		this.pointers = [];
 		this.drawPointers();
 		this.save();
+	}
+
+	/** For tests: how many earlier chats are kept. */
+	historyCount(): number {
+		return (this.context.workspaceState.get<Saved[]>(HISTORY_KEY) ?? []).length;
+	}
+
+	/** Recent Chats: pick an earlier chat to go back to; it carries on in its own Claude Code session. */
+	async openHistory(): Promise<void> {
+		if (this.child || this.starting || this.stopRun) {
+			void vscode.window.showInformationMessage('Mentor: wait for the answer to finish (or stop it) first.');
+			return;
+		}
+		const history = this.context.workspaceState.get<Saved[]>(HISTORY_KEY) ?? [];
+		if (!history.length) {
+			void vscode.window.showInformationMessage('Mentor: no earlier chats in this folder yet. "+ New" keeps the current one here.');
+			return;
+		}
+		const picked = await vscode.window.showQuickPick(history.map((h, i) => {
+			const first = h.messages.find(m => m.role === 'user')?.text.replace(/\s+/g, ' ') ?? 'Chat';
+			return { label: first.length > 70 ? `${first.slice(0, 69)}…` : first, description: `${h.messages.length} message${h.messages.length === 1 ? '' : 's'}`, index: i };
+		}), { title: 'Recent Chats', placeHolder: 'Go back to an earlier chat in this folder' });
+		if (!picked) {
+			return;
+		}
+		const chosen = history[picked.index];
+		this.stop();
+		this.keepInHistory();
+		// The chosen one leaves the list while it is on screen
+		const rest = (this.context.workspaceState.get<Saved[]>(HISTORY_KEY) ?? []).filter(h => h !== chosen && !(h.sessionId && h.sessionId === chosen.sessionId && h.messages.length === chosen.messages.length));
+		await this.context.workspaceState.update(HISTORY_KEY, rest);
+		this.switchTo(chosen);
 	}
 
 	/** Stops a reply or a test run in progress (also when an understanding check opens). */

@@ -408,6 +408,11 @@ export async function run(): Promise<void> {
 		product.quiz = { title: quiz?.title, stops: quiz?.stops.length, asks: quiz?.stops.every((s: { asks?: boolean }) => s.asks), waiting: !!quiz?.waiting, answered: walk()?.stops[0].answered };
 		await vscode.commands.executeCommand('mentor.walk.stop');
 
+		// + New keeps the chat on screen in Recent Chats
+		const kept = api.askHistory();
+		api.askNew();
+		product.recentChats = { before: kept, after: api.askHistory(), cleared: api.ask().messages.length };
+
 		// Every Claude Code call was locked down
 		const calls = fs.readFileSync(process.env.FAKE_CLAUDE_LOG!, 'utf8').trim().split('\n').map(l => JSON.parse(l).args as string[]);
 		product.calls = {
@@ -518,6 +523,7 @@ export async function run(): Promise<void> {
 				exercise: { tab: 'cheapest (yours).py', untitled: true, keepsSignature: true, hidesBody: true },
 				quiz: { title: 'Quiz: the cart', stops: 2, asks: true, waiting: true, answered: true },
 				tourSaved: { whileOpen: true, afterFinish: false },
+				recentChats: { before: 0, after: 1, cleared: 0 },
 				pastedExercise: { typedCounted: 0, pastedCounted: 0 },
 				bugHunt: { tab: 'running_total (bug hunt).py', planted: '    total = 1', wrongPick: [false, 1], rightPick: [true, 2], stillBrokenKeepsHunt: true, ended: undefined, logged: [['calc.py', 0.5]], realFileUntouched: true },
 				realFileUntouched: true,
