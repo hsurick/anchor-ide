@@ -203,11 +203,14 @@
 		const focused = document.activeElement && document.activeElement.tagName === 'TEXTAREA';
 		// A button that redraws the page (a diagram's Next) keeps the keyboard focus
 		const key = document.activeElement && document.activeElement.getAttribute('data-key');
+		// Kept cards are moved into the new page: their sideways scroll comes with them, and an arrow already drawn isn't drawn again
+		const scrolls = [...cards.values()].map(card => { card.querySelectorAll('.dg-node, .dg-edge').forEach(n => n.classList.add('still')); const pic = card.querySelector('.dg-pic'); return [pic, pic && pic.scrollLeft]; });
 		const messages = el('div', { class: 'messages', role: 'log', 'aria-live': 'polite' },
 			s.messages.length ? s.messages.map((m, i) => message(m, i === s.messages.length - 1, s, i)) : starters(s),
 			s.checkpoint ? checkpointCard(s.checkpoint) : undefined);
 		root.replaceChildren(el('div', { class: 'ask' }, header(s), messages, composer(s)));
 		if (atBottom) { messages.scrollTop = messages.scrollHeight; } else if (list) { messages.scrollTop = list.scrollTop; }
+		for (const [pic, left] of scrolls) { if (pic && left) { pic.scrollLeft = left; } }
 		if (focused) { const box = document.querySelector('textarea'); if (!box.disabled) { box.focus(); box.setSelectionRange(box.value.length, box.value.length); } }
 		else if (key) { const again = [...document.querySelectorAll('[data-key]')].find(b => b.getAttribute('data-key') === key); if (again) { again.focus(); } }
 	}
@@ -217,6 +220,7 @@
 			state = e.data;
 			const live = new Set(state.messages.map(m => m.diagram && m.diagram.id));
 			for (const id of [...cards.keys()]) { if (!live.has(id)) { cards.delete(id); } }
+			for (const id of Object.keys(steps)) { if (!live.has(id)) { delete steps[id]; } }
 			render(state);
 		}
 		else if (e.data.type === 'diagramStep') { steps[e.data.id] = e.data.step; save(); const card = cards.get(e.data.id); if (card) { card.setStep(e.data.step); } }

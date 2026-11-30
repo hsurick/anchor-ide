@@ -154,20 +154,30 @@ export function toolFlags(write: boolean, files?: string[]): string[] {
 		: ['--allowedTools', ...read, '--disallowedTools', ...edit, ...never];
 }
 
-/** The files an Implementation checkpoint names: its pointers, and paths written in it. Only plain relative paths. */
-export function planFiles(text: string): string[] {
+const CODE_EXTENSIONS = 'py|ts|tsx|js|jsx|mjs|cjs|json|go|rs|rb|java|kt|kts|cs|php|swift|c|cc|cpp|h|hpp|m|mm|vue|svelte|css|scss|less|html|md|txt|yml|yaml|toml|ini|cfg|xml|sql|sh|dart|lua|ex|exs|erl|hs|ml|scala|r|jl|zig|pl|gradle|tf|proto|graphql|fs|clj|elm';
+
+/**
+ * The files an Implementation checkpoint names: its pointers, and paths written in it. Only plain relative paths,
+ * never in a folder starting with "." (.git hooks, editor tasks, CI and Claude settings can run commands later).
+ * A name in backticks with no folder counts only with a known extension, or when `exists` says it's a real file:
+ * `cart.total` is code, not a file.
+ */
+export function planFiles(text: string, exists: (file: string) => boolean = () => false): string[] {
 	const found = new Set<string>();
 	for (const p of codePointers(text)) {
 		found.add(p.file);
 	}
 	// Any language: a path in backticks counts whatever its extension, or a well-known file with none
 	for (const m of text.matchAll(/`((?:[\w.-]+\/)*(?:[\w-]+\.[A-Za-z][\w]{0,9}|Dockerfile|Makefile|Gemfile|Rakefile|Procfile))`/g)) {
+		const known = new RegExp(`\\.(${CODE_EXTENSIONS})$|^(Dockerfile|Makefile|Gemfile|Rakefile|Procfile)$`).test(m[1]);
+		if (m[1].includes('/') || known || exists(m[1])) {
+			found.add(m[1]);
+		}
+	}
+	for (const m of text.matchAll(new RegExp(`(?<![\\w./-])((?:[\\w-]+\\/)*[\\w-]+\\.(?:${CODE_EXTENSIONS}))(?![\\w/-])`, 'g'))) {
 		found.add(m[1]);
 	}
-	for (const m of text.matchAll(/(?<![\w./-])((?:[\w-]+\/)*[\w-]+\.(?:py|ts|tsx|js|jsx|mjs|cjs|json|go|rs|rb|java|kt|cs|php|swift|c|cc|cpp|h|hpp|vue|svelte|css|scss|html|md|yml|yaml|toml|sql|sh))(?![\w/-])/g)) {
-		found.add(m[1]);
-	}
-	return [...found].map(f => f.replace(/^\.\//, '')).filter(f => /^[\w./-]+$/.test(f) && !f.split('/').includes('..') && !f.startsWith('/'));
+	return [...found].map(f => f.replace(/^\.\//, '')).filter(f => /^[\w./-]+$/.test(f) && !f.startsWith('/') && !f.split('/').some(part => part === '..' || part.startsWith('.')));
 }
 
 /** What the person's message says about where they are, without pasting the code. */

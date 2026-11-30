@@ -61,12 +61,13 @@ function int(v: unknown): number {
 
 /** The body of the first ```diagram block, even while it is still arriving. */
 function diagramBody(reply: string): string | undefined {
-	return /```diagram\s*\n(?<body>[\s\S]*?)```/.exec(reply)?.groups?.body;
+	// The closing fence starts a line: JSON strings can't hold a raw newline, so ``` inside one can't end the block
+	return /```diagram\s*\n(?<body>[\s\S]*?)\n\s*```/.exec(reply)?.groups?.body;
 }
 
 /** A reply without its ```diagram blocks, for the chat, for a summary, and for reading file names out of a plan. */
 export function withoutDiagrams(reply: string): string {
-	return reply.replace(/```diagram\s*\n[\s\S]*?(```|$)/g, '').trim();
+	return reply.replace(/```diagram\s*\n[\s\S]*?(\n\s*```|$)/g, '').trim();
 }
 
 export function hasDiagram(reply: string): boolean {
@@ -236,9 +237,11 @@ function between(a: PlacedNode, b: PlacedNode, bend: number, others: PlacedNode[
 	const ax = a.x + a.w / 2, ay = a.y + a.h / 2, bx = b.x + b.w / 2, by = b.y + b.h / 2;
 	const inTheWay = others.filter(n => n !== a && n !== b && n.x < Math.max(ax, bx) && n.x + n.w > Math.min(ax, bx) && n.y + n.h > Math.min(ay, by) && n.y < Math.max(ay, by));
 	if (Math.abs(ax - bx) < 1 && inTheWay.length) {
-		const side = Math.max(a.x + a.w, b.x + b.w, ...inTheWay.map(n => n.x + n.w)) + 10 + bend;
-		const points: Point[] = [[a.x + a.w, ay], [side, ay], [side, by], [b.x + b.w + 1, by]];
-		return { points, head: head(points[2], points[3]), lx: side + 4, ly: (ay + by) / 2 + 3, side: true };
+		// Going down and coming back up take different lanes, with their labels apart
+		const up = ay > by;
+		const side = Math.max(a.x + a.w, b.x + b.w, ...inTheWay.map(n => n.x + n.w)) + 10 + (up ? 10 : 0);
+		const points: Point[] = [[a.x + a.w, ay + (up ? -4 : 4)], [side, ay + (up ? -4 : 4)], [side, by + (up ? 4 : -4)], [b.x + b.w + 1, by + (up ? 4 : -4)]];
+		return { points, head: head(points[2], points[3]), lx: side + 4, ly: (ay + by) / 2 + (up ? 12 : -4), side: true };
 	}
 	const len = Math.hypot(bx - ax, by - ay) || 1;
 	const ox = -(by - ay) / len * bend, oy = (bx - ax) / len * bend;
@@ -349,6 +352,13 @@ export function layoutDiagram(d: Diagram): DiagramView {
 	const droppedAt = new Map<string, number>();
 	let arrows: { arrow: DiagramArrow; step: number }[] = [];
 	const frames: Frame[] = d.steps.map((s, i) => {
+		// A box that went away earlier comes back, if it does, without its old arrows and value
+		for (const [id, at] of droppedAt) {
+			if (at < i) {
+				arrows = arrows.filter(a => a.arrow.from !== id && a.arrow.to !== id);
+				values.delete(id);
+			}
+		}
 		Object.entries(s.set).forEach(([id, v]) => values.set(id, v));
 		// A box used again after it went away comes back (a function called a second time)
 		[...Object.keys(s.set), ...s.focus, s.arrow?.from, s.arrow?.to].forEach(id => id && droppedAt.delete(id));
@@ -383,9 +393,8 @@ export function layoutDiagram(d: Diagram): DiagramView {
 				const x1 = a.x + a.w / 2, x2 = b.x + b.w / 2;
 				const self = a === b;
 				const points: Point[] = self ? [[x1, y - 6], [x1 + 26, y - 6], [x1 + 26, y + 8], [x1 + 4, y + 8]] : [[x1 + Math.sign(x2 - x1) * 3, y], [x2 - Math.sign(x2 - x1) * 3, y]];
-				// A self call's label goes on the side with room
-				const left = self && x1 + 30 + (arrow.label?.length ?? 0) * 5.5 > width;
-				edges.push({ points, head: head(points[points.length - 2], points[points.length - 1]), label: arrow.label, lx: self ? (left ? x1 - 6 - (arrow.label?.length ?? 0) * 2.75 : x1 + 30 + (arrow.label?.length ?? 0) * 2.75) : (x1 + x2) / 2, ly: y - 5, state: step === i ? 'new' : 'on' });
+				// A self call's label goes to its right; the drawing grows to fit it
+				edges.push({ points, head: head(points[points.length - 2], points[points.length - 1]), label: arrow.label, lx: self ? x1 + 30 : (x1 + x2) / 2, ly: self ? y + 4 : y - 5, side: self || undefined, state: step === i ? 'new' : 'on' });
 			}
 		} else {
 			const drawn = [...d.edges.map(e => ({ arrow: e, state: 'base' as EdgeState })), ...arrows.map(a => ({ arrow: a.arrow, state: (a.step === i ? 'new' : 'on') as EdgeState }))];

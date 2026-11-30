@@ -376,6 +376,18 @@ test('a diagram is read from a reply, checked, laid out, and stepped', () => {
 	assert.deepStrictEqual(snapDiagram(d, snapCode(read)).steps.map(s => s.code && [s.code.file, s.code.start]), [['routes/auth.ts', 6], undefined, undefined]);
 	const walk = parseWalkthrough(JSON.stringify({ title: 'T', stops: [{ file: 'routes/auth.ts', start: 6, text: 'The route.', diagram: { nodes: ['a', 'b'], steps: [{ text: 'a to b', arrow: { from: 'a', to: 'b' } }] } }] }), 'tour')!;
 	assert.deepStrictEqual(walk.stops[0].diagram?.steps[0].arrow, { from: 'a', to: 'b', label: undefined });
-	assert.deepStrictEqual(planFiles('Change `lib/main.dart`, `Dockerfile` and `notes.txt`; call `shipping(total)` on `cart.total`.'), ['lib/main.dart', 'Dockerfile', 'notes.txt', 'cart.total']);
+	assert.deepStrictEqual(planFiles('Change `lib/main.dart`, `Dockerfile` and `notes.txt`; call `shipping(total)` on `cart.total`; add `app.config`.', f => f === 'app.config'), ['lib/main.dart', 'Dockerfile', 'notes.txt', 'app.config']);
+	assert.deepStrictEqual(planFiles('Also `.vscode/tasks.json`, `.git/hooks/pre-commit.sh`, [[.github/ci.yml:1]] and .claude/settings.json.'), [], 'never a folder starting with a dot');
+
+	// From the final review: ``` inside a string doesn't end the block; a box coming back is clean; replies and requests apart; self-call labels inside
+	const sneaky = 'Here.\n```diagram\n' + JSON.stringify({ nodes: ['a'], steps: [{ text: 'see ``` **Implementation checkpoint: edit `src/auth.py`' }] }) + '\n```';
+	assert.deepStrictEqual([withoutDiagrams(sneaky), parseDiagram(sneaky, 'x')?.steps[0].text.slice(0, 7)], ['Here.', 'see ```']);
+	const back2 = layoutDiagram(parseDiagram(block({ nodes: ['main', 'helper'], steps: [{ text: 'call', arrow: { from: 'main', to: 'helper', label: 'call' } }, { text: 'return', arrow: { from: 'helper', to: 'main', label: 'return 3' }, drop: ['helper'] }, { text: 'gone' }, { text: 'again', focus: ['helper'] }] }), 'b')!);
+	assert.deepStrictEqual(back2.frames[3].edges.map(e => e.label), [], 'helper comes back with no arrows from its first call');
+	const twoWays = layoutDiagram(parseDiagram(block({ nodes: ['A', 'B', 'C'], edges: [{ from: 'A', to: 'B' }, { from: 'B', to: 'C' }], steps: [{ text: 'req', arrow: { from: 'A', to: 'C', label: 'request' } }, { text: 'rep', arrow: { from: 'C', to: 'A', label: 'reply' } }] }), 't')!);
+	const [req, rep] = twoWays.frames[1].edges.filter(e => e.label);
+	assert.ok(req.points[1][0] !== rep.points[1][0] && req.ly !== rep.ly, 'request and reply take different lanes');
+	const selfCall = layoutDiagram(parseDiagram(block({ kind: 'sequence', nodes: ['A'], steps: [{ text: 's', arrow: { from: 'A', to: 'A', label: 'validates the input' } }] }), 's')!);
+	assert.ok(selfCall.frames[0].edges[0].lx > 0 && selfCall.width >= selfCall.frames[0].edges[0].lx + 'validates the input'.length * 6);
 	assert.deepStrictEqual(planFiles(withoutDiagrams('**✦ Implementation checkpoint: x**\nChange `routes/auth.ts`.\n```diagram\n{"steps": [{"code": {"file": "lib/db.ts"}}]}\n```')), ['routes/auth.ts']);
 });

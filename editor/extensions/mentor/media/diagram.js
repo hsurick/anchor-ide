@@ -80,8 +80,10 @@
 		// Sequence arrows go over the lifelines but under nothing; flow arrows go under the boxes
 		// Arrow labels go on top, so a box never covers one
 		const labelLayer = svg('g');
+		const topLayer = svg('g');
 		pic.appendChild(edgeLayer);
 		pic.appendChild(nodeLayer);
+		pic.appendChild(topLayer);
 		pic.appendChild(labelLayer);
 
 		const counter = el('span', { class: 'dg-count' });
@@ -104,12 +106,15 @@
 				node.value.replaceChildren(...(s.value || []).map((line, i) => svg('text', { x: node.n.x + node.n.w / 2, y: node.n.y + 15 + (node.n.lines.length + i) * 14, 'text-anchor': 'middle', class: 'dg-val' }, line)));
 			}
 			const edgeClass = e => `dg-edge ${e.state}${animate ? '' : ' still'}`;
-			edgeLayer.replaceChildren(...f.edges.map(e => {
+			const arrow = e => {
 				const g = svg('g', { class: edgeClass(e) });
 				g.appendChild(svg('polyline', { points: e.points.map(p => p.join(',')).join(' '), pathLength: 1 }));
 				g.appendChild(svg('polygon', { points: e.head.map(p => p.join(',')).join(' ') }));
 				return g;
-			}));
+			};
+			// The step's own arrow goes over the boxes, so it is never hidden behind one it passes
+			edgeLayer.replaceChildren(...f.edges.filter(e => e.state !== 'new').map(arrow));
+			topLayer.replaceChildren(...f.edges.filter(e => e.state === 'new').map(arrow));
 			// In memory, arrows between the columns are short: only the step's own arrow is labelled
 			labelLayer.replaceChildren(...f.edges.filter(e => e.label && (view.kind !== 'memory' || e.state === 'new')).map(e => {
 				const g = svg('g', { class: edgeClass(e) });
@@ -153,7 +158,7 @@
 				opts.onOpen ? el('button', { class: 'icon dg-open', 'data-key': `${id}:open`, title: 'Open bigger, beside the code', 'aria-label': 'Open the diagram bigger, beside the code', onclick: () => opts.onOpen(step) }, '⤢') : undefined),
 			el('div', { class: 'dg-pic' }, pic),
 			text,
-			el('div', { class: 'dg-nav' }, back, dots, next),
+			view.frames.length > 1 ? el('div', { class: 'dg-nav' }, back, dots, next) : undefined,
 			view.kind === 'memory' ? el('p', { class: 'dg-note' }, 'The values are an example Claude picked to explain it, not from running your code.') : undefined].filter(Boolean));
 		show(false);
 		// Too wide for the chat: say it scrolls, once it is on the page and can be measured

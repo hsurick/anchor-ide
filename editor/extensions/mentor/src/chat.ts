@@ -290,9 +290,11 @@ export class AskPanel implements vscode.WebviewViewProvider {
 
 	private newChat(): void {
 		this.stop();
-		// The old chat's diagram doesn't stay open, pointing at code
-		this.diagramPanel?.dispose();
-		this.diagramShown = undefined;
+		// The old chat's diagram doesn't stay open, pointing at code (a walkthrough stop's diagram does)
+		if (this.diagramById(this.diagramShown?.diagram.id)) {
+			this.diagramPanel?.dispose();
+			this.diagramShown = undefined;
+		}
 		this.saved = { messages: [], mode: this.saved.mode };
 		this.pointers = [];
 		this.drawPointers();
@@ -352,6 +354,18 @@ export class AskPanel implements vscode.WebviewViewProvider {
 		}
 		this.save();
 
+		// An approval covers the files its plan named, and Claude Code refuses edits anywhere else.
+		// "Skip checkpoints" has no plan: it may edit any file in the folder, and changed files are listed after.
+		const plan = write ? [...this.saved.messages].reverse().find(m => m.role === 'assistant' && m !== answer && !m.error && checkpointOf(shown(m.text)) === 'implementation')?.text : undefined;
+		// A diagram's file names are for highlighting, not for permission to change them
+		const writeFiles = plan && text.startsWith('Approved') ? planFiles(shown(plan), f => fs.existsSync(path.join(root, f))) : undefined;
+		// An approval is for the files the plan names: a plan that names none approves nothing (checked before anything about the session changes)
+		if (write && text.startsWith('Approved') && !writeFiles?.length) {
+			answer.error = 'The plan didn\'t name the files it would change, so nothing was sent to Claude or written. Ask Claude for an Implementation checkpoint that lists each file.';
+			this.save();
+			return;
+		}
+
 		// A resumed session keeps behaving in the mode it started in, so a mode switch starts a new one,
 		// with the recent chat carried over as context
 		let switched = '';
@@ -362,17 +376,6 @@ export class AskPanel implements vscode.WebviewViewProvider {
 		}
 		const resume = this.saved.sessionId;
 		this.saved.lastMode = mode;
-		// An approval covers the files its plan named, and Claude Code refuses edits anywhere else.
-		// "Skip checkpoints" has no plan: it may edit any file in the folder, and changed files are listed after.
-		const plan = write ? [...this.saved.messages].reverse().find(m => m.role === 'assistant' && m !== answer && !m.error && checkpointOf(shown(m.text)) === 'implementation')?.text : undefined;
-		// A diagram's file names are for highlighting, not for permission to change them
-		const writeFiles = plan && text.startsWith('Approved') ? planFiles(shown(plan)) : undefined;
-		// An approval is for the files the plan names: a plan that names none approves nothing
-		if (write && text.startsWith('Approved') && !writeFiles?.length) {
-			answer.error = 'The plan didn\'t name the files it would change, so nothing was written. Ask Claude for an Implementation checkpoint that lists each file.';
-			this.save();
-			return;
-		}
 		this.stopped = false;
 		this.starting = true; // until the process exists
 		const edited = new Map<string, string>(); // absolute file -> the text written
