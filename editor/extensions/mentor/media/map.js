@@ -69,7 +69,8 @@
 				a.id === d.here ? el('span', { class: 'here-badge', text: 'You are here' }) : undefined,
 				el('span', { class: 'area-name', text: a.name }),
 				el('span', { class: `area-level ${LEVELS[a.level]}`, text: a.label }),
-				el('span', { class: 'area-meta', text: `${a.folder} · ${a.count} file${a.count === 1 ? '' : 's'}` }),
+				el('span', { class: 'area-meta', text: a.folder }),
+				el('span', { class: 'area-meta', text: `${a.count} file${a.count === 1 ? '' : 's'}` }),
 				tip));
 		}
 		return box;

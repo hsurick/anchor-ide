@@ -17,6 +17,16 @@ const send = (method, params = {}) => new Promise(r => { pending.set(++id, r); w
 await send('Emulation.setFocusEmulationEnabled', { enabled: true });
 const evaluate = async expr => (await send('Runtime.evaluate', { expression: expr, returnByValue: true, awaitPromise: true })).result?.result?.value;
 const click = async (x, y) => { for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 }); };
+/** Moves the keyboard to the workbench itself: after a webview (Ask, the map) had it, keys would still go to that frame. */
+async function focusWorkbench() {
+	const doc = await send('DOM.getDocument', { depth: 1 });
+	const node = await send('DOM.querySelector', { nodeId: doc.result.root.nodeId, selector: '.monaco-workbench' });
+	if (node.result?.nodeId) {
+		await send('DOM.setAttributeValue', { nodeId: node.result.nodeId, name: 'tabindex', value: '-1' }).catch(() => undefined);
+		await send('DOM.focus', { nodeId: node.result.nodeId });
+	}
+}
+
 /** Runs js in a webview: its own target, with its page in an inner frame of the same origin. `match` picks webviews by their URL ("!text": ones without it).
  *  Several can match (the Guide and Ask views share a URL): the first truthy answer wins, else the last answer. */
 async function inWebview(js, match) {
@@ -61,7 +71,7 @@ for (const [action, ...args] of script) {
 	else if (action === 'palette') {
 		// Runs a command by its title through the command palette, as a person would (F1, type, Enter).
 		// A webview (Ask, the map) with the keyboard would swallow F1: give it back to the workbench first
-		await evaluate('document.activeElement && document.activeElement.tagName === "IFRAME" && document.activeElement.blur()');
+		await focusWorkbench();
 		for (const type of ['rawKeyDown', 'keyUp']) await send('Input.dispatchKeyEvent', { type, key: 'F1', code: 'F1', windowsVirtualKeyCode: 112, nativeVirtualKeyCode: 112 });
 		await new Promise(r => setTimeout(r, 700));
 		await send('Input.insertText', { text: args[0] });
