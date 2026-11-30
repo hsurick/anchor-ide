@@ -88,7 +88,7 @@ The spec is the [Product doc](https://claude.ai/artifact/YUE3DJLQcc6cnq9yYa2z1K)
 | 6.16 | **Understanding check**: 3 to 5 questions about your own diff | Smoke test with a fake `claude` | done |
 | 6.17 | **Reviewer note** for the pull request, weak spots first | Unit test of the note | done |
 | 6.18 | Works on any language, without running the code | Tours, map and check run on the TypeScript fixture | done |
-| 6.19 | Packaged app rebuilt with all of it; release check green | `tools/release-check.sh` | done: rebuilt from 95ea4740 (test runs, bug hunt, heap objects, background test windows); release check green; show_diagram works in the packaged app with real Claude |
+| 6.19 | Packaged app rebuilt with all of it; release check green | `tools/release-check.sh` | done: rebuilt from 41c4765c (one-mode chat, quiz, paste notes, first impression); release check green; show_diagram works in the packaged app with real Claude |
 | 6.20 | **Stepped diagrams** (flow, memory, calls) in Ask and on walkthrough stops, with a bigger view beside the code | Unit test, smoke test, `tools/diagram-check.json` with real Claude | done |
 | 6.21 | **show_diagram tool** for Ask (our own MCP server), diagrams for general ideas, several per answer | Unit test of the server over stdio; real Claude drew flow, stack/heap and hash-map diagrams and skipped one for a factual question | done |
 | 6.22 | Diagram cards: boxes open their code, **Why?** on a step, **Guess First** | Real app with fake Claude: guess, result, Why? question | done |
