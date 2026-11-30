@@ -126,7 +126,7 @@
 [
 "webview",
 "doc.querySelector('.dg-text')?.innerText",
-"purpose=webviewPanel"
+"!purpose=webviewView"
 ],
 [
 "webview",

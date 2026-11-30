@@ -160,6 +160,10 @@ export function planFiles(text: string): string[] {
 	for (const p of codePointers(text)) {
 		found.add(p.file);
 	}
+	// Any language: a path in backticks counts whatever its extension, or a well-known file with none
+	for (const m of text.matchAll(/`((?:[\w.-]+\/)*(?:[\w-]+\.[A-Za-z][\w]{0,9}|Dockerfile|Makefile|Gemfile|Rakefile|Procfile))`/g)) {
+		found.add(m[1]);
+	}
 	for (const m of text.matchAll(/(?<![\w./-])((?:[\w-]+\/)*[\w-]+\.(?:py|ts|tsx|js|jsx|mjs|cjs|json|go|rs|rb|java|kt|cs|php|swift|c|cc|cpp|h|hpp|vue|svelte|css|scss|html|md|yml|yaml|toml|sql|sh))(?![\w/-])/g)) {
 		found.add(m[1]);
 	}

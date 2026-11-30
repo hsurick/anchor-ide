@@ -376,5 +376,6 @@ test('a diagram is read from a reply, checked, laid out, and stepped', () => {
 	assert.deepStrictEqual(snapDiagram(d, snapCode(read)).steps.map(s => s.code && [s.code.file, s.code.start]), [['routes/auth.ts', 6], undefined, undefined]);
 	const walk = parseWalkthrough(JSON.stringify({ title: 'T', stops: [{ file: 'routes/auth.ts', start: 6, text: 'The route.', diagram: { nodes: ['a', 'b'], steps: [{ text: 'a to b', arrow: { from: 'a', to: 'b' } }] } }] }), 'tour')!;
 	assert.deepStrictEqual(walk.stops[0].diagram?.steps[0].arrow, { from: 'a', to: 'b', label: undefined });
+	assert.deepStrictEqual(planFiles('Change `lib/main.dart`, `Dockerfile` and `notes.txt`; call `shipping(total)` on `cart.total`.'), ['lib/main.dart', 'Dockerfile', 'notes.txt', 'cart.total']);
 	assert.deepStrictEqual(planFiles(withoutDiagrams('**✦ Implementation checkpoint: x**\nChange `routes/auth.ts`.\n```diagram\n{"steps": [{"code": {"file": "lib/db.ts"}}]}\n```')), ['routes/auth.ts']);
 });

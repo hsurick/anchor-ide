@@ -66,7 +66,7 @@
 			}
 		}
 		const edgeLayer = svg('g', { class: 'dg-edges' });
-		const nodes = {};
+		const nodes = new Map();
 		const nodeLayer = svg('g');
 		for (const n of view.nodes) {
 			const g = svg('g', { class: 'dg-node' });
@@ -75,7 +75,7 @@
 			const value = svg('g', { class: 'dg-value' });
 			g.appendChild(value);
 			nodeLayer.appendChild(g);
-			nodes[n.id] = { g, value, n };
+			nodes.set(n.id, { g, value, n });
 		}
 		// Sequence arrows go over the lifelines but under nothing; flow arrows go under the boxes
 		// Arrow labels go on top, so a box never covers one
@@ -98,7 +98,7 @@
 			clearTimeout(settle);
 			if (animate) { settle = setTimeout(() => pic.querySelectorAll('.dg-node, .dg-edge').forEach(n => n.classList.add('still')), 800); }
 			for (const [nid, s] of Object.entries(f.nodes)) {
-				const node = nodes[nid];
+				const node = nodes.get(nid);
 				if (!node) { continue; }
 				node.g.setAttribute('class', `dg-node ${s.state}${animate ? '' : ' still'}`);
 				node.value.replaceChildren(...(s.value || []).map((line, i) => svg('text', { x: node.n.x + node.n.w / 2, y: node.n.y + 15 + (node.n.lines.length + i) * 14, 'text-anchor': 'middle', class: 'dg-val' }, line)));
