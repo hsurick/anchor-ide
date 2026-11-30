@@ -49,7 +49,7 @@ export function parseStreamLine(line: string): StreamEvent | undefined {
 
 /** A short line for the chat while Claude Code works: "Reading cart.py". */
 export function toolLabel(name: string, input: Record<string, unknown>, root: string): string {
-	const file = typeof input.file_path === 'string' ? (path.relative(root, input.file_path).startsWith('..') ? path.basename(input.file_path) : path.relative(root, input.file_path)) || path.basename(input.file_path) : undefined;
+	const file = typeof input.file_path === 'string' ? (/^\.\.([\\/]|$)/.test(path.relative(root, input.file_path)) ? path.basename(input.file_path) : path.relative(root, input.file_path)) || path.basename(input.file_path) : undefined;
 	switch (name) {
 		case 'Read': return `Reading ${file ?? 'a file'}`;
 		case 'Grep': return `Searching for "${input.pattern}"`;

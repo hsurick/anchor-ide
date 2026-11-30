@@ -84,7 +84,7 @@ export class FamiliarityMap implements vscode.FileDecorationProvider, vscode.Dis
 	private async build(root: string): Promise<Model> {
 		const LIMIT = 3000;
 		const found = await vscode.workspace.findFiles(new vscode.RelativePattern(root, CODE), SKIP, LIMIT + 1);
-		const files = found.slice(0, LIMIT).map(u => path.relative(root, u.fsPath).split(path.sep).join('/')).filter(f => !f.startsWith('..')).sort();
+		const files = found.slice(0, LIMIT).map(u => path.relative(root, u.fsPath).split(path.sep).join('/')).filter(f => !/^\.\.(\/|$)/.test(f)).sort();
 		const areas = areasOf(files, path.basename(root));
 		const imports = new Map<string, string[]>();
 		for (const file of files.slice(0, 1500)) {

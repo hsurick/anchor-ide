@@ -263,3 +263,14 @@ test('Claude Code always starts locked down: no settings, no hooks, no MCP, no c
 		forked: write.includes('--fork-session') && write[write.indexOf('--resume') + 1] === 's1',
 	}, { noSettings: '', hooksOff: '{"disableAllHooks":true}', strictMcp: true, readOnlyCannotEdit: true, neverBashOrWeb: true, forked: true });
 });
+
+test('a folder named like "..cache" is inside the project; credential values in pytest errors are hidden', async () => {
+	const { outside } = await import('../gitio');
+	const { failurePrompt } = await import('../prompts');
+	const step = { file: path.join(shop, 'auth', 'password.ts'), line: 9, func: 'f', event: 'line', depth: 0, locals: {} } as never;
+	const prompt = failurePrompt(step, '9: x', ["E   AssertionError: assert 'sk-live-abcdefghijklmnop1234' == 'expected'"]);
+	assert.deepStrictEqual({
+		outside: ['..cache/x.py', '..', '../x', 'a/../b', '/abs'].map(outside),
+		hidden: !prompt.includes('abcdefghijklmnop') && prompt.includes('<hidden>'),
+	}, { outside: [false, true, true, false, true], hidden: true });
+});

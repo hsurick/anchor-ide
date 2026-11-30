@@ -13,7 +13,7 @@ import * as path from 'path';
 import { Checkpoint, Level, Mode, Pointer, checkpointOf, codePointers, contextNote, editedFile, systemPrompt, toolLabel, writtenText } from './chatParse';
 import { runClaude } from './claude';
 import { LEVEL_LABEL, Level as Familiarity, chatNote } from './familiarity';
-import { logWrites, relativeTo } from './gitio';
+import { logWrites, outside, relativeTo } from './gitio';
 import { MentorAi } from './mentorAi';
 import { Walkthrough, parseWalkthrough, withoutWalkthrough } from './walk';
 
@@ -168,7 +168,7 @@ export class AskPanel implements vscode.WebviewViewProvider {
 			return {};
 		}
 		const rel = path.relative(root, editor.document.uri.fsPath);
-		if (rel.startsWith('..') || path.isAbsolute(rel)) {
+		if (outside(rel)) {
 			return {};
 		}
 		const sel = editor.selection;
@@ -378,7 +378,7 @@ export class AskPanel implements vscode.WebviewViewProvider {
 		}
 		const file = path.resolve(root, p.file);
 		const rel = path.relative(root, file);
-		return !rel.startsWith('..') && !path.isAbsolute(rel) && fs.existsSync(file) ? vscode.Uri.file(file) : undefined;
+		return !outside(rel) && fs.existsSync(file) ? vscode.Uri.file(file) : undefined;
 	}
 
 	/** Opens the file an answer points at, with the lines in view. */

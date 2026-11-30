@@ -9,7 +9,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { CheckRecord, Hunk, changeTour, checkPrompt, checkStops, groupPrompt, hunksForPrompt, parseDiff, reviewerNote, whyPrompt, whyStop, writerOf } from './diff';
 import { LEVEL_WORD, areaScore, loadEvents, logEvents, privateFolder } from './familiarity';
-import { Scope, changes, git, loadWrites, relativeTo } from './gitio';
+import { Scope, changes, git, loadWrites, outside, relativeTo } from './gitio';
 import { MentorAi } from './mentorAi';
 import { postMarkdown } from './share';
 import { Stop, Walkthrough, familiarityNote, functionRange, parseWalkthrough, snapStops, tourPrompt, tracePrompt } from './walk';
@@ -97,7 +97,7 @@ export class Producers implements vscode.Disposable {
 	async tour(ask?: string): Promise<void> {
 		const root = this.ai.root();
 		const active = vscode.window.activeTextEditor?.document;
-		const file = root && active?.uri.scheme === 'file' && !rel(root, active.uri.fsPath).startsWith('..') ? rel(root, active.uri.fsPath) : undefined;
+		const file = root && active?.uri.scheme === 'file' && !outside(rel(root, active.uri.fsPath)) ? rel(root, active.uri.fsPath) : undefined;
 		if (!ask) {
 			ask = await vscode.window.showInputBox({ title: 'Walk Me Through…', prompt: 'What should the walkthrough cover?', placeHolder: 'How login works', value: file ? `How ${file} works` : '' });
 		}
@@ -149,7 +149,7 @@ export class Producers implements vscode.Disposable {
 			return undefined;
 		}
 		const all = found.hunks.map(h => ({ ...h, file: rel(root, path.join(found.top, h.file)) }));
-		const hunks = all.filter(h => !h.file.startsWith('..'));
+		const hunks = all.filter(h => !outside(h.file));
 		return { hunks, what: found.what, outside: all.length - hunks.length };
 	}
 

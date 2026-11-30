@@ -146,3 +146,8 @@ function real(file: string): string {
 export function relativeTo(root: string, file: string): string {
 	return path.relative(real(root), real(path.resolve(root, file))).split(path.sep).join('/');
 }
+
+/** True when a relative path leads out of its folder ("../x"), not for a folder named like "..cache". */
+export function outside(rel: string): boolean {
+	return rel === '..' || rel.startsWith('../') || rel.startsWith('..\\') || path.isAbsolute(rel);
+}
