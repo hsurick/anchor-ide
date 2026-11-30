@@ -17,4 +17,4 @@ The Chat feature from the [Product doc](https://claude.ai/artifact/YUE3DJLQcc6cn
 
 **Where the code is:** `editor/extensions/mentor/src/chat.ts` (the panel and the Claude Code process), `src/chatParse.ts` (pure parts, unit tested), `media/chat.js` and `media/chat.css` (the page; Markdown is drawn with `textContent`, never as HTML).
 
-**Not yet:** Codex as the chat's engine.
+**Not yet:** Codex as the chat's engine: it can't limit Build's writes to the approved files or switch off commands (decision 008).
