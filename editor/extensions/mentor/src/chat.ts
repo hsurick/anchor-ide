@@ -1,7 +1,7 @@
 /*---------------------------------------------------------------------------------------------
  *  Ask: a chat on the right, like Cursor's, run by the person's own Claude Code.
  *  It knows the open file, the selection and how well the person knows that area; it points at the
- *  real code instead of pasting it; it can start a walkthrough in the code; and in Build mode it
+ *  real code instead of pasting it; it can start a walkthrough in the code; and when asked to build it
  *  works the VibeWise way: the person decides the design, Claude writes it after approval.
  *--------------------------------------------------------------------------------------------*/
 
@@ -10,7 +10,7 @@ import { ChildProcess } from 'child_process';
 import { randomUUID } from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
-import { Checkpoint, Level, Mode, Pointer, checkpointOf, codePointers, commandWarning, contextNote, editedFile, planFiles, systemPrompt, testCommandOf, toolLabel, withPython, writtenText } from './chatParse';
+import { Checkpoint, Level, Pointer, checkpointOf, codePointers, commandWarning, contextNote, editedFile, planFiles, systemPrompt, testCommandOf, toolLabel, withPython, writtenText } from './chatParse';
 import { pythonPath } from './recorder';
 import { runClaude } from './claude';
 import { LEVEL_LABEL, Level as Familiarity, chatNote } from './familiarity';
@@ -54,12 +54,12 @@ function shown(text: string): string {
 	return withoutDiagrams(withoutWalkthrough(text));
 }
 
-interface Saved { sessionId?: string; messages: Message[]; mode: Mode; /** The folder the session runs in. */ root?: string; /** The mode the last turn ran in. */ lastMode?: Mode }
+interface Saved { sessionId?: string; messages: Message[]; /** The folder the session runs in. */ root?: string; /** Before the chat had one mode: Ask or Build. */ lastMode?: string; mode?: string }
 
 export interface AskHost {
 	/** Why Ask can't be used right now: a replay waits for a prediction, or an understanding check is being answered. */
 	locked(): 'predict' | 'check' | undefined;
-	/** Files Claude Code changed in Build mode. */
+	/** Files Claude Code changed after an approval. */
 	onEdited(files: string[]): void;
 	familiarityOf(root: string, file: string): { area: string; level: Familiarity } | undefined;
 	/** Checks a walkthrough against the files and runs it in the editor; with `since`, only if nothing else started meanwhile. */
@@ -104,10 +104,18 @@ export class AskPanel implements vscode.WebviewViewProvider {
 	private pointRoot?: string;
 	/** Stops the test command that is running. */
 	private stopRun?: () => void;
+	/** The saved chat is from when there were modes: the next turn starts a new Claude session. */
+	private carryOver = false;
 	private diagramTool?: string;
 
 	constructor(private readonly context: vscode.ExtensionContext, private readonly ai: MentorAi, private readonly host: AskHost) {
-		this.saved = context.workspaceState.get<Saved>(SAVE_KEY) ?? { messages: [], mode: 'ask' };
+		this.saved = context.workspaceState.get<Saved>(SAVE_KEY) ?? { messages: [] };
+		// A chat from when there were Ask and Build modes: its Claude session acted in one of them, so the next turn
+		// starts a new one, with the recent chat carried over
+		if (this.saved.lastMode || this.saved.mode) {
+			this.carryOver = !!this.saved.sessionId;
+			this.saved = { messages: this.saved.messages, root: this.saved.root };
+		}
 		// A run the editor was closed during ended with it
 		for (const m of this.saved.messages) {
 			if (m.run?.state === 'running') {
@@ -154,13 +162,12 @@ export class AskPanel implements vscode.WebviewViewProvider {
 <link rel="stylesheet" href="${css}">
 <link rel="stylesheet" href="${diagramCss}">
 </head><body><div id="root"></div><script nonce="${nonce}" src="${diagramJs}"></script><script nonce="${nonce}" src="${js}"></script></body></html>`;
-		view.webview.onDidReceiveMessage((m: { type: string; predict?: boolean; text?: string; file?: string; start?: number; end?: number; mode?: Mode; action?: string; command?: string; index?: number; args?: unknown[]; step?: number; id?: string }) => {
+		view.webview.onDidReceiveMessage((m: { type: string; predict?: boolean; text?: string; file?: string; start?: number; end?: number; action?: string; command?: string; index?: number; args?: unknown[]; step?: number; id?: string }) => {
 			switch (m.type) {
 				case 'ready': this.post(); break;
 				case 'send': if (m.text?.trim()) { void this.send(m.text.trim()); } break;
 				case 'stop': this.stop(); break;
 				case 'new': this.newChat(); break;
-				case 'mode': if (m.mode === 'ask' || m.mode === 'build') { this.saved.mode = m.mode; this.save(); } break;
 				case 'askFirst': void this.config().update('askFirst', !this.askFirst(), vscode.ConfigurationTarget.Global); break;
 				case 'level': void this.config().update('level', LEVELS[(LEVELS.indexOf(this.level()) + 1) % LEVELS.length], vscode.ConfigurationTarget.Global); break;
 				case 'point': if (m.file && m.start) { void this.reveal({ file: m.file, start: m.start, end: m.end ?? m.start }); } break;
@@ -237,11 +244,6 @@ export class AskPanel implements vscode.WebviewViewProvider {
 		this.schedulePost();
 	}
 
-	/** For tests: Ask or Build, as the mode buttons do. */
-	setMode(mode: Mode): void {
-		this.saved.mode = mode;
-		this.save();
-	}
 
 	/** Takes the "Ask is pointing here" marks away, when a walkthrough takes the code over. */
 	clearPointers(): void {
@@ -280,7 +282,7 @@ export class AskPanel implements vscode.WebviewViewProvider {
 	private lastCheckpoint(): Checkpoint | undefined {
 		const last = this.saved.messages[this.saved.messages.length - 1];
 		// Read from what the person sees: a heading inside a diagram's data never makes an Approve button
-		return !this.child && !this.starting && last?.role === 'assistant' && !last.error && this.saved.mode === 'build' ? checkpointOf(shown(last.text)) : undefined;
+		return !this.child && !this.starting && last?.role === 'assistant' && !last.error ? checkpointOf(shown(last.text)) : undefined;
 	}
 
 	private schedulePost(): void {
@@ -317,7 +319,7 @@ export class AskPanel implements vscode.WebviewViewProvider {
 			})),
 			busy,
 			locked: this.host.locked(),
-			mode: this.saved.mode,
+			building: !!this.lastCheckpoint(),
 			level: this.level(),
 			askFirst: this.askFirst(),
 			noFolder: !root,
@@ -345,7 +347,8 @@ export class AskPanel implements vscode.WebviewViewProvider {
 			this.diagramPanel?.dispose();
 			this.diagramShown = undefined;
 		}
-		this.saved = { messages: [], mode: this.saved.mode };
+		this.saved = { messages: [] };
+		this.carryOver = false;
 		this.pointers = [];
 		this.drawPointers();
 		this.save();
@@ -372,7 +375,7 @@ export class AskPanel implements vscode.WebviewViewProvider {
 	private suggestedCommand(index: number): string | undefined {
 		const m = this.saved.messages[index];
 		// Only an answer that wrote code suggests a run: a reply that quotes a file or test output doesn't
-		if (!m || index !== this.saved.messages.length - 1 || m.role !== 'assistant' || m.error || m.run || !m.files?.length || this.saved.mode !== 'build') {
+		if (!m || index !== this.saved.messages.length - 1 || m.role !== 'assistant' || m.error || m.run || !m.files?.length) {
 			return undefined;
 		}
 		const command = testCommandOf(shown(m.text));
@@ -414,7 +417,7 @@ export class AskPanel implements vscode.WebviewViewProvider {
 			`(The editor ran the command in the project folder for the person; ${how}. The end of its output:\n\`\`\`\n${r.output.slice(-6000)}\n\`\`\`\nExplain what failed and why, pointing at the lines. If code needs to change, that is a new Implementation checkpoint.)`);
 	}
 
-	/** Sends a message. `write` lets Claude edit files this turn: only in Build mode, only from an approval button. `context` goes to Claude but isn't shown. */
+	/** Sends a message. `write` lets Claude edit files this turn: only from an approval button. `context` goes to Claude but isn't shown. */
 	async send(text: string, write = false, context = ''): Promise<void> {
 		if (this.child || this.starting || this.stopRun) {
 			return;
@@ -434,9 +437,7 @@ export class AskPanel implements vscode.WebviewViewProvider {
 			this.schedulePost();
 			return;
 		}
-		// Edits only in Build mode, and only on a turn the person approved
-		write = write && this.saved.mode === 'build';
-		const mode = this.saved.mode;
+		// Edits only on a turn the person approved (write comes only from Approve and Write, or Skip checkpoints)
 		const ctx = this.editorContext(root);
 		const fam = ctx.file ? this.host.familiarityOf(root, ctx.file) : undefined;
 		this.saved.messages.push({ role: 'user', text });
@@ -463,16 +464,15 @@ export class AskPanel implements vscode.WebviewViewProvider {
 			return;
 		}
 
-		// A resumed session keeps behaving in the mode it started in, so a mode switch starts a new one,
-		// with the recent chat carried over as context
+		// A chat saved from when there were two modes starts a new Claude session once, with the recent chat carried over
 		let switched = '';
-		if (this.saved.sessionId && this.saved.lastMode && this.saved.lastMode !== mode) {
+		if (this.carryOver) {
+			this.carryOver = false;
 			this.saved.sessionId = undefined;
 			const recent = this.saved.messages.slice(0, -2).slice(-6).map(m => `${m.role === 'user' ? 'Them' : 'You'}: ${shown(m.text).replace(/\s+/g, ' ').slice(0, 600)}`).join('\n');
-			switched = `(Earlier in this chat, in ${this.saved.lastMode === 'ask' ? 'Ask' : 'Build'} mode:\n${recent}\nThey have now switched to ${mode === 'build' ? 'Build' : 'Ask'} mode.)\n\n`;
+			switched = recent ? `(Earlier in this chat:\n${recent})\n\n` : '';
 		}
 		const resume = this.saved.sessionId;
-		this.saved.lastMode = mode;
 		this.stopped = false;
 		this.starting = true; // until the process exists
 		const edited = new Map<string, string>(); // absolute file -> the text written
@@ -481,7 +481,7 @@ export class AskPanel implements vscode.WebviewViewProvider {
 		const result = await runClaude({
 			cwd: root,
 			prompt: switched + contextNote(ctx) + text + (context ? `\n\n${context}` : ''),
-			system: systemPrompt({ mode, level: this.level(), askFirst: this.askFirst(), familiarity: chatNote(fam?.area, fam?.level) }),
+			system: systemPrompt({ level: this.level(), askFirst: this.askFirst(), familiarity: chatNote(fam?.area, fam?.level) }),
 			model: this.ai.model(),
 			resume, sessionId: resume ? undefined : randomUUID(),
 			write, writeFiles,

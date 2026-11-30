@@ -18,9 +18,6 @@ button:focus-visible, textarea:focus-visible, input:focus-visible { outline: 1px
 
 .header { padding: 8px 12px; border-bottom: 1px solid var(--vscode-panel-border, var(--vscode-widget-border)); }
 .header > .row { justify-content: space-between; }
-.modes { display: inline-flex; background: var(--vscode-input-background); border-radius: 5px; padding: 2px; }
-.modes button { background: none; color: var(--vscode-descriptionForeground); padding: 2px 12px; }
-.modes button.on { background: var(--vscode-button-secondaryBackground); color: var(--vscode-foreground); font-weight: 600; }
 button.icon { background: none; color: var(--vscode-descriptionForeground); }
 button.icon:hover { color: var(--vscode-foreground); }
 .chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
@@ -84,3 +81,5 @@ button.tour:hover { background: color-mix(in srgb, var(--vscode-testing-iconPass
 .card.run.failed .card-title { color: var(--vscode-testing-iconFailed, var(--vscode-errorForeground)); }
 .card.run .warn { color: var(--vscode-editorWarning-foreground); margin: 4px 0; }
 .card.run.failed { border-color: var(--vscode-testing-iconFailed, var(--vscode-errorForeground)); }
+
+.chip.building { background: color-mix(in srgb, var(--vscode-testing-iconPassed) 25%, transparent); color: var(--vscode-foreground); }

@@ -340,7 +340,6 @@ export async function run(): Promise<void> {
 		product.conceptDiagram = { title: idea.diagrams[0]?.title, code: idea.diagrams[0]?.frames.some((f: { code?: unknown }) => f.code), steps: idea.steps };
 		await api.sendToAsk('How does the total move? diagram block');
 		product.blockDiagram = api.ask().messages.at(-1).diagrams.map((d: { title: string }) => d.title);
-		api.askMode('build');
 		await api.sendToAsk('Add shipping');
 		product.buildCheckpoint = { checkpoint: api.ask().checkpoint, wrote: fs.existsSync(path.join(root, 'shipping.py')) };
 		await api.sendToAsk('Approved. Write the code for this step.', true);
@@ -356,7 +355,6 @@ export async function run(): Promise<void> {
 		await api.sendToAsk('Plan it, with no files named');
 		await api.sendToAsk('Approved. Write the code for this step.', true);
 		product.approvedWithoutFiles = api.ask().messages.at(-1).error?.split('.')[0];
-		api.askMode('ask');
 
 		// Write a function yourself: a scratch copy, the real file untouched
 		const before = fs.readFileSync(path.join(root, 'cart.py'), 'utf8');

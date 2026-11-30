@@ -75,9 +75,8 @@
 	function header(s) {
 		return el('div', { class: 'header' },
 			el('div', { class: 'row' },
-				el('div', { class: 'modes', role: 'radiogroup', 'aria-label': 'Mode' },
-					el('button', { role: 'radio', 'aria-checked': String(s.mode === 'ask'), class: s.mode === 'ask' ? 'on' : '', title: 'Ask about the code. Ask can read files but not change them.', onclick: () => send('mode', { mode: 'ask' }) }, 'Ask'),
-					el('button', { role: 'radio', 'aria-checked': String(s.mode === 'build'), class: s.mode === 'build' ? 'on' : '', title: 'Build with Claude, the VibeWise way: you decide the design, Claude writes it after you approve.', onclick: () => send('mode', { mode: 'build' }) }, 'Build')),
+				// Building: a plan is being agreed, checkpoint by checkpoint; Claude writes only after Approve and Write
+				s.building ? el('span', { class: 'chip building', title: 'Building with Claude: you decide the design; nothing is written until you click Approve and Write' }, '✦ Building') : el('span'),
 				el('button', { class: 'icon', title: 'New chat', 'aria-label': 'New chat', onclick: () => send('new') }, '+ New')),
 			chips(s));
 	}
@@ -88,20 +87,16 @@
 		const ask = text => () => send('send', { text });
 		const run = (command, ...args) => () => send('command', { command, args });
 		// Walkthroughs and tours run in the code itself; the rest are chat
-		const items = s.mode === 'build'
-			? [['Build something with me', ask('I want to build something new. Ask me what it is, then how I would approach it.')],
-				file && ['Change this file with me', ask(`I want to change ${file}. Ask me what I want to change and how I would do it.`)]]
-			: [file && ['Walk me through this file', run('mentor.walkthrough', `How ${c.file} works`)],
-				c.selection && ['Explain the selected lines', ask(`Explain lines ${c.selection[0]} to ${c.selection[1]} of ${c.file}.`)],
-				['Explain my last change', run('mentor.changeTour')],
-				file && ['Quiz me on this', ask(`Quiz me on ${c.file}: ask me one question at a time about what the code does, and wait for my answer.`)],
-				file && ['Bug hunt in this function', run('mentor.bugHunt')],
-				['Check my change before a pull request', run('mentor.check')],
-				['Show me the map', run('mentor.map')]];
+		const items = [file && ['Walk me through this file', run('mentor.walkthrough', `How ${c.file} works`)],
+			c.selection && ['Explain the selected lines', ask(`Explain lines ${c.selection[0]} to ${c.selection[1]} of ${c.file}.`)],
+			['Build something with me', ask('I want to build something new. Ask me what it is, then how I would approach it.')],
+			['Explain my last change', run('mentor.changeTour')],
+			file && ['Quiz me on this', ask(`Quiz me on ${c.file}: ask me one question at a time about what the code does, and wait for my answer.`)],
+			file && ['Bug hunt in this function', run('mentor.bugHunt')],
+			['Check my change before a pull request', run('mentor.check')],
+			['Show me the map', run('mentor.map')]];
 		return el('div', { class: 'empty' },
-			el('p', { class: 'muted' }, s.mode === 'build'
-				? 'Build mode: you decide how it works, Claude writes the code after you approve, then explains what it wrote.'
-				: 'Ask anything about this code. Answers point at the real lines instead of pasting them.'),
+			el('p', { class: 'muted' }, 'Ask anything about this code, or build something: you decide how it works, and Claude writes it only after you approve the plan.'),
 			el('div', { class: 'section-label' }, 'Start something'),
 			el('div', { class: 'starters' }, items.filter(Boolean).map(([label, action]) => el('button', { onclick: action }, label))),
 			el('label', { class: 'askfirst' },
@@ -214,7 +209,7 @@
 		const disabled = s.busy || s.locked || s.noFolder || s.off;
 		const box = el('textarea', {
 			rows: 3, 'aria-label': 'Message to Ask',
-			placeholder: s.locked === 'check' ? 'Finish the understanding check first' : s.locked ? 'Answer the waiting prediction first' : s.noFolder ? 'Open a folder to ask about its code' : s.off ? 'AI is switched off (mentor.ai.provider)' : s.mode === 'build' ? 'Describe what to build, or answer the checkpoint' : 'Ask anything, or say "just tell me"',
+			placeholder: s.locked === 'check' ? 'Finish the understanding check first' : s.locked ? 'Answer the waiting prediction first' : s.noFolder ? 'Open a folder to ask about its code' : s.off ? 'AI is switched off (mentor.ai.provider)' : s.building ? 'Answer the checkpoint, or ask about it' : 'Ask anything, or describe what to build',
 			oninput: e => { draft = e.target.value; save(); },
 			onkeydown: e => {
 				if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
@@ -229,7 +224,7 @@
 			s.locked ? el('p', { class: 'lock' }, s.locked === 'check' ? 'An understanding check is open. Ask is paused so the answers are your own.' : 'A replay is waiting for your prediction. Ask is paused so it can\'t give the answer away.') : undefined,
 			box,
 			el('div', { class: 'row' },
-				el('span', { class: 'muted small' }, s.mode === 'build' ? 'Build · Claude writes only after you approve' : 'Ask · reads files, changes nothing'),
+				el('span', { class: 'muted small' }, 'Reads files · writes only after you approve a plan'),
 				s.busy
 					? el('button', { onclick: () => send('stop') }, 'Stop')
 					: el('button', { class: 'primary', disabled: disabled || undefined, onclick: () => { if (draft.trim()) { send('send', { text: draft }); draft = ''; save(); } } }, 'Send')));

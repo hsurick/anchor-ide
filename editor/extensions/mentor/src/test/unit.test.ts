@@ -318,8 +318,9 @@ test('Ask reads Claude Code\'s stream, its pointers into the code and its checkp
 		note: [contextNote({ file: 'src/cart.py', selection: [4, 15] }), contextNote({})],
 		readOnly: toolFlags(false).includes('Edit') && toolFlags(false).indexOf('Edit') > toolFlags(false).indexOf('--disallowedTools'),
 		writeNeverRuns: toolFlags(true).slice(toolFlags(true).indexOf('--disallowedTools')).includes('Bash'),
-		buildPrompt: /Implementation checkpoint/.test(systemPrompt({ mode: 'build', level: 'beginner', askFirst: true })),
-		askPrompt: /cannot change files/.test(systemPrompt({ mode: 'ask', level: 'advanced', askFirst: false })),
+		// One chat: building and answering in one set of instructions, and no talk of switching modes
+		buildPrompt: /Implementation checkpoint/.test(systemPrompt({ level: 'beginner', askFirst: true })),
+		askPrompt: /never a change/.test(systemPrompt({ level: 'advanced', askFirst: false })) && !/switch to Build/.test(systemPrompt({ level: 'advanced', askFirst: false })),
 	}, {
 		events: [
 			{ kind: 'session', sessionId: 's1' },

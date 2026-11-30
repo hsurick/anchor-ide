@@ -96,7 +96,7 @@ export function activate(context: vscode.ExtensionContext) {
 	const familiarity = new FamiliarityMap(context, () => mentorAi.root(), () => askPanel.refresh());
 	// A check stops Ask and closes any diagram: both could give the answers away
 	const producers = new Producers(mentorAi, walker, () => !!session || starting > settled, () => { askPanel.stop(); askPanel.closeDiagram(); });
-	// Ask is paused while predictions or an understanding check wait; files it changes in Build mode get a change tour and the replay offer
+	// Ask is paused while predictions or an understanding check wait; files it changes after an approval get a change tour and the replay offer
 	const askPanel = new AskPanel(context, mentorAi, {
 		locked: () => walker.checking() ? 'check' : session && unanswered(session) ? 'predict' : undefined,
 		// Only Python files have tests to replay; every edit gets a change tour from Ask's own button
@@ -933,7 +933,6 @@ export function activate(context: vscode.ExtensionContext) {
 		ask: () => askPanel.state(),
 		sendToAsk: (text: string, write?: boolean) => askPanel.send(text, write),
 		runAskTests: (index: number) => askPanel.runTests(index, askPanel.state().messages[index]?.suggest?.command ?? ''),
-		askMode: (mode: 'ask' | 'build') => askPanel.setMode(mode),
 		lastNote: () => producers.lastNoteFile,
 		bugHunt: () => bugHunt.state(),
 		map: (root: string) => familiarity.data(root),

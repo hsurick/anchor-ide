@@ -54,7 +54,7 @@ export class MentorAi {
 		}
 		const choice = await vscode.window.showWarningMessage('Use your Claude Code in this folder?', {
 			modal: true,
-			detail: 'Ask, walkthroughs, change tours and the understanding check run your own Claude Code login here. To answer, it reads files in this folder (and your uncommitted changes) and sends them to Claude, which counts against your subscription. Values that look like passwords or keys are hidden from changes first. It can\'t run commands or hooks, or use the web, and it changes files only in Build mode after you click Approve and Write.',
+			detail: 'Ask, walkthroughs, change tours and the understanding check run your own Claude Code login here. To answer, it reads files in this folder (and your uncommitted changes) and sends them to Claude, which counts against your subscription. Values that look like passwords or keys are hidden from changes first. It can\'t run commands or hooks, or use the web, and it changes files only after you click Approve and Write on a plan.',
 		}, 'Allow in This Folder');
 		if (choice) {
 			await this.context.workspaceState.update('mentor.askAllowed', true);
