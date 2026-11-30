@@ -468,7 +468,7 @@ export async function run(): Promise<void> {
 				conceptDiagram: { title: 'Stack and heap', code: false, steps: ['Drawing a diagram: Stack and heap'] },
 				blockDiagram: ['How the total adds up'],
 				approvedWithoutFiles: 'The plan didn\'t name the files it would change, so nothing was sent to Claude or written',
-				testRun: { suggested: 'echo 1 passed', warning: undefined, code: 0, output: '1 passed', again: undefined },
+				testRun: { suggested: 'echo 1 passed', warning: 'It isn\'t a test runner the editor knows, so check what it does before running it.', code: 0, output: '1 passed', again: undefined },
 				// The made-up line loses its highlight, not its step
 				chatDiagram: { text: 'Here is how the total is built.', title: 'How the total adds up', kind: 'flow', code: ['cart.py:10', 'cart.py:12', null, null], tourWaits: true, highlighted: 'cart.py' },
 				buildCheckpoint: { checkpoint: 'implementation', wrote: false },

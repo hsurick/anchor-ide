@@ -105,29 +105,46 @@ export function codePointers(text: string): Pointer[] {
 	return found;
 }
 
-/** The test command an Implementation report suggests: "**✦ Run tests:** `npm test -- cart`". The last one wins. */
+/**
+ * The test command an Implementation report suggests: its last line, "**✦ Run tests:** `npm test -- cart`", outside any
+ * code block or quote (a quoted file can't suggest one). Printable ASCII only, so what is shown is what the shell gets.
+ */
 export function testCommandOf(text: string): string | undefined {
-	let last: string | undefined;
-	for (const m of text.matchAll(/✦\s*Run tests:?\**:?\s*`(?<command>[^`\n]{1,300})`/gi)) {
-		last = m.groups!.command.trim();
-	}
-	return last || undefined;
+	const lines = text.replace(/\r/g, '').replace(/^```[\s\S]*?^```/gm, '').split('\n').map(l => l.trim()).filter(Boolean);
+	const m = /^(?:\*\*)?✦\s*Run tests:?(?:\*\*)?:?\s*`(?<command>[^`]{1,300})`\s*$/i.exec(lines[lines.length - 1] ?? '');
+	const command = m?.groups!.command.trim();
+	return command && /^[\x20-\x7e]+$/.test(command) ? command : undefined;
 }
+
+/** A Python test command run with the project's own Python (its venv), which the editor's PATH may not have: `pytest x` → `.venv/bin/python -m pytest x`. */
+export function withPython(command: string, python: string): string {
+	if (/^python3?$/.test(python)) {
+		return command;
+	}
+	const exe = /[\s"'$`\\]/.test(python) ? `'${python.replace(/'/g, `'\\''`)}'` : python;
+	return command.replace(/^(?:py\.test|pytest)(?=\s|$)/, `${exe} -m pytest`).replace(/^python3?(?=\s|$)/, exe);
+}
+
+/** Test runners a plain suggestion may start with. The rest of the command may only be names, paths and simple flags. */
+const RUNNERS = /^(?:(?:npm|pnpm|yarn|bun)(?: run)? test|npx (?:jest|vitest|mocha)|(?:'[^']*python[\d.]*'|\S*python[\d.]*) -m (?:pytest|unittest)|pytest|go test|cargo test|node --test|deno test|dotnet test|mvn test|\.?\/?gradlew? test|(?:bundle exec )?rspec|mix test|swift test|php(?:unit| vendor\/bin\/phpunit)|ctest)(?=\s|$)/;
 
 /**
  * Why a suggested command needs a careful read, or undefined for a plain test command. The person approves the exact
- * text either way; this only makes a command that does more than run tests stand out (CLAUDE.md or a file Claude read
- * could have asked for it).
+ * text either way; this makes anything but a known test runner with plain arguments stand out (CLAUDE.md or a file
+ * Claude read could have asked for it).
  */
 export function commandWarning(command: string): string | undefined {
-	if (/[;&|<>`]|\$\(|\n/.test(command)) {
-		return 'It chains or redirects commands (; & | < > or $( )), so it can do more than run tests.';
+	const runner = RUNNERS.exec(command);
+	if (!runner) {
+		return 'It isn\'t a test runner the editor knows, so check what it does before running it.';
 	}
-	if (/(^|\s)(curl|wget|rm|sudo|ssh|scp|nc|chmod|chown|eval|exec|git\s+push|npm\s+publish|open)(\s|$)/.test(command)) {
-		return 'It uses a command that can reach the network or change or delete files.';
+	const rest = command.slice(runner[0].length);
+	if (/[^\w ./:=@,+-]/.test(rest)) {
+		return 'It chains, redirects, quotes or expands something (; & | < > $ ` quotes), so it can do more than run tests.';
 	}
-	if (/(^|\s)(bash|sh|zsh)\s+-c|(python3?|node|ruby|perl)\s+-[ce]\b/.test(command)) {
-		return 'It runs code written inline instead of the project\'s tests.';
+	// Flags that load other code into the test run
+	if (/(^|\s)(-p|-r|--(require|reporter|loader|import|config|setup\w*|plugins?|rootdir|exec|eval|globalSetup)\b)/.test(rest)) {
+		return 'It passes a flag that loads other code into the test run.';
 	}
 	return undefined;
 }

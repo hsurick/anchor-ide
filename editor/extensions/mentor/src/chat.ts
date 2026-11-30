@@ -10,7 +10,8 @@ import { ChildProcess } from 'child_process';
 import { randomUUID } from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
-import { Checkpoint, Level, Mode, Pointer, checkpointOf, codePointers, commandWarning, contextNote, editedFile, planFiles, systemPrompt, testCommandOf, toolLabel, writtenText } from './chatParse';
+import { Checkpoint, Level, Mode, Pointer, checkpointOf, codePointers, commandWarning, contextNote, editedFile, planFiles, systemPrompt, testCommandOf, toolLabel, withPython, writtenText } from './chatParse';
+import { pythonPath } from './recorder';
 import { runClaude } from './claude';
 import { LEVEL_LABEL, Level as Familiarity, chatNote } from './familiarity';
 import { DIAGRAM_TOOL } from './chatParse';
@@ -107,6 +108,12 @@ export class AskPanel implements vscode.WebviewViewProvider {
 
 	constructor(private readonly context: vscode.ExtensionContext, private readonly ai: MentorAi, private readonly host: AskHost) {
 		this.saved = context.workspaceState.get<Saved>(SAVE_KEY) ?? { messages: [], mode: 'ask' };
+		// A run the editor was closed during ended with it
+		for (const m of this.saved.messages) {
+			if (m.run?.state === 'running') {
+				m.run = { command: m.run.command, state: 'done', result: { code: null, output: '', ms: 0, stopped: true } };
+			}
+		}
 		// Chats saved before an answer could hold several diagrams
 		for (const m of this.saved.messages as (Message & { diagram?: Diagram })[]) {
 			if (m.diagram) {
@@ -121,6 +128,7 @@ export class AskPanel implements vscode.WebviewViewProvider {
 			vscode.window.onDidChangeVisibleTextEditors(() => this.drawPointers()),
 			vscode.workspace.onDidChangeConfiguration(e => e.affectsConfiguration('mentor.ask') || e.affectsConfiguration('mentor.ai') ? this.schedulePost() : undefined),
 			{ dispose: () => this.child?.kill() },
+			{ dispose: () => this.stopRun?.() },
 			{ dispose: () => this.diagramPanel?.dispose() },
 			// A walkthrough stop's diagram opens in the same bigger view
 			vscode.commands.registerCommand('mentor.diagram.open', (arg: Partial<Diagram> | undefined, how?: { predict?: boolean }) => {
@@ -157,7 +165,7 @@ export class AskPanel implements vscode.WebviewViewProvider {
 				case 'level': void this.config().update('level', LEVELS[(LEVELS.indexOf(this.level()) + 1) % LEVELS.length], vscode.ConfigurationTarget.Global); break;
 				case 'point': if (m.file && m.start) { void this.reveal({ file: m.file, start: m.start, end: m.end ?? m.start }); } break;
 				case 'checkpoint': if (m.action) { void this.checkpointAction(m.action); } break;
-				case 'runTests': if (typeof m.index === 'number') { void this.runTests(m.index); } break;
+				case 'runTests': if (typeof m.index === 'number' && typeof m.text === 'string') { void this.runTests(m.index, m.text); } break;
 				case 'runDismiss': {
 					const message = typeof m.index === 'number' ? this.saved.messages[m.index] : undefined;
 					const command = message && this.suggestedCommand(m.index!);
@@ -362,17 +370,22 @@ export class AskPanel implements vscode.WebviewViewProvider {
 	/** The test command the answer at `index` suggests, while it can still be run: the latest answer, in Build, not run yet. */
 	private suggestedCommand(index: number): string | undefined {
 		const m = this.saved.messages[index];
-		if (!m || index !== this.saved.messages.length - 1 || m.role !== 'assistant' || m.error || m.run || this.saved.mode !== 'build') {
+		// Only an answer that wrote code suggests a run: a reply that quotes a file or test output doesn't
+		if (!m || index !== this.saved.messages.length - 1 || m.role !== 'assistant' || m.error || m.run || !m.files?.length || this.saved.mode !== 'build') {
 			return undefined;
 		}
-		return testCommandOf(shown(m.text));
+		const command = testCommandOf(shown(m.text));
+		// Shown as it will run: a Python test command uses the project's Python, as replays do
+		const folder = command && this.saved.root ? vscode.workspace.getWorkspaceFolder(vscode.Uri.file(this.saved.root)) : undefined;
+		return command && folder ? withPython(command, pythonPath(folder)) : command;
 	}
 
 	/** Runs the suggested test command once, because the person clicked Run It Once on it. Claude doesn't run it. */
-	async runTests(index: number): Promise<void> {
+	async runTests(index: number, shownCommand: string): Promise<void> {
 		const command = this.suggestedCommand(index);
 		const root = this.saved.root;
-		if (!command || !root || root !== this.ai.root() || this.child || this.starting || this.stopRun) {
+		// Exactly what the card showed, in the chat's own folder, still trusted
+		if (!command || command !== shownCommand || !root || root !== this.ai.root() || !vscode.workspace.isTrusted || this.ai.off() || this.child || this.starting || this.stopRun) {
 			return;
 		}
 		if (this.host.locked()) {
@@ -545,6 +558,12 @@ export class AskPanel implements vscode.WebviewViewProvider {
 			// Remembered so a reasoning card on these lines can ask this session why, instead of guessing
 			if (this.saved.sessionId) {
 				logWrites(root, [...edited.entries()].map(([file, written]) => ({ file: relativeTo(root, file), session: this.saved.sessionId!, time: Date.now(), text: written })));
+			}
+			// Notes that steer every later answer: worth knowing they changed
+			const notes = answer.files.filter(f => /^(CLAUDE(\.local)?\.md|\.claude\/.*\.md)$/.test(f.split(path.sep).join('/')));
+			if (notes.length) {
+				answer.steps!.push(`Changed project notes: ${notes.join(', ')}`);
+				void vscode.window.showWarningMessage(`Mentor: Claude changed ${notes.join(', ')}. These notes guide every later answer here; check them in Source Control.`);
 			}
 			this.host.onEdited([...edited.keys()]);
 		}

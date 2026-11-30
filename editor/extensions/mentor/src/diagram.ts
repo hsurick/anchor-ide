@@ -484,9 +484,12 @@ export function layoutDiagram(d: Diagram): DiagramView {
 					continue;
 				}
 				// A step's arrow drawn over a fixed connection replaces it; in memory a variable's new reference replaces its fixed one.
-				// One a later step draws waits for that step, so the step shows something new (and Guess First has something to guess)
-				if (state === 'base' && (arrows.some(a => a.arrow.from === arrow.from && (a.arrow.to === arrow.to || (d.kind === 'memory' && laneOf(arrow.from) === 'stack')))
-					|| d.steps.some((later, j) => j > i && later.arrow?.from === arrow.from && later.arrow.to === arrow.to))) {
+				// One a later step draws waits for that step, so the step shows something new (and Guess First has something to guess).
+				// A variable points at one thing: it keeps its starting arrow unless its next move is to the same place
+				const stackVar = d.kind === 'memory' && laneOf(arrow.from) === 'stack';
+				const later = d.steps.slice(i + 1).filter(t => t.arrow?.from === arrow.from && (stackVar || t.arrow.to === arrow.to));
+				if (state === 'base' && (arrows.some(a => a.arrow.from === arrow.from && (a.arrow.to === arrow.to || stackVar))
+					|| (later[0]?.arrow?.to === arrow.to))) {
 					continue;
 				}
 				const back = drawn.some(o => o.arrow.from === arrow.to && o.arrow.to === arrow.from);

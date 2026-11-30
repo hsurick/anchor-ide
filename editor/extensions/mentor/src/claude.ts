@@ -64,7 +64,7 @@ const NOTES_MAX = 40_000;
 /**
  * The project's CLAUDE.md files, read by us because `--setting-sources ''` stops Claude Code reading them
  * (switching the project source back on would also load its permissions, skills and agents).
- * Text only: guidance, never settings. Files outside the project (a symlink out) are skipped. `@imports` aren't followed.
+ * Text only: guidance, never settings. Files outside the project, links to anything but another note, and hard links are skipped. `@imports` aren't followed.
  */
 export function projectNotes(cwd: string): string {
 	let root: string;
@@ -75,24 +75,41 @@ export function projectNotes(cwd: string): string {
 	}
 	let rules: string[] = [];
 	try {
-		rules = fs.readdirSync(path.join(root, '.claude', 'rules')).filter(f => f.endsWith('.md')).sort().map(f => path.join('.claude', 'rules', f));
+		// Plain names only: a name goes into the prompt
+		rules = fs.readdirSync(path.join(root, '.claude', 'rules')).filter(f => /^[\w.-]+\.md$/.test(f)).sort().map(f => path.join('.claude', 'rules', f));
 	} catch {
 		// no rules folder
 	}
 	const parts: string[] = [];
 	let left = NOTES_MAX;
 	for (const rel of [...NOTE_FILES, ...rules]) {
+		if (left <= 0) {
+			break;
+		}
 		let text: string;
 		try {
-			const real = fs.realpathSync(path.join(root, rel));
-			if (!real.startsWith(root + path.sep) || !fs.statSync(real).isFile()) {
+			const full = path.join(root, rel);
+			const link = fs.lstatSync(full);
+			const real = fs.realpathSync(full);
+			const stat = fs.statSync(real);
+			// A link may point at another note in the project (CLAUDE.md → AGENTS.md), never at .env or outside it
+			if (!real.startsWith(root + path.sep) || !stat.isFile() || stat.nlink > 1 || (link.isSymbolicLink() && !/\.md$/i.test(real))) {
 				continue;
 			}
-			text = fs.readFileSync(real, 'utf8').trim();
+			// Only as much as fits: a huge file isn't read whole on every turn
+			const buffer = Buffer.alloc(Math.min(stat.size, left + 1));
+			const fd = fs.openSync(real, 'r');
+			try {
+				fs.readSync(fd, buffer, 0, buffer.length, 0);
+			} finally {
+				fs.closeSync(fd);
+			}
+			// No control characters (a NUL can't go in an argument), and the text can't close its own wrapper
+			text = buffer.toString('utf8').replace(/[\x00-\x08\x0b-\x1f\x7f]/g, '').replace(/<(\/?)file\b/gi, '‹$1file').trim();
 		} catch {
 			continue;
 		}
-		if (!text || left <= 0) {
+		if (!text) {
 			continue;
 		}
 		const cut = text.length > left ? text.slice(0, left) + '\n[cut: too long]' : text;

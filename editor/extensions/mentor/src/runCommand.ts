@@ -21,21 +21,26 @@ export function runCommand(command: string, cwd: string, opts: { timeoutMs?: num
 		const env = { ...process.env, CI: '1', FORCE_COLOR: '0', NO_COLOR: '1' };
 		try {
 			// Its own process group, so stopping it also stops what it started (a test runner's workers)
-			child = spawn(command, { cwd, shell: true, env, detached: process.platform !== 'win32' });
+			child = spawn(command, { cwd, shell: true, env, detached: process.platform !== 'win32', stdio: ['ignore', 'pipe', 'pipe'] });
 		} catch (err) {
 			resolve({ code: null, output: `Could not start it: ${err instanceof Error ? err.message : err}`, ms: 0 });
 			return;
 		}
-		const kill = () => {
+		const signal = (sig: NodeJS.Signals) => {
 			try {
 				if (process.platform !== 'win32' && child.pid) {
-					process.kill(-child.pid, 'SIGTERM');
+					process.kill(-child.pid, sig);
 				} else {
-					child.kill();
+					child.kill(sig);
 				}
 			} catch {
 				// already gone
 			}
+		};
+		// Asked to stop, then made to: a command that ignores SIGTERM still ends
+		const kill = () => {
+			signal('SIGTERM');
+			setTimeout(() => signal('SIGKILL'), 3000).unref();
 		};
 		const add = (chunk: Buffer) => {
 			out += chunk.toString('utf8');
@@ -49,10 +54,18 @@ export function runCommand(command: string, cwd: string, opts: { timeoutMs?: num
 		const timer = setTimeout(() => { timedOut = true; kill(); }, opts.timeoutMs ?? 300_000);
 		opts.onStart?.(() => { stopped = true; kill(); });
 		child.on('error', err => { out += `\n${err.message}`; });
-		child.on('close', code => {
+		let done = false;
+		const finish = (code: number | null) => {
+			if (done) {
+				return;
+			}
+			done = true;
 			clearTimeout(timer);
 			const cut = out.length > KEEP ? `[earlier output cut]\n${out.slice(-KEEP)}` : out;
 			resolve({ code, output: redactDiff(cut.replace(/\x1b\[[0-9;]*[A-Za-z]/g, '')).trimEnd(), ms: Date.now() - started, timedOut: timedOut || undefined, stopped: stopped || undefined });
-		});
+		};
+		child.on('close', finish);
+		// Something it started may keep the output open after it exits: don't wait for that for long
+		child.on('exit', code => setTimeout(() => finish(code), 2000).unref());
 	});
 }

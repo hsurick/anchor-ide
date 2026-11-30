@@ -481,6 +481,7 @@ export function activate(context: vscode.ExtensionContext) {
 		session = { recording, steps: recording.steps, index: 0, questions: new Map(questions.map(q => [q.index, q])), answers: new Map(), saved, narration: new Map(), visuals: { blocks: 0, arrows: 0, drawn: 0 }, furthest: 0 };
 		// Predictions to make: a diagram left open (a recorded call has the real values) mustn't give them away
 		if (questions.length) {
+			askPanel.stop();
 			askPanel.closeDiagram();
 		}
 		await vscode.commands.executeCommand('setContext', 'mentor.replaying', true);
@@ -929,7 +930,7 @@ export function activate(context: vscode.ExtensionContext) {
 		walk: () => walker.panelState() && { ...walker.panelState()!, drawn: walker.drawn },
 		ask: () => askPanel.state(),
 		sendToAsk: (text: string, write?: boolean) => askPanel.send(text, write),
-		runAskTests: (index: number) => askPanel.runTests(index),
+		runAskTests: (index: number) => askPanel.runTests(index, askPanel.state().messages[index]?.suggest?.command ?? ''),
 		askMode: (mode: 'ask' | 'build') => askPanel.setMode(mode),
 		lastNote: () => producers.lastNoteFile,
 		map: (root: string) => familiarity.data(root),

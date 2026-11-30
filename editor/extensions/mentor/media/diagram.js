@@ -26,16 +26,18 @@
 	/** Bold, italic, inline code and [[file:12-15]] pointers (or [[file]], which opens it at the top) within one line. `onPoint` opens a pointer. */
 	function inline(text, onPoint) {
 		const out = [];
-		const re = /\[\[([^\]\n:]+)(?::(\d+)(?:-(\d+))?)?\]\]|`([^`]+)`|\*\*([^*]+)\*\*|\*([^*\s][^*]*)\*/g;
+		const re = /\[\[(?:([^\]\n:]+):(\d+)(?:-(\d+))?|([\w@./-]+\.\w+))\]\]|`([^`]+)`|\*\*([^*]+)\*\*|\*([^*\s][^*]*)\*/g;
 		let at = 0;
 		for (const m of text.matchAll(re)) {
 			if (m.index > at) { out.push(text.slice(at, m.index)); }
 			if (m[1]) {
-				const file = m[1].trim(), start = Number(m[2] || 1), end = Number(m[3] || m[2] || 1);
-				out.push(pointer({ file, start, end, whole: !m[2] }, onPoint));
-			} else if (m[4]) { out.push(el('code', { text: m[4] })); }
-			else if (m[5]) { out.push(el('strong', { text: m[5] })); }
-			else if (m[6]) { out.push(el('em', { text: m[6] })); }
+				const file = m[1].trim(), start = Number(m[2]), end = Number(m[3] || m[2]);
+				out.push(pointer({ file, start, end }, onPoint));
+			} else if (m[4]) { out.push(pointer({ file: m[4], start: 1, end: 1, whole: true }, onPoint)); }
+			else if (m[5]) { out.push(el('code', { text: m[5] })); }
+			// Bold or italic can hold a pointer or code: "**[[cart.py:4]]**: the total"
+			else if (m[6]) { out.push(el('strong', {}, inline(m[6], onPoint))); }
+			else if (m[7]) { out.push(el('em', {}, inline(m[7], onPoint))); }
 			at = m.index + m[0].length;
 		}
 		if (at < text.length) { out.push(text.slice(at)); }

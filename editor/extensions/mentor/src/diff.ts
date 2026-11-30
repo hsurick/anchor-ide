@@ -101,6 +101,7 @@ export function redactDiff(text: string): string {
 	return text
 		.replace(/((?:api[_-]?key|secret|token|passw(?:or)?d|credential|private[_-]?key|auth)\w*["']?\s*[:=]\s*)(["'`])[^"'`\n]{6,}\2/gi, '$1$2<hidden>$2')
 		.replace(/\b(sk|pk|ghp|gho|github_pat|glpat|xox[abp]|AKIA|AIza)[-_A-Za-z0-9]{12,}\b/g, '<hidden>')
+		.replace(/\b(Bearer|Basic)\s+(?=[A-Za-z0-9._~+/=-]*\d)[A-Za-z0-9._~+/=-]{12,}/g, '$1 <hidden>')
 		// user:password inside a URL
 		.replace(/(\w+:\/\/[^\s:/@"']+):[^\s@"']+@/g, '$1:<hidden>@')
 		// KEY=value and key: value lines, quoted or not, when the name says it is a secret

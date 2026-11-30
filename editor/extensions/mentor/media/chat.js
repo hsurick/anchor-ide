@@ -163,7 +163,7 @@
 			el('pre', { class: 'command', text: sg.command }),
 			sg.warning ? el('p', { class: 'warn' }, `Read it carefully: ${sg.warning}`) : undefined,
 			el('div', { class: 'row' },
-				el('button', { class: 'primary', disabled: s.locked || undefined, onclick: () => send('runTests', { index }) }, 'Run It Once'),
+				el('button', { class: 'primary', disabled: s.locked || undefined, onclick: () => send('runTests', { index, text: sg.command }) }, 'Run It Once'),
 				el('button', { onclick: () => send('runDismiss', { index }) }, 'Not Now')));
 	}
 
@@ -183,7 +183,7 @@
 				el('summary', {}, 'Output'),
 				el('pre', { class: 'output', text: r.output || '(no output)' })),
 			r.failed && !s.busy ? el('div', { class: 'row' },
-				el('span', { class: 'muted small' }, 'Read it first: which test failed, and on which line?'),
+				el('span', { class: 'muted small' }, r.code === 127 ? 'The command wasn\'t found on this computer: is it installed, or does the project need its environment set up?' : 'Read it first: which test failed, and on which line?'),
 				el('button', { disabled: s.locked || undefined, onclick: () => send('runAsk', { index }) }, 'Ask Claude Why It Failed')) : undefined);
 	}
 
@@ -240,6 +240,7 @@
 
 	function render(s) {
 		const list = document.querySelector('.messages');
+		const before = list ? list.scrollTop : 0;
 		const atBottom = list && list.clientHeight ? list.scrollHeight - list.scrollTop - list.clientHeight < 40 : pinned;
 		const focused = document.activeElement && document.activeElement.tagName === 'TEXTAREA';
 		// A button that redraws the page (a diagram's Next) keeps the keyboard focus
@@ -250,7 +251,7 @@
 			s.messages.length ? s.messages.map((m, i) => message(m, i === s.messages.length - 1, s, i)) : starters(s),
 			s.checkpoint ? checkpointCard(s.checkpoint) : undefined);
 		root.replaceChildren(el('div', { class: 'ask' }, header(s), messages, composer(s)));
-		if (atBottom) { messages.scrollTop = messages.scrollHeight; } else if (list) { messages.scrollTop = list.scrollTop; }
+		if (atBottom) { messages.scrollTop = messages.scrollHeight; } else if (list) { messages.scrollTop = before; }
 		pinned = atBottom;
 		messages.addEventListener('scroll', () => { if (messages.clientHeight) { pinned = messages.scrollHeight - messages.scrollTop - messages.clientHeight < 40; } });
 		for (const [pic, left] of scrolls) { if (pic && left) { pic.scrollLeft = left; } }
