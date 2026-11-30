@@ -49,12 +49,29 @@ export function claudeArgs(run: ClaudeRun): string[] {
 	];
 }
 
+/** What went wrong, in words a person can act on, instead of Claude Code's raw output. */
+export function friendlyError(raw: string): string {
+	if (/limit|rate|quota|usage/i.test(raw)) {
+		const reset = /resets? [^.\n]+/i.exec(raw)?.[0];
+		return `Claude Code has hit its usage limit${reset ? ` (${reset})` : ''}. Try again later.`;
+	}
+	if (/log ?in|auth|credential|api key|401|403/i.test(raw)) {
+		return 'Claude Code isn\'t logged in. Run "claude" in a terminal once to log in, then try again.';
+	}
+	if (/overload|529|503|timeout|ECONN|network|ENOTFOUND/i.test(raw)) {
+		return 'Claude Code couldn\'t reach Claude just now (busy or offline). Try again in a minute.';
+	}
+	const line = raw.split('\n').map(l => l.trim()).filter(l => l && !/^(Message ID|Request ID|msg_|req_)/i.test(l)).pop();
+	return `Claude Code stopped with a problem${line ? `: ${line.slice(0, 200)}` : ''}. Try again.`;
+}
+
 /** Runs one turn. Never rejects: a failure comes back as `error`. */
 export function runClaude(run: ClaudeRun): Promise<ClaudeResult> {
 	return new Promise(resolve => {
 		let child: ChildProcess;
 		try {
-			child = spawn('claude', claudeArgs(run), { cwd: run.cwd, env: process.env });
+			// On Windows the CLI is a .cmd script, which spawn only finds by its full name; no shell is used, so arguments stay arguments
+			child = spawn(process.platform === 'win32' ? 'claude.cmd' : 'claude', claudeArgs(run), { cwd: run.cwd, env: process.env });
 		} catch (err) {
 			resolve({ text: '', denied: [], error: `Could not start Claude Code ("claude"). Is it installed and logged in? (${err instanceof Error ? err.message : err})` });
 			return;
@@ -109,8 +126,7 @@ export function runClaude(run: ClaudeRun): Promise<ClaudeResult> {
 			}
 			let error = failed;
 			if (!error && (code !== 0 || done?.isError)) {
-				const why = (done?.result || stderr).trim().split('\n').slice(-2).join(' ');
-				error = child.killed ? 'Stopped.' : `Claude Code stopped with an error${why ? `: ${why}` : ''}.`;
+				error = child.killed ? 'Stopped.' : friendlyError((done?.result || stderr).trim());
 			}
 			resolve({ text, sessionId, error, denied: done?.denied ?? [] });
 		});

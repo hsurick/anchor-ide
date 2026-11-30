@@ -36,8 +36,12 @@ export interface AskHost {
 	/** Files Claude Code changed in Build mode. */
 	onEdited(files: string[]): void;
 	familiarityOf(root: string, file: string): { area: string; level: Familiarity } | undefined;
-	/** Checks a walkthrough against the files and runs it in the editor. */
-	startWalkthrough(root: string, walk: Walkthrough): Promise<boolean>;
+	/** Checks a walkthrough against the files and runs it in the editor; with `since`, only if nothing else started meanwhile. */
+	startWalkthrough(root: string, walk: Walkthrough, since?: number): Promise<boolean>;
+	/** Changes whenever a walkthrough starts or ends. */
+	generation(): number;
+	/** The title of the walkthrough on screen, if any. */
+	walking(): string | undefined;
 }
 
 const SAVE_KEY = 'mentor.ask';
@@ -201,7 +205,7 @@ export class AskPanel implements vscode.WebviewViewProvider {
 				// A walkthrough's JSON is for the editor, not for reading
 				text: m.role === 'assistant' ? withoutWalkthrough(m.text) : m.text,
 				preparing: busy && i === this.saved.messages.length - 1 && /```walkthrough/.test(m.text),
-				walk: m.walk ? { title: m.walk.title, stops: m.walk.stops.length, files: new Set(m.walk.stops.map(s => s.file)).size } : undefined,
+				walk: m.walk ? { title: m.walk.title, stops: m.walk.stops.length, files: new Set(m.walk.stops.map(s => s.file)).size, running: this.host.walking() === m.walk.title } : undefined,
 				canTour: m.role === 'assistant' && !!m.files?.length,
 			})),
 			busy,
@@ -235,7 +239,8 @@ export class AskPanel implements vscode.WebviewViewProvider {
 		this.save();
 	}
 
-	private stop(): void {
+	/** Stops a reply in progress (also when an understanding check opens). */
+	stop(): void {
 		if (this.child) {
 			this.stopped = true;
 			this.child.kill();
@@ -304,6 +309,8 @@ export class AskPanel implements vscode.WebviewViewProvider {
 		this.stopped = false;
 		this.starting = true; // until the process exists
 		const edited = new Map<string, string>(); // absolute file -> the text written
+		let afterTool = false;
+		const since = this.host.generation();
 		const result = await runClaude({
 			cwd: root,
 			prompt: switched + contextNote(ctx) + text,
@@ -321,8 +328,14 @@ export class AskPanel implements vscode.WebviewViewProvider {
 					// Saved only once Claude Code has started the session, so a failed first try starts fresh next time
 					this.saved.sessionId = event.sessionId;
 				} else if (event.kind === 'text') {
+					// Text that resumes after Claude used a tool starts a new paragraph
+					if (afterTool && answer.text.trim() && !/\n\s*$/.test(answer.text)) {
+						answer.text += '\n\n';
+					}
+					afterTool = false;
 					answer.text += event.text;
 				} else if (event.kind === 'tools') {
+					afterTool = true;
 					for (const tool of event.tools) {
 						answer.steps!.push(toolLabel(tool.name, tool.input, root));
 						const file = editedFile(tool.name, tool.input);
@@ -373,7 +386,7 @@ export class AskPanel implements vscode.WebviewViewProvider {
 		this.drawPointers();
 		this.save();
 		if (answer.walk) {
-			await this.host.startWalkthrough(root, answer.walk);
+			await this.host.startWalkthrough(root, answer.walk, since);
 		} else if (this.pointers[0]) {
 			void this.reveal(this.pointers[0], true);
 		}

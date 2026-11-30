@@ -130,7 +130,7 @@ function buildCallout(doc: Document, callout: IMentorCallout): HTMLElement {
 	return node;
 }
 
-function buildCard(doc: Document, card: IMentorCard, run: (action: IMentorAction, value?: string) => void): { node: HTMLElement; input?: HTMLTextAreaElement } {
+function buildCard(doc: Document, card: IMentorCard, run: (action: IMentorAction, value?: string) => void, backToCode: () => void): { node: HTMLElement; input?: HTMLTextAreaElement } {
 	const node = el(doc, 'div', `mentor-card mentor-tone-${card.tone ?? 'question'}`);
 	node.setAttribute('role', 'group');
 	node.setAttribute('aria-label', `${card.label}: ${card.title}`);
@@ -148,9 +148,19 @@ function buildCard(doc: Document, card: IMentorCard, run: (action: IMentorAction
 		input.value = typed.get(card.id) ?? '';
 		const box = input;
 		box.addEventListener('input', () => typed.set(card.id, box.value));
-		// Enter sends, Shift+Enter makes a new line; keys typed here never reach the code
+		// Enter sends, Shift+Enter makes a new line, Esc goes back to the code. Typing never reaches the code,
+		// but Alt shortcuts (next and back stop), F1 and Cmd/Ctrl+P still work from here.
 		box.addEventListener('keydown', e => {
-			e.stopPropagation();
+			const shortcut = (e.altKey && !e.ctrlKey && !e.metaKey) || e.key === 'F1' || ((e.metaKey || e.ctrlKey) && /^[pP]$/.test(e.key));
+			if (e.key === 'Escape') {
+				e.preventDefault();
+				e.stopPropagation();
+				backToCode();
+				return;
+			}
+			if (!shortcut) {
+				e.stopPropagation();
+			}
 			const primary = card.buttons?.find(b => b.primary);
 			if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && primary && box.value.trim()) {
 				e.preventDefault();
@@ -347,10 +357,24 @@ function apply(editor: ICodeEditor, visuals: IMentorVisuals, commands: ICommandS
 	}
 	let cardInput: HTMLTextAreaElement | undefined;
 	if (visuals.card) {
-		const built = buildCard(doc, visuals.card, run);
+		const built = buildCard(doc, visuals.card, run, () => editor.focus());
 		cardInput = built.input;
 		placed.push({ node: built.node, afterLine: clampLine(visuals.card.afterLine) });
 		extras++;
+	}
+	if (layer.childElementCount) {
+		container.appendChild(layer);
+		store.add({ dispose: () => layer.remove() });
+	}
+	// A callout taller than the lines beside it would cover the code below (or the question card): put it under them
+	if (calloutBeside) {
+		const room = (clampLine(visuals.callout!.endLine) - calloutBeside.line + 1 + (visuals.card ? 0 : 2)) * lineHeight;
+		if (calloutBeside.node.offsetHeight > room) {
+			calloutBeside.node.classList.remove('mentor-callout-beside');
+			calloutBeside.node.style.left = '';
+			placed.unshift({ node: calloutBeside.node, afterLine: clampLine(visuals.callout!.endLine) });
+			calloutBeside = undefined;
+		}
 	}
 	for (const p of placed) {
 		const indent = Math.min(indentLeft(editor, p.afterLine), 160);
@@ -367,9 +391,7 @@ function apply(editor: ICodeEditor, visuals: IMentorVisuals, commands: ICommandS
 		layer.appendChild(bar);
 		extras++;
 	}
-	if (layer.childElementCount) {
-		container.appendChild(layer);
-		store.add({ dispose: () => layer.remove() });
+	if (layer.isConnected) {
 		// The wheel over a card scrolls the code, as it would anywhere else in the editor
 		layer.addEventListener('wheel', e => {
 			const target = e.target as HTMLElement;
@@ -389,6 +411,11 @@ function apply(editor: ICodeEditor, visuals: IMentorVisuals, commands: ICommandS
 				domNode: buildBlock(editor, block),
 			}));
 		}
+		const barNode = layer.querySelector<HTMLElement>('.mentor-bar');
+		if (barNode) {
+			// Room after the last line, so the step bar never covers code
+			zoneIds.push(accessor.addZone({ afterLineNumber: lineCount, heightInPx: barNode.offsetHeight + 16, domNode: doc.createElement('div') }));
+		}
 		for (const p of placed) {
 			// Measured now that it is in the page at its real width
 			zoneIds.push(accessor.addZone({
@@ -402,7 +429,11 @@ function apply(editor: ICodeEditor, visuals: IMentorVisuals, commands: ICommandS
 	store.add({ dispose: () => editor.changeViewZones(accessor => zoneIds.forEach(id => accessor.removeZone(id))) });
 	if (calloutBeside) {
 		const beside = calloutBeside;
-		const place = () => beside.node.style.top = `${editor.getTopForLineNumber(beside.line) - editor.getScrollTop()}px`;
+		const left = parseFloat(beside.node.style.left);
+		const place = () => {
+			beside.node.style.top = `${editor.getTopForLineNumber(beside.line) - editor.getScrollTop()}px`;
+			beside.node.style.left = `${left - editor.getScrollLeft()}px`;
+		};
 		place();
 		store.add(editor.onDidScrollChange(place));
 		store.add(editor.onDidChangeViewZones(place));
@@ -504,6 +535,13 @@ function apply(editor: ICodeEditor, visuals: IMentorVisuals, commands: ICommandS
 		store.add(editor.onDidChangeModelContent(render));
 	}
 
+	// Resizing (a side bar opening, the window) lays everything out again at the new width
+	const width = editor.getLayoutInfo().width;
+	store.add(editor.onDidLayoutChange(info => {
+		if (Math.abs(info.width - width) > 2) {
+			setTimeout(() => active.get(editor) === store && apply(editor, visuals, commands), 0);
+		}
+	}));
 	store.add(editor.onDidChangeModel(() => clear(editor)));
 	store.add(editor.onDidDispose(() => clear(editor)));
 	return zoneIds.length - placed.length + arrowsDrawn + extras;
@@ -527,6 +565,17 @@ CommandsRegistry.registerCommand('_mentor.setVisuals', (accessor, resource: UriC
 CommandsRegistry.registerCommand('_mentor.clearVisuals', () => {
 	[...active.keys()].forEach(clear);
 	typed.clear();
+});
+
+// What is typed in the card's answer box but not sent yet: "Next" sends it rather than dropping it
+CommandsRegistry.registerCommand('_mentor.typedText', (): string => {
+	for (const editor of active.keys()) {
+		const input = editor.getDomNode()?.querySelector<HTMLTextAreaElement>('.mentor-card-input');
+		if (input) {
+			return input.value;
+		}
+	}
+	return '';
 });
 
 // Puts the cursor in the card's answer box, for the keyboard

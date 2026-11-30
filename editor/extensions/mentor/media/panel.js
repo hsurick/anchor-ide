@@ -114,7 +114,7 @@
 			const r = w.reasoning;
 			parts.push(el('div', { class: 'card' },
 				el('div', { class: 'card-head' }, el('span', { class: 'card-name', text: 'Reasoning card' }),
-					el('span', { class: w.source === 'agent' ? 'badge agent' : 'badge guess', title: w.source === 'agent' ? 'Asked of the Claude Code session that wrote this change' : 'Nobody recorded why this change was made: this is an AI reading the code', text: w.source === 'agent' ? 'From the agent\'s reasoning' : 'AI\'s best guess' })),
+					el('span', { class: w.source === 'agent' ? 'badge agent' : 'badge guess', title: w.source === 'agent' ? 'The Claude Code session that wrote this change was asked why, with its whole conversation from then' : 'Nobody recorded why this change was made: this is an AI reading the code', text: w.source === 'agent' ? 'From the session that wrote it' : 'AI\'s best guess' })),
 				el('h2', { text: 'Why' }), el('div', { text: r.why }),
 				...(r.options ? [el('h2', { text: 'Options considered' }), ...r.options.map(o => el('div', { class: o.chosen ? 'option chosen' : 'option' }, el('span', { text: o.name }), el('span', { class: 'muted', text: o.chosen ? ' · chosen' : o.note ? ` · ${o.note}` : '' })))] : []),
 				...(r.practice ? [el('h2', { text: 'Good practice' }), el('div', { text: r.practice })] : []),
@@ -127,10 +127,11 @@
 				group = stop.group;
 				list.appendChild(el('div', { class: 'group', text: `${stop.group + 1}. ${stop.groupTitle}` }));
 			}
-			const mark = stop.skipped ? '–' : stop.verdict === 'well' ? '✓' : stop.verdict ? '~' : stop.answered ? '✓' : stop.visited ? '·' : ' ';
-			const state = stop.skipped ? 'skipped' : stop.verdict === 'well' ? 'explained well' : stop.verdict === 'partly' ? 'partly explained' : stop.verdict === 'missed' ? 'missed the point' : stop.answered ? 'answered' : stop.asks && !check ? 'has a question' : stop.visited ? 'visited' : 'not visited yet';
+			// Neutral marks: an AI's read of an answer is an opinion, not a pass or fail
+			const mark = stop.skipped ? '–' : stop.answered ? '●' : stop.visited ? '·' : ' ';
+			const state = stop.skipped ? 'skipped' : stop.verdict ? `answered; AI's read: ${{ well: 'explained well', partly: 'partly explained', missed: 'missed the point' }[stop.verdict]}` : stop.answered ? 'answered' : stop.asks && !check ? 'has a question' : stop.visited ? 'visited' : 'not visited yet';
 			list.appendChild(el('button', {
-				class: 'link' + (i === w.index ? ' current' : '') + (stop.verdict === 'well' ? ' right' : stop.verdict === 'missed' ? ' wrong' : ''),
+				class: 'link' + (i === w.index ? ' current' : ''),
 				'aria-label': `${check ? 'Question' : 'Stop'} ${i + 1}: ${stop.title}, ${stop.where}, ${state}${i === w.index ? ', on screen now' : ''}`,
 				'aria-current': i === w.index ? 'step' : undefined,
 				onclick: () => send('command', { command: 'mentor.walk.goTo', args: [i] }),

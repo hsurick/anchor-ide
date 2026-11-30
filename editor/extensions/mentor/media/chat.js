@@ -149,7 +149,7 @@
 			body.appendChild(el('div', { class: 'walk-card' },
 				el('div', { class: 'walk-title' }, `Walkthrough: ${m.walk.title}`),
 				el('div', { class: 'muted small' }, `${m.walk.stops} stops in ${m.walk.files} file${m.walk.files === 1 ? '' : 's'}, shown in the code itself`),
-				el('button', { class: 'primary', onclick: () => send('walk', { index }) }, 'Start the Walkthrough')));
+				m.walk.running ? el('p', { class: 'muted small' }, 'Running in the code now. Use the bar under the code to move through it.') : el('button', { class: 'primary', onclick: () => send('walk', { index }) }, 'Start the Walkthrough')));
 		}
 		if (m.canTour && !(last && s.busy)) {
 			body.appendChild(el('button', { class: 'tour', title: 'A change tour of what Claude just wrote: grouped by intent, with its reasoning for each part', onclick: () => send('tourOfChange', { index }) }, 'Walk Me Through What Claude Wrote'));

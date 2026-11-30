@@ -22,6 +22,10 @@ export interface StopState {
 	skipped?: boolean;
 	/** In a check: they asked for a tour of this part before answering. */
 	neededTour?: boolean;
+	/** The first answer has been counted towards familiarity. */
+	counted?: boolean;
+	/** A tour of this part is being prepared. */
+	explaining?: boolean;
 	/** The explanation given when they asked for that tour. */
 	extra?: Stop;
 	extraSource?: 'agent' | 'guess';
@@ -44,6 +48,8 @@ export interface WalkHandlers {
 	finished?(state: WalkState): void | Promise<void>;
 	/** Called when the walkthrough is closed early. */
 	stopped?(state: WalkState): void;
+	/** Called after each answer (and its AI read), so nothing is lost if the window closes. */
+	answered?(state: WalkState): void;
 }
 
 const AMBER = 'rgba(226, 179, 64, 0.10)';
@@ -115,14 +121,32 @@ export class Walker implements vscode.Disposable {
 		return path.join(s.root, stop.file);
 	}
 
-	async start(root: string, walk: Walkthrough, handlers: WalkHandlers = {}): Promise<void> {
-		if (this.state) {
-			await this.stop();
+	/** A number that changes whenever a walkthrough starts or ends: a slow AI reply checks it before taking the screen over. */
+	generation = 0;
+
+	/** True if a check with answers still to give would be lost by starting something else; asks the person first. */
+	async mayReplace(): Promise<boolean> {
+		const s = this.state;
+		if (!s || s.walk.kind !== 'check' || !s.states.some((_st, i) => this.pending(s, i))) {
+			return true;
 		}
+		const choice = await vscode.window.showWarningMessage('End the understanding check?', { modal: true, detail: 'Questions you haven\'t answered yet will be saved as skipped. Your answers so far are kept.' }, 'End the Check');
+		return !!choice;
+	}
+
+	async start(root: string, walk: Walkthrough, handlers: WalkHandlers = {}): Promise<boolean> {
+		if (this.state) {
+			if (!await this.mayReplace()) {
+				return false;
+			}
+			await this.stop(true);
+		}
+		this.generation++;
 		await this.beforeStart();
 		this.state = { id: this.nextId++, root, walk, index: 0, states: walk.stops.map(() => ({ visited: false, revealed: false })), handlers, startedAt: Date.now() };
 		await vscode.commands.executeCommand('setContext', 'mentor.walking', true);
 		await this.show();
+		return true;
 	}
 
 	private pending(s: WalkState, index: number): boolean {
@@ -145,6 +169,11 @@ export class Walker implements vscode.Disposable {
 				doc = await vscode.workspace.openTextDocument(vscode.Uri.file(this.file(s, stop)));
 			} catch {
 				void vscode.window.showWarningMessage(`Mentor: ${stop.file} can't be opened, so this stop is skipped.`);
+				if (index < s.walk.stops.length - 1) {
+					s.index = index + 1;
+					this.drawing = false;
+					return this.show(focus);
+				}
 				return;
 			}
 			// Lines move while a walkthrough is open (the person may edit): find the stop again by its first line
@@ -222,7 +251,7 @@ export class Walker implements vscode.Disposable {
 
 	private callout(s: WalkState, stop: Stop, st: StopState, index: number, source: 'agent' | 'guess' | undefined) {
 		const where = { line: stop.start, endLine: stop.end };
-		const from = source === 'agent' ? 'from the agent\'s reasoning' : 'AI\'s best guess';
+		const from = source === 'agent' ? 'from the session that wrote it' : 'AI\'s best guess';
 		if (s.walk.kind === 'check') {
 			return st.extra ? { ...where, label: `A tour of this part · ${from}`, text: [st.extra.text, st.extra.reasoning?.why].filter(Boolean).join('\n\n') } : undefined;
 		}
@@ -247,16 +276,16 @@ export class Walker implements vscode.Disposable {
 				id, afterLine: stop.end, tone: 'check',
 				label: `Understanding check · question ${index + 1} of ${s.walk.stops.length}${st.neededTour ? ' · now in your own words' : ''}`,
 				title: q.text,
-				input: { placeholder: 'Your answer, in your own words', label: 'Your answer' },
+				input: { placeholder: 'Your answer, in your own words. Enter sends it (it is final); Shift+Enter for a new line.', label: 'Your answer' },
 				buttons: [
 					{ label: 'Submit Answer', command: 'mentor.walk.answer', args: [index], primary: true },
-					...(st.neededTour || !s.handlers.explain ? [] : [{ label: 'I\'m Not Sure, Show Me a Tour', command: 'mentor.walk.showMe', args: [index] }]),
+					...(st.neededTour || !s.handlers.explain ? [] : [{ label: st.explaining ? 'Preparing a Tour…' : 'I\'m Not Sure, Show Me a Tour', command: 'mentor.walk.showMe', args: [index] }]),
 					{ label: 'Skip', command: 'mentor.walk.skip', args: [index] },
 				],
 			} : {
 				id, afterLine: stop.end, tone: 'question',
 				label: 'Question before you go on', title: q.text,
-				input: { placeholder: 'Type your answer in your own words', label: 'Your answer' },
+				input: { placeholder: 'Type your answer in your own words. Enter sends it.', label: 'Your answer' },
 				buttons: [
 					{ label: 'Answer', command: 'mentor.walk.answer', args: [index], primary: true },
 					{ label: 'Show Me', command: 'mentor.walk.showMe', args: [index] },
@@ -294,6 +323,16 @@ export class Walker implements vscode.Disposable {
 		if (!s) {
 			return;
 		}
+		// Next with an answer typed but not sent: send it, rather than dropping it
+		if (this.pending(s, s.index)) {
+			const typed = await vscode.commands.executeCommand<string>('_mentor.typedText').then(t => t ?? '', () => '');
+			if (typed.trim()) {
+				await this.answer(s.index, typed);
+				if (this.state !== s) {
+					return;
+				}
+			}
+		}
 		if (s.index >= s.walk.stops.length - 1) {
 			await this.finish();
 		} else {
@@ -316,7 +355,11 @@ export class Walker implements vscode.Disposable {
 		await this.show();
 		const kind = s.walk.kind === 'check' ? 'check' as const : 'question' as const;
 		if (!st.reading) {
-			logEvents(s.root, [{ file: stop.file, kind }]);
+			if (!st.counted) {
+				st.counted = true;
+				logEvents(s.root, [{ file: stop.file, kind }]);
+			}
+			s.handlers.answered?.(s);
 			return;
 		}
 		const reading = this.readAnswer(s, index, stop, st, kind);
@@ -331,6 +374,7 @@ export class Walker implements vscode.Disposable {
 	}
 
 	private async readAnswer(s: WalkState, index: number, stop: Stop, st: StopState, kind: 'check' | 'question'): Promise<void> {
+		const given = st.answer;
 		// An AI's read of the answer: shown beside the person's words, never instead of them (decision 007)
 		let code = '';
 		try {
@@ -341,9 +385,18 @@ export class Walker implements vscode.Disposable {
 			// answered about a file that has gone: read the answer without the code
 		}
 		const reply = await this.ai.ask('', readAnswerPrompt(stop.question!.text, stop.question!.covers, st.answer ?? '', `${stop.file}\n${code}`), { root: s.root, quiet: true });
+		// The answer changed while Claude was reading it: this read is about the old one
+		if (st.answer !== given) {
+			return;
+		}
 		st.reading = false;
 		st.read = reply ? parseRead(reply) : undefined;
-		logEvents(s.root, [{ file: stop.file, kind, ok: st.read ? { well: 1, partly: 0.5, missed: 0 }[st.read.verdict] : undefined }]);
+		// Only the first answer to a question counts towards familiarity: a second try has seen "a good answer says"
+		if (!st.counted) {
+			st.counted = true;
+			logEvents(s.root, [{ file: stop.file, kind, ok: st.read ? { well: 1, partly: 0.5, missed: 0 }[st.read.verdict] : undefined }]);
+		}
+		s.handlers.answered?.(s);
 		if (this.state === s && s.index === index) {
 			await this.show(false);
 		} else {
@@ -363,11 +416,15 @@ export class Walker implements vscode.Disposable {
 			await this.show();
 			return;
 		}
-		if (st.neededTour || !s.handlers.explain) {
+		if (st.neededTour || st.explaining || !s.handlers.explain) {
 			return;
 		}
-		st.neededTour = true;
+		st.explaining = true;
+		await this.show(false);
 		const explained = await s.handlers.explain(s.walk.stops[index]);
+		st.explaining = false;
+		// A tour that never came (Claude failed, or was cancelled) isn't held against them: the button stays
+		st.neededTour = !!explained;
 		st.extra = explained?.stop;
 		st.extraSource = explained?.source;
 		if (this.state === s && s.index === index) {
@@ -381,7 +438,13 @@ export class Walker implements vscode.Disposable {
 			return;
 		}
 		s.states[index].skipped = true;
-		await this.next();
+		s.handlers.answered?.(s);
+		// Skipping the last question doesn't end a check: Finish does
+		if (index < s.walk.stops.length - 1) {
+			await this.goTo(index + 1);
+		} else {
+			await this.show();
+		}
 	}
 
 	private async retry(index: number): Promise<void> {
@@ -401,6 +464,7 @@ export class Walker implements vscode.Disposable {
 	private async clear(): Promise<WalkState | undefined> {
 		const s = this.state;
 		this.state = undefined;
+		this.generation++;
 		this.drawn = 0;
 		for (const e of vscode.window.visibleTextEditors) {
 			[this.dim, this.spot, this.added, this.name].forEach(d => e.setDecorations(d, []));
@@ -411,7 +475,11 @@ export class Walker implements vscode.Disposable {
 		return s;
 	}
 
-	async stop(): Promise<void> {
+	/** Ends the walkthrough. A check with questions still open asks first, unless `force`. */
+	async stop(force = false): Promise<void> {
+		if (!force && !await this.mayReplace()) {
+			return;
+		}
 		const s = await this.clear();
 		if (s) {
 			s.handlers.stopped?.(s);

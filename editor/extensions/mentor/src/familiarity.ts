@@ -51,7 +51,8 @@ export function fileScore(events: FamEvent[], now: number): FileScore {
 			shownPoints += weight(e, now);
 		}
 	}
-	const points = Math.min(FILE_CAP, Math.min(looked, 3) + shownPoints);
+	// Looking alone tops out below "getting there": that needs an answer or code written
+	const points = Math.min(FILE_CAP, Math.min(looked, 2) + shownPoints);
 	const shown = shownPoints >= 1.5;
 	const level: Level = points >= 6 && shown ? 3 : points >= 2.5 ? 2 : points >= 0.6 ? 1 : 0;
 	return { points, level, shown };
@@ -79,22 +80,27 @@ export function areaScore(files: string[], events: FamEvent[], now: number): Are
 		byFile.set(e.file, [...(byFile.get(e.file) ?? []), e]);
 	}
 	const scores = [...byFile.values()].map(es => fileScore(es, now));
-	const need = Math.max(1, Math.min(files.length, 4)); // knowing 4 files well is knowing the area
+	// Knowing an area means knowing a fair share of it: 4 files of a small folder, more of a big one
+	const need = Math.max(1, Math.min(files.length, Math.max(4, Math.ceil(files.length * 0.25))));
 	const fraction = Math.min(1, scores.map(s => s.points).sort((a, b) => b - a).slice(0, need).reduce((a, b) => a + b, 0) / (FILE_CAP * need) * 1.25);
 	const shown = scores.some(s => s.shown);
 	// Any file seen makes the area "seen it": one walkthrough stop there is a first visit
 	const level: Level = fraction >= 0.7 && shown ? 3 : fraction >= 0.3 ? 2 : fraction > 0 && scores.some(x => x.level >= 1) ? 1 : 0;
-	const answers = here.filter(e => e.kind === 'question' || e.kind === 'predict' || e.kind === 'check');
-	const right = answers.filter(e => (e.ok ?? 0) >= 1).length;
+	// Predictions are checked against a recording; free-text answers only have an AI's read: counted apart
+	const predictions = here.filter(e => e.kind === 'predict');
+	const right = predictions.filter(e => (e.ok ?? 0) >= 1).length;
+	const answers = here.filter(e => e.kind === 'question' || e.kind === 'check');
+	const readWell = answers.filter(e => (e.ok ?? 0) >= 1).length;
 	const tours = new Set(here.filter(e => e.kind === 'tour' || e.kind === 'trace').map(e => `${Math.floor(e.t / 600_000)}`)).size; // stops within 10 minutes are one tour
 	const wrote = here.filter(e => e.kind === 'wrote').length;
 	const lastVisit = here.length ? Math.max(...here.map(e => e.t)) : undefined;
 	const why = here.length ? [
 		tours ? `${tours} walkthrough${tours > 1 ? 's' : ''} here` : 'No walkthrough here yet',
-		answers.length ? `${right} of ${answers.length} answers right` : 'No questions answered here yet',
+		...(predictions.length ? [`${right} of ${predictions.length} predictions right`] : []),
+		answers.length ? `${answers.length} question${answers.length > 1 ? 's' : ''} answered; an AI read ${readWell} as explained well` : predictions.length ? '' : 'No questions answered here yet',
 		wrote ? `${wrote} function${wrote > 1 ? 's' : ''} written yourself` : 'No code written here yet',
 		`Last visit ${ago(lastVisit!, now)}`,
-	] : ['You have not been here yet'];
+	].filter(Boolean) : ['You have not been here yet'];
 	return { level, fraction, why, lastVisit };
 }
 
@@ -203,11 +209,17 @@ export function areasOf(files: string[], rootName = 'Top level'): Area[] {
 		const top = f.startsWith(prefix) && rest.includes('/') ? rest.split('/')[0] : '';
 		groups.set(top, [...(groups.get(top) ?? []), f]);
 	}
-	return [...groups.entries()].map(([folder, list]) => ({
+	const all = [...groups.entries()].map(([folder, list]) => ({
 		id: folder ? prefix + folder : '.',
 		name: folder ? title(folder) : rootName,
 		files: list.sort(),
-	})).sort((a, b) => b.files.length - a.files.length).slice(0, 14);
+	})).sort((a, b) => b.files.length - a.files.length);
+	// A map with more than 14 boxes is unreadable: the smallest folders share one, and nothing goes missing
+	if (all.length <= 14) {
+		return all;
+	}
+	const rest = all.slice(13);
+	return [...all.slice(0, 13), { id: '*other', name: `Other (${rest.length} folders)`, files: rest.flatMap(a => a.files).sort() }];
 }
 
 /** What a file imports, as written: './session', 'billing.checkout', '../auth/login'. */

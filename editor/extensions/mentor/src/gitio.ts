@@ -16,6 +16,8 @@ export function git(cwd: string, ...args: string[]): Promise<string | undefined>
 }
 
 const DIFF = ['--no-color', '--no-ext-diff', '--unified=3', '--no-renames'];
+/** Non-English file names as they are, not quoted and escaped. */
+const PLAIN = ['-c', 'core.quotepath=false'];
 
 export type Scope = 'working' | 'last' | 'branch';
 
@@ -28,7 +30,7 @@ export interface Changes {
 
 /** Files git doesn't track yet, as hunks of added lines. */
 async function untracked(root: string, top: string, firstId: number): Promise<Hunk[]> {
-	const listed = await git(root, 'ls-files', '--others', '--exclude-standard', '--full-name', '--', '.') ?? '';
+	const listed = await git(root, ...PLAIN, 'ls-files', '--others', '--exclude-standard', '--full-name', '--', '.') ?? '';
 	const hunks: Hunk[] = [];
 	for (const file of listed.split('\n').filter(Boolean).slice(0, 30)) {
 		try {
@@ -59,7 +61,7 @@ export async function changes(root: string, scope?: Scope): Promise<(Changes & {
 	}
 	const hasHead = !!(await git(root, 'rev-parse', '--verify', 'HEAD'));
 	const working = async (): Promise<Hunk[]> => {
-		const tracked = parseDiff(await git(root, 'diff', ...(hasHead ? ['HEAD'] : ['--cached']), ...DIFF) ?? '');
+		const tracked = parseDiff(await git(root, ...PLAIN, 'diff', ...(hasHead ? ['HEAD'] : ['--cached']), ...DIFF) ?? '');
 		return [...tracked, ...await untracked(root, top, tracked.length + 1)];
 	};
 	if (scope === 'branch' && hasHead) {
@@ -68,7 +70,7 @@ export async function changes(root: string, scope?: Scope): Promise<(Changes & {
 			const base = main !== current ? (await git(root, 'merge-base', 'HEAD', main))?.trim() : undefined;
 			const head = (await git(root, 'rev-parse', 'HEAD'))?.trim();
 			if (base && base !== head) {
-				const tracked = parseDiff(await git(root, 'diff', base, ...DIFF) ?? '');
+				const tracked = parseDiff(await git(root, ...PLAIN, 'diff', base, ...DIFF) ?? '');
 				const hunks = [...tracked, ...await untracked(root, top, tracked.length + 1)];
 				if (hunks.length) {
 					return { hunks, what: `this branch's changes since ${main.replace('origin/HEAD', 'the main branch')}`, scope: 'branch', top };
@@ -82,7 +84,7 @@ export async function changes(root: string, scope?: Scope): Promise<(Changes & {
 			return { hunks, what: 'your uncommitted changes', scope: 'working', top };
 		}
 	}
-	const hunks = parseDiff(await git(root, 'show', 'HEAD', '--format=', ...DIFF) ?? '');
+	const hunks = parseDiff(await git(root, ...PLAIN, 'show', 'HEAD', '--format=', ...DIFF) ?? '');
 	const subject = (await git(root, 'log', '-1', '--format=%s'))?.trim();
 	return { hunks, what: `the last commit${subject ? ` ("${subject.slice(0, 60)}")` : ''}`, scope: 'last', top };
 }

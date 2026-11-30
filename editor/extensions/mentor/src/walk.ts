@@ -151,7 +151,8 @@ export function snapStops(stops: Stop[], read: (file: string) => string[] | unde
 			continue;
 		}
 		let start = stop.start;
-		if (stop.anchor) {
+		// An anchor like "}" or "return None" matches too many lines to find a stop by
+		if (stop.anchor && squash(stop.anchor).replace(/[^\w]/g, '').length >= 6) {
 			const want = squash(stop.anchor);
 			const exact = lines.map((l, i) => squash(l) === want ? i + 1 : 0).filter(Boolean);
 			const loose = exact.length || want.length < 8 ? exact : lines.map((l, i) => squash(l).includes(want) || (squash(l).length >= 8 && want.includes(squash(l))) ? i + 1 : 0).filter(Boolean);
@@ -246,6 +247,7 @@ export function tracePrompt(name: string, file: string, line: number, level: str
 export const CHAT_WALKTHROUGH_RULE = [
 	'When the person asks to be walked through code, toured around, shown how something works across the code, or to trace a value, do not explain it in prose. Reply with one short sentence, then a walkthrough the editor will run as stops in the real code, in a fenced block that starts with ```walkthrough and holds one JSON object:',
 	`{"title": "at most 6 words", "stops": [${STOP_SHAPE}]}`,
+	'Keep the prose to one or two sentences and ask nothing in it: questions belong in the stops, where the code is on screen.',
 	'4 to 8 stops of 1 to 12 lines each, in the order things happen. Read the files and copy each "anchor" exactly. A stop may also have "question": {"text", "covers"} (ask about code they have already seen), "arrowTo": a line in the same file that the lines call, "highlight": a name to mark (for a trace), and "table": {"title", "header", "rows"}.',
 ].join('\n');
 

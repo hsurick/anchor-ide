@@ -87,16 +87,26 @@ export class FamiliarityMap implements vscode.FileDecorationProvider, vscode.Dis
 		const files = found.slice(0, LIMIT).map(u => path.relative(root, u.fsPath).split(path.sep).join('/')).filter(f => !/^\.\.(\/|$)/.test(f)).sort();
 		const areas = areasOf(files, path.basename(root));
 		const imports = new Map<string, string[]>();
-		for (const file of files.slice(0, 1500)) {
+		// Read without blocking the editor: a big project has thousands of files
+		const readHead = async (file: string) => {
+			const handle = await fs.promises.open(path.join(root, file), 'r');
 			try {
-				const fd = fs.openSync(path.join(root, file), 'r');
 				const buffer = Buffer.alloc(20_000);
-				const read = fs.readSync(fd, buffer, 0, buffer.length, 0);
-				fs.closeSync(fd);
-				imports.set(file, importsOf(buffer.subarray(0, read).toString('utf8'), file));
-			} catch {
-				// unreadable: it just has no edges
+				const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
+				return buffer.subarray(0, bytesRead).toString('utf8');
+			} finally {
+				await handle.close();
 			}
+		};
+		const list = files.slice(0, 1500);
+		for (let i = 0; i < list.length; i += 50) {
+			await Promise.all(list.slice(i, i + 50).map(async file => {
+				try {
+					imports.set(file, importsOf(await readHead(file), file));
+				} catch {
+					// unreadable: it just has no edges
+				}
+			}));
 		}
 		const edges = edgesOf(areas, imports);
 		const areaOf = new Map<string, Area>();
@@ -175,7 +185,7 @@ export class FamiliarityMap implements vscode.FileDecorationProvider, vscode.Dis
 				void this.model(base).then(model => {
 					const area = model.areas.find(a => a.id === m.area);
 					if (area) {
-						void vscode.commands.executeCommand('mentor.walkthrough', area.id === '.' ? `How the top-level files of this project work (${area.files.slice(0, 6).join(', ')})` : `How the ${area.name} area works (the ${area.id}/ folder): its main path, start to finish`);
+						void vscode.commands.executeCommand('mentor.walkthrough', area.id === '*other' ? `How these smaller parts of the project fit in: ${area.files.slice(0, 8).join(', ')}` : area.id === '.' ? `How the top-level files of this project work (${area.files.slice(0, 6).join(', ')})` : `How the ${area.name} area works (the ${area.id}/ folder): its main path, start to finish`);
 					}
 				});
 			} else if (m.type === 'check') {

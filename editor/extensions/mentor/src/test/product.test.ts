@@ -205,7 +205,7 @@ test('familiarity is earned by what was shown, never by looking alone, and it co
 		note: chatNote('Auth', 0).includes('new to you'),
 	}, {
 		nothing: 0,
-		twentyToursNeverGoGreen: 2,
+		twentyToursNeverGoGreen: 1, // looking alone stays at "seen it"
 		oneTour: 1,
 		shown: 3,
 		wrongAnswersCountALittle: 1,
@@ -213,7 +213,7 @@ test('familiarity is earned by what was shown, never by looking alone, and it co
 		areaAfterOneTour: 1,
 		areaStrong: 3,
 		areaStrongAYearLater: 0,
-		why: ['1 walkthrough here', '1 of 2 answers right', 'No code written here yet', 'Last visit 2 days ago'],
+		why: ['1 walkthrough here', '2 questions answered; an AI read 1 as explained well', 'No code written here yet', 'Last visit 2 days ago'],
 		recent: ['Auth: new to you → know it well'],
 		note: true,
 	});

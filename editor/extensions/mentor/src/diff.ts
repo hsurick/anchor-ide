@@ -289,6 +289,10 @@ export interface CheckRecord {
 	answers: CheckAnswer[];
 	/** Editor AI (chat, suggestions) was paused while answering. */
 	aiPaused: boolean;
+	/** Closed before the last question. */
+	endedEarly?: boolean;
+	/** Walkthroughs of these files earlier the same day. */
+	touredBefore?: boolean;
 }
 
 const weakness = (a: CheckAnswer) => a.skipped ? 4 : a.read?.verdict === 'missed' ? 3 : a.neededTour ? 2 : a.read?.verdict === 'partly' ? 1 : 0;
@@ -306,6 +310,8 @@ export function reviewerNote(r: CheckRecord): string {
 		`### Understanding check: ${r.title}`,
 		'',
 		`${r.author ? `${r.author} answered` : 'Answered'} ${answered.length} of ${r.answers.length} questions about this change in their own words${r.answers.some(a => a.read) ? `; an AI read ${well} of them as explained well without help` : ''}.`,
+		...(r.endedEarly ? ['**The check was ended before the last question.**'] : []),
+		...(r.touredBefore ? ['Before the check, the author took a walkthrough of some of these files the same day.'] : []),
 		weakest ? `**Start your review at \`${weakest.file}\` line ${weakest.line}:** ${weakest.skipped ? 'this question was skipped' : weakest.neededTour ? 'the author needed a tour to explain this part' : 'this answer was the weakest'}.` : '',
 		'',
 		...sorted.flatMap((a, i) => [

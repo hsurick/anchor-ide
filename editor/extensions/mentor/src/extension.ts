@@ -91,14 +91,16 @@ export function activate(context: vscode.ExtensionContext) {
 	});
 	let shownWalk = 0;
 	const familiarity = new FamiliarityMap(context, () => mentorAi.root(), () => askPanel.refresh());
-	const producers = new Producers(mentorAi, walker);
+	const producers = new Producers(mentorAi, walker, () => !!session || starting > settled, () => askPanel.stop());
 	// Ask is paused while predictions or an understanding check wait; files it changes in Build mode get a change tour and the replay offer
 	const askPanel = new AskPanel(context, mentorAi, {
 		locked: () => walker.checking() ? 'check' : session && unanswered(session) ? 'predict' : undefined,
 		// Only Python files have tests to replay; every edit gets a change tour from Ask's own button
 		onEdited: files => files.some(f => f.endsWith('.py')) ? void offerAfterAgentEdit(files.filter(f => f.endsWith('.py'))) : undefined,
 		familiarityOf: (root, file) => familiarity.familiarityOf(root, file),
-		startWalkthrough: (root, walk) => producers.startChecked(root, walk),
+		startWalkthrough: (root, walk, since) => producers.startChecked(root, walk, {}, since),
+		generation: () => walker.generation,
+		walking: () => walker.current()?.walk.title,
 	});
 	context.subscriptions.push(walker, familiarity, producers);
 	let panelState: PanelState = {};
@@ -426,12 +428,22 @@ export function activate(context: vscode.ExtensionContext) {
 	// `replayOnly` records without asking for predictions (used after an edit, when the person already knows the answers)
 	// A newer start wins: a recording that finishes after another replay began is dropped, not installed over it
 	let starting = 0;
+	/** The last recording that has finished: recording is running while `starting` is ahead of it. */
+	let settled = 0;
 	const start = async (uri: vscode.Uri, selector: string, replayOnly = false) => {
 		const token = ++starting;
 		await stop();
 		await walker.stop();
-		const recording = await recordTest(context, uri, selector);
+		if (walker.current()) {
+			return; // they chose to keep their understanding check
+		}
+		const recording = await recordTest(context, uri, selector).finally(() => settled = Math.max(settled, token));
 		if (!recording || token !== starting) {
+			return;
+		}
+		// A walkthrough started while the test was recording: the replay asked for first gives way
+		if (walker.current()) {
+			void vscode.window.showInformationMessage(`Mentor: the replay of ${selector} is ready, but a walkthrough is open. Replay it again when you're done.`);
 			return;
 		}
 		const max = replayOnly ? 0 : vscode.workspace.getConfiguration('mentor', uri).get<number>('questionsPerSession', 5);

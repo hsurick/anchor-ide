@@ -13,7 +13,7 @@ import { Scope, changes, git, loadWrites, outside, relativeTo } from './gitio';
 import { MentorAi } from './mentorAi';
 import { postMarkdown } from './share';
 import { Stop, Walkthrough, familiarityNote, functionRange, parseWalkthrough, snapStops, tourPrompt, tracePrompt } from './walk';
-import { WalkState, Walker } from './walkthrough';
+import { WalkHandlers, WalkState, Walker } from './walkthrough';
 
 const rel = relativeTo;
 
@@ -28,7 +28,7 @@ export class Producers implements vscode.Disposable {
 	/** Lines changed since the last commit, per file, for the "why was this changed?" hover. */
 	private readonly changedCache = new Map<string, { version: number; at: number; hunks: Hunk[] }>();
 
-	constructor(private readonly ai: MentorAi, private readonly walker: Walker) {
+	constructor(private readonly ai: MentorAi, private readonly walker: Walker, /** A test replay is running or recording. */ private readonly busy: () => boolean = () => false, /** Stops an Ask turn in progress. */ private readonly stopAsk: () => void = () => undefined) {
 		this.compareItem.text = '$(diff) Compare with the Original';
 		this.compareItem.command = 'mentor.exercise.compare';
 		this.compareItem.tooltip = 'Mentor: show your version next to the original function';
@@ -59,7 +59,11 @@ export class Producers implements vscode.Disposable {
 	}
 
 	/** Checks a model's walkthrough against the files and starts it. Says so when nothing in it matched the code. */
-	async startChecked(root: string, walk: Walkthrough | undefined, handlers = {}): Promise<boolean> {
+	/**
+	 * `since` is the walker's generation when the request was made: if something else has started or ended
+	 * since (a slow reply can take minutes), the walkthrough is offered instead of taking the screen over.
+	 */
+	async startChecked(root: string, walk: Walkthrough | undefined, handlers: WalkHandlers = {}, since?: number): Promise<boolean> {
 		if (!walk) {
 			void vscode.window.showWarningMessage('Mentor: Claude\'s reply wasn\'t a walkthrough the editor could read. Try asking again.');
 			return false;
@@ -79,7 +83,14 @@ export class Producers implements vscode.Disposable {
 			return false;
 		}
 		const exercise = walk.exercise && fs.existsSync(path.join(root, walk.exercise.file)) && !outside(rel(root, path.join(root, walk.exercise.file))) ? walk.exercise : undefined;
-		await this.walker.start(root, { ...walk, stops, exercise }, handlers);
+		const ready = { ...walk, stops, exercise };
+		if (since !== undefined && (this.walker.generation !== since || this.walker.checking() || this.busy())) {
+			void vscode.window.showInformationMessage(`Mentor: the walkthrough "${walk.title}" is ready.`, 'Start It').then(choice => choice ? this.walker.start(root, ready, handlers) : undefined);
+			return false;
+		}
+		if (!await this.walker.start(root, ready, handlers)) {
+			return false;
+		}
 		if (dropped) {
 			void vscode.window.showInformationMessage(`Mentor: ${dropped} stop${dropped === 1 ? '' : 's'} pointed at lines that aren't in the code and ${dropped === 1 ? 'was' : 'were'} left out.`);
 		}
@@ -104,9 +115,10 @@ export class Producers implements vscode.Disposable {
 		if (!ask?.trim() || !await this.ai.allowed() || !root) {
 			return;
 		}
+		const since = this.walker.generation;
 		const reply = await this.ai.ask('Mentor: reading the code and planning a walkthrough…', tourPrompt(ask.trim().slice(0, 300), this.ai.level(), this.familiarity(root, file)), { root });
 		if (reply) {
-			await this.startChecked(root, parseWalkthrough(reply, 'tour'));
+			await this.startChecked(root, parseWalkthrough(reply, 'tour'), {}, since);
 		}
 	}
 
@@ -123,6 +135,7 @@ export class Producers implements vscode.Disposable {
 		if (!await this.ai.allowed()) {
 			return;
 		}
+		const since = this.walker.generation;
 		const reply = await this.ai.ask(`Mentor: tracing ${name}…`, tracePrompt(name, file, range.start.line + 1, this.ai.level()), { root });
 		const python = editor.document.languageId === 'python';
 		if (reply) {
@@ -137,7 +150,7 @@ export class Producers implements vscode.Disposable {
 						}
 					});
 				},
-			});
+			}, since);
 		}
 	}
 
@@ -157,9 +170,13 @@ export class Producers implements vscode.Disposable {
 	 * The agent session that wrote most of these changes, if we know of one. The edit hook knows only the file,
 	 * so its notes count only for edits made since the last commit; Build mode's notes know the exact text.
 	 */
-	private async writer(root: string, hunks: Hunk[], preferred?: string): Promise<string | undefined> {
+	private async trustedWrites(root: string) {
 		const committed = Number((await git(root, 'log', '-1', '--format=%ct'))?.trim()) * 1000 || 0;
-		const writes = loadWrites(root).filter(w => w.text !== undefined || w.time > committed);
+		return loadWrites(root).filter(w => w.text !== undefined || w.time > committed);
+	}
+
+	private async writer(root: string, hunks: Hunk[], preferred?: string): Promise<string | undefined> {
+		const writes = await this.trustedWrites(root);
 		const counts = new Map<string, number>();
 		for (const h of hunks) {
 			const session = writerOf(h, writes, f => path.resolve(root, f));
@@ -193,6 +210,9 @@ export class Producers implements vscode.Disposable {
 		if (!root || !await this.ai.allowed()) {
 			return;
 		}
+		// The editor and the disk must agree: the change tour reads git, which reads the disk
+		await vscode.workspace.saveAll(false);
+		const since = this.walker.generation;
 		const found = await this.changesIn(root, opts.scope);
 		if (!found) {
 			return;
@@ -205,9 +225,24 @@ export class Producers implements vscode.Disposable {
 		}
 		const { text, sent } = hunksForPrompt(hunks);
 		const level = this.ai.level();
-		const answer = await this.askAboutChange(root, `Mentor: sorting ${found.what} by intent…`, await this.writer(root, hunks, opts.session), fromAgent => groupPrompt(text, level, fromAgent, hunks.length, sent));
+		const session = await this.writer(root, hunks, opts.session);
+		const answer = await this.askAboutChange(root, `Mentor: sorting ${found.what} by intent…`, session, fromAgent => groupPrompt(text, level, fromAgent, hunks.length, sent));
 		if (answer) {
-			await this.startChecked(root, changeTour(answer.reply, hunks.slice(0, sent), answer.source));
+			const tour = changeTour(answer.reply, hunks.slice(0, sent), answer.source);
+			// "From the agent's reasoning" only on the places that session wrote; the rest are its reading of them
+			if (tour && answer.source === 'agent') {
+				const writes = await this.trustedWrites(root);
+				for (const stop of tour.stops) {
+					const hunk = hunks.find(h => h.file === stop.file && h.start === stop.start);
+					if (stop.reasoning && (!hunk || writerOf(hunk, writes.filter(w => w.session === session), f => path.resolve(root, f)) !== session)) {
+						stop.source = 'guess';
+					}
+				}
+				tour.source = tour.stops.some(s => s.source === 'agent') ? 'agent' : 'guess';
+			}
+			if (await this.startChecked(root, tour, {}, since) && sent < hunks.length) {
+				void vscode.window.showInformationMessage(`Mentor: this tour shows ${sent} of ${hunks.length} changed places; the change is too big for one tour. Commit part of it and tour the rest.`);
+			}
 		}
 	}
 
@@ -218,10 +253,9 @@ export class Producers implements vscode.Disposable {
 			return cached.hunks;
 		}
 		const dir = path.dirname(key);
-		let hunks = doc.isDirty ? [] : parseDiff(await git(dir, 'diff', 'HEAD', '--no-color', '--no-ext-diff', '--unified=3', '--', key) ?? '');
-		if (!hunks.length && !doc.isDirty) {
-			hunks = parseDiff(await git(dir, 'show', 'HEAD', '--format=', '--no-color', '--no-ext-diff', '--unified=3', '--', key) ?? '');
-		}
+		// Uncommitted changes only: falling back to the last commit made every line of a new project "recently changed"
+		const tracked = doc.isDirty ? '' : await git(dir, 'ls-files', '--error-unmatch', '--', key);
+		const hunks = doc.isDirty || tracked === undefined ? [] : parseDiff(await git(dir, '-c', 'core.quotepath=false', 'diff', 'HEAD', '--no-color', '--no-ext-diff', '--unified=3', '--', key) ?? '');
 		this.changedCache.set(key, { version: doc.version, at: Date.now(), hunks });
 		return hunks;
 	}
@@ -255,7 +289,7 @@ export class Producers implements vscode.Disposable {
 		const hunks = await this.hunksOf(doc);
 		const found = hunks.find(h => h.added.some(([a, b]) => line! >= a && line! <= b)) ?? hunks.find(h => line! >= h.start - 3 && line! <= h.end + 3);
 		if (!found) {
-			void vscode.window.showInformationMessage('Mentor: this line hasn\'t changed in your uncommitted work or in the last commit, so there is no change to explain here.');
+			void vscode.window.showInformationMessage('Mentor: this line isn\'t part of your uncommitted changes, so there is no change to explain here. (A change tour can cover the last commit: "Mentor: Tour My Changes".)');
 			return;
 		}
 		if (!await this.ai.allowed()) {
@@ -279,7 +313,7 @@ export class Producers implements vscode.Disposable {
 			answer = reply ? { reply, source: 'guess' } : undefined;
 			stop = answer && whyStop(answer.reply, hunk);
 		}
-		return answer && stop ? { stop, source: answer.source } : undefined;
+		return answer && stop ? { stop: { ...stop, source: answer.source }, source: answer.source } : undefined;
 	}
 
 	/** Before a pull request: 3 to 5 questions about your own change, answered in your own words, and a note for the reviewer. */
@@ -297,6 +331,7 @@ export class Producers implements vscode.Disposable {
 			return;
 		}
 		const { text, sent } = hunksForPrompt(found.hunks);
+		const since = this.walker.generation;
 		const reply = await this.ai.ask(`Mentor: writing questions about ${found.what}…`, checkPrompt(text, this.ai.level(), found.hunks.length, sent), { root });
 		const walk = reply ? checkStops(reply, found.hunks) : undefined;
 		if (reply && !walk) {
@@ -307,36 +342,45 @@ export class Producers implements vscode.Disposable {
 			return;
 		}
 		const startedAt = new Date().toISOString();
+		const name = startedAt.replace(/[:.]/g, '-');
+		const [author, branch, commit] = await Promise.all([git(root, 'config', 'user.name'), git(root, 'rev-parse', '--abbrev-ref', 'HEAD'), git(root, 'rev-parse', '--short', 'HEAD')]);
+		// Tours of these files earlier today: the note says so, since they help answer
+		const files = [...new Set(found.hunks.map(h => h.file))];
+		const today = Date.now() - 12 * 3600_000;
+		const toured = loadEvents(root).some(e => e.t > today && files.includes(e.file) && (e.kind === 'tour' || e.kind === 'trace'));
+		const recordOf = (s: WalkState, early?: boolean): CheckRecord => ({
+			kind: 'check', title: s.walk.title, startedAt,
+			author: author?.trim() || undefined, branch: branch?.trim() || undefined, commit: commit?.trim() || undefined,
+			files, aiPaused: true, endedEarly: early || undefined, touredBefore: toured || undefined,
+			answers: s.walk.stops.map((stop, i) => ({
+				question: stop.question!.text, file: stop.file, line: stop.start,
+				answer: s.states[i].answer ?? '', read: s.states[i].read,
+				neededTour: s.states[i].neededTour || undefined,
+				skipped: s.states[i].answer === undefined || undefined,
+			})),
+		});
+		// Saved after every answer, so closing the window loses nothing
+		const save = (record: CheckRecord): string | undefined => {
+			try {
+				const folder = privateFolder(root, 'checks');
+				writePrivate(path.join(folder, `${name}.json`), JSON.stringify(record, null, 2) + '\n');
+				const noteFile = path.join(folder, `${name}.md`);
+				writePrivate(noteFile, reviewerNote(record) + '\n');
+				return noteFile;
+			} catch (err) {
+				void vscode.window.showWarningMessage(`Mentor: the check wasn't saved (${err instanceof Error ? err.message : err}). You can still copy the note.`);
+				return undefined;
+			}
+		};
 		const finish = async (s: WalkState, early: boolean) => {
 			if (!s.states.some(st => st.answer !== undefined)) {
 				return; // nothing answered: nothing to keep
 			}
 			await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: 'Mentor: waiting for the AI\'s read of your last answers…' }, () => this.walker.settled());
-			const [author, branch, commit] = await Promise.all([git(root, 'config', 'user.name'), git(root, 'rev-parse', '--abbrev-ref', 'HEAD'), git(root, 'rev-parse', '--short', 'HEAD')]);
-			const record: CheckRecord = {
-				kind: 'check', title: s.walk.title, startedAt,
-				author: author?.trim() || undefined, branch: branch?.trim() || undefined, commit: commit?.trim() || undefined,
-				files: [...new Set(found.hunks.map(h => h.file))],
-				aiPaused: true,
-				answers: s.walk.stops.map((stop, i) => ({
-					question: stop.question!.text, file: stop.file, line: stop.start,
-					answer: s.states[i].answer ?? '', read: s.states[i].read,
-					neededTour: s.states[i].neededTour || undefined,
-					skipped: s.states[i].answer === undefined || undefined,
-				})),
-			};
+			const record = recordOf(s, early);
 			const markdown = reviewerNote(record);
 			this.lastCheck = { root, markdown, record };
-			let noteFile: string | undefined;
-			try {
-				const folder = privateFolder(root, 'checks');
-				const name = startedAt.replace(/[:.]/g, '-');
-				writePrivate(path.join(folder, `${name}.json`), JSON.stringify(record, null, 2) + '\n');
-				noteFile = path.join(folder, `${name}.md`);
-				writePrivate(noteFile, markdown + '\n');
-			} catch (err) {
-				void vscode.window.showWarningMessage(`Mentor: the check wasn't saved (${err instanceof Error ? err.message : err}). You can still copy the note.`);
-			}
+			const noteFile = save(record);
 			if (noteFile) {
 				await vscode.commands.executeCommand('markdown.showPreview', vscode.Uri.file(noteFile)).then(undefined, () => vscode.window.showTextDocument(vscode.Uri.file(noteFile!)));
 			}
@@ -344,14 +388,17 @@ export class Producers implements vscode.Disposable {
 			void vscode.window.showInformationMessage(`Understanding check ${early ? 'stopped early' : 'done'}: the reviewer note is ready. It stays on this machine until you share it.`, 'Copy the Note', 'Post to Pull Request')
 				.then(choice => choice ? this.shareCheck(choice === 'Post to Pull Request') : undefined);
 		};
+		// The answers must be the person's own: an Ask reply still streaming is stopped
+		this.stopAsk();
 		await this.startChecked(root, walk, {
+			answered: (s: WalkState) => void save(recordOf(s)),
 			explain: async (stop: Stop) => {
 				const hunk = found.hunks.find(h => h.file === stop.file && stop.start >= h.start && stop.start <= h.end) ?? found.hunks.find(h => h.file === stop.file);
 				return hunk ? this.explain(root, hunk, hunksForPrompt([hunk]).text) : undefined;
 			},
 			finished: (s: WalkState) => finish(s, false),
 			stopped: (s: WalkState) => void finish(s, true),
-		});
+		}, since);
 	}
 
 	private async shareCheck(post: boolean): Promise<void> {
@@ -448,8 +495,12 @@ export class Producers implements vscode.Disposable {
 		const key = `/${Date.now()}/${path.basename(ex.file)}`;
 		this.originals.set(key, ex.original);
 		await vscode.commands.executeCommand('vscode.diff', ex.scratch, vscode.Uri.from({ scheme: 'mentor-original', path: key }), `${ex.name}: yours ↔ the original`, { preview: true });
-		// Writing it yourself is the strongest thing you can show
-		if (wrote >= 1) {
+		// Writing it yourself is the strongest thing you can show, so it counts only when it really is an attempt:
+		// a few lines, using a fair share of the names the original uses
+		const names = (text: string) => new Set(text.match(/[A-Za-z_]\w{2,}/g) ?? []);
+		const theirs = names(ex.original);
+		const shared = [...names(mine)].filter(n => theirs.has(n)).length;
+		if (wrote >= Math.min(2, ex.original.split('\n').filter(l => l.trim()).length - ex.given) && shared >= Math.min(4, theirs.size * 0.4)) {
 			logEvents(ex.root, [{ file: ex.file, kind: 'wrote' }]);
 			void vscode.commands.executeCommand('mentor.map.refresh');
 		}
