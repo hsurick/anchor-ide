@@ -82,7 +82,8 @@ export function areaScore(files: string[], events: FamEvent[], now: number): Are
 	const need = Math.max(1, Math.min(files.length, 4)); // knowing 4 files well is knowing the area
 	const fraction = Math.min(1, scores.map(s => s.points).sort((a, b) => b - a).slice(0, need).reduce((a, b) => a + b, 0) / (FILE_CAP * need) * 1.25);
 	const shown = scores.some(s => s.shown);
-	const level: Level = fraction >= 0.7 && shown ? 3 : fraction >= 0.3 ? 2 : fraction >= 0.06 ? 1 : 0;
+	// Any file seen makes the area "seen it": one walkthrough stop there is a first visit
+	const level: Level = fraction >= 0.7 && shown ? 3 : fraction >= 0.3 ? 2 : fraction > 0 && scores.some(x => x.level >= 1) ? 1 : 0;
 	const answers = here.filter(e => e.kind === 'question' || e.kind === 'predict' || e.kind === 'check');
 	const right = answers.filter(e => (e.ok ?? 0) >= 1).length;
 	const tours = new Set(here.filter(e => e.kind === 'tour' || e.kind === 'trace').map(e => `${Math.floor(e.t / 600_000)}`)).size; // stops within 10 minutes are one tour

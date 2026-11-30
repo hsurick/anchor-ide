@@ -218,8 +218,10 @@ export function checkStops(reply: string, hunks: Hunk[]): Walkthrough | undefine
 		}
 		const line = Number(q.line) >= h.start && Number(q.line) <= h.end ? Number(q.line) : h.start;
 		const run = h.added.find(([a, b]) => line >= a && line <= b) ?? [line, line];
+		// The lines the question is about: around its line, inside the changed run (a new file is one long run)
+		const start = Math.max(run[0], line - 2);
 		stops.push({
-			file: h.file, start: Math.max(h.start, run[0]), end: Math.min(run[1], run[0] + 11),
+			file: h.file, start, end: Math.min(run[1], Math.max(line, start) + 4),
 			title: question, text: '', added: h.added,
 			question: { text: question, covers: typeof q.covers === 'string' ? q.covers.trim().slice(0, 400) : undefined },
 		});

@@ -31,8 +31,14 @@
 	const W = 190, H = 96;
 
 	function canvas(d) {
-		const width = Math.max(640, Math.min(1500, 280 * Math.max(2, new Set(d.areas.map(a => a.x)).size))) * zoom;
-		const height = Math.max(440, 150 * Math.max(...Object.values(d.areas.reduce((m, a) => (m[a.x] = (m[a.x] || 0) + 1, m), {})), 3)) * zoom;
+		// Fits the space it has; zooming in (or many areas) makes it scroll
+		const scroll = document.querySelector('.scroll');
+		const roomW = Math.max(480, (scroll ? scroll.clientWidth : window.innerWidth - 340) - 36);
+		const roomH = Math.max(360, (scroll ? scroll.clientHeight : window.innerHeight - 120) - 24);
+		const columns = new Set(d.areas.map(a => a.x)).size;
+		const tallest = Math.max(...Object.values(d.areas.reduce((m, a) => (m[a.x] = (m[a.x] || 0) + 1, m), {})));
+		const width = Math.max(roomW, (W + 50) * columns) * zoom;
+		const height = Math.max(roomH, (H + 44) * (tallest + (d.areas.some(a => a.y > 0.85) ? 1 : 0))) * zoom;
 		const at = a => ({ x: 20 + a.x * (width - W - 40), y: 16 + a.y * (height - H - 32) });
 		const box = el('div', { class: 'canvas', style: { width: `${width}px`, height: `${height}px` } });
 		const lines = svg('svg', { class: 'edges', width, height, 'aria-hidden': 'true' });
@@ -110,6 +116,8 @@
 		if (focusLabel) { const b = [...document.querySelectorAll('button')].find(x => x.getAttribute('aria-label') === focusLabel); if (b) { b.focus(); } }
 	}
 
+	let resizeTimer;
+	window.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(render, 120); });
 	window.addEventListener('message', e => { if (e.data.type === 'map') { data = e.data; if (open && !data.areas.some(a => a.id === open)) { open = undefined; } render(); } });
 	send('ready');
 }());

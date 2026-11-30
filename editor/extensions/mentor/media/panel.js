@@ -134,7 +134,7 @@
 				'aria-label': `${check ? 'Question' : 'Stop'} ${i + 1}: ${stop.title}, ${stop.where}, ${state}${i === w.index ? ', on screen now' : ''}`,
 				'aria-current': i === w.index ? 'step' : undefined,
 				onclick: () => send('command', { command: 'mentor.walk.goTo', args: [i] }),
-			}, document.createTextNode(`${mark} ${stop.groupTitle ? '' : `${i + 1}. `}${stop.groupTitle ? stop.where : stop.title} `), el('span', { class: 'muted', text: stop.groupTitle ? (stop.neededTour ? 'needed a tour' : '') : stop.where })));
+			}, document.createTextNode(`${mark} ${stop.groupTitle ? '' : `${i + 1}. `}${(stop.groupTitle ? stop.where : stop.title).replace(/`/g, '')} `), el('span', { class: 'muted', text: stop.groupTitle ? (stop.neededTour ? 'needed a tour' : '') : stop.where })));
 		});
 		parts.push(...section(check ? 'Questions' : w.kind === 'change' ? 'Grouped diff' : 'Stops', list));
 		root.replaceChildren(...parts);
