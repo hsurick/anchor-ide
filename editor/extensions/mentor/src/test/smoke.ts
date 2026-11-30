@@ -364,6 +364,16 @@ export async function run(): Promise<void> {
 		await vscode.commands.executeCommand('mentor.exercise.compare');
 		product.realFileUntouched = fs.readFileSync(path.join(root, 'cart.py'), 'utf8') === before;
 		await vscode.commands.executeCommand('workbench.action.revertAndCloseActiveEditor').then(undefined, () => undefined);
+		// Pasting the original in shows nothing: no 'written yourself' on the map
+		const wroteEvents = () => fs.readFileSync(path.join(root, '.mentor', 'familiarity.jsonl'), 'utf8').trim().split('\n').filter(l => JSON.parse(l).kind === 'wrote').length;
+		const wroteBefore = wroteEvents();
+		await vscode.commands.executeCommand('mentor.exercise', path.join(root, 'cart.py'), 21);
+		await vscode.window.activeTextEditor!.edit(e => e.insert(new vscode.Position(vscode.window.activeTextEditor!.document.lineCount - 1, 0), '    best = None\n    for name, price, _ in items:\n        if best is None or price < best[1]:\n            best = (name, price)\n    return best[0] if best else None\n'));
+		await new Promise(r => setTimeout(r, 300));
+		await vscode.commands.executeCommand('mentor.exercise.compare');
+		product.pastedExercise = { typedCounted: wroteBefore, pastedCounted: wroteEvents() - wroteBefore };
+		await vscode.commands.executeCommand('workbench.action.revertAndCloseActiveEditor').then(undefined, () => undefined);
+		await vscode.commands.executeCommand('workbench.action.revertAndCloseActiveEditor').then(undefined, () => undefined);
 
 		// Bug hunt: a bug planted in a scratch copy; the editor checks the pick and the fix, and the real file stays as it is
 		const calcBefore = fs.readFileSync(path.join(root, 'calc.py'), 'utf8');
@@ -496,6 +506,7 @@ export async function run(): Promise<void> {
 				buildWrote: { wrote: true, files: ['shipping.py'] },
 				writesLogged: ['shipping.py'],
 				exercise: { tab: 'cheapest (yours).py', untitled: true, keepsSignature: true, hidesBody: true },
+				pastedExercise: { typedCounted: 0, pastedCounted: 0 },
 				bugHunt: { tab: 'running_total (bug hunt).py', planted: '    total = 1', wrongPick: [false, 1], rightPick: [true, 2], stillBrokenKeepsHunt: true, ended: undefined, logged: [['calc.py', 0.5]], realFileUntouched: true },
 				realFileUntouched: true,
 				calls: { all: true, noSettingsNoHooks: true, neverBash: true, editsOnlyOnce: 1, onlyThePlansFile: [['Write(shipping.py)']] },

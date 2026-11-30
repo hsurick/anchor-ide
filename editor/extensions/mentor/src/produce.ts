@@ -21,7 +21,7 @@ const rel = relativeTo;
 
 export class Producers implements vscode.Disposable {
 	private readonly subscriptions: vscode.Disposable[] = [];
-	private exerciseState?: { scratch: vscode.Uri; original: string; file: string; root: string; name: string; given: number };
+	private exerciseState?: { scratch: vscode.Uri; original: string; file: string; root: string; name: string; given: number; /** Characters that arrived in one go (a paste, a snippet), not typed; and how many the copy started with. */ bulk: number; start: number };
 	private readonly originals = new Map<string, string>();
 	private readonly compareItem = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 50);
 	private lastCheck?: { root: string; markdown: string; record: CheckRecord };
@@ -51,6 +51,13 @@ export class Producers implements vscode.Disposable {
 				if (doc.uri.toString() === this.exerciseState?.scratch.toString()) {
 					this.exerciseState = undefined;
 					this.compareItem.hide();
+				}
+			}),
+			// Code that arrives 30 or more characters at a time was pasted (or inserted by a tool), not written
+			vscode.workspace.onDidChangeTextDocument(e => {
+				const ex = this.exerciseState;
+				if (ex && e.document.uri.toString() === ex.scratch.toString()) {
+					ex.bulk += e.contentChanges.filter(c => c.text.replace(/\s/g, '').length >= 30).reduce((n, c) => n + c.text.replace(/\s/g, '').length, 0);
 				}
 			}),
 		);
@@ -476,6 +483,7 @@ export class Producers implements vscode.Disposable {
 		// A named scratch tab ("checkPassword (yours).ts"), never saved unless the person chooses to
 		const ext = path.extname(doc.uri.fsPath);
 		const scratchDoc = await vscode.workspace.openTextDocument(vscode.Uri.from({ scheme: 'untitled', path: `${fn} (yours)${ext}` }));
+		this.exerciseState = undefined;
 		const fill = new vscode.WorkspaceEdit();
 		fill.insert(scratchDoc.uri, new vscode.Position(0, 0), scratch);
 		await vscode.workspace.applyEdit(fill);
@@ -483,7 +491,7 @@ export class Producers implements vscode.Disposable {
 		const editor = await vscode.window.showTextDocument(scratchDoc, { preview: false });
 		const at = scratch.split('\n').findIndex(l => l.includes('your code here'));
 		editor.selection = new vscode.Selection(at, inner.length, at, scratchDoc.lineAt(at).text.length);
-		this.exerciseState = { scratch: scratchDoc.uri, original: own.join('\n') + '\n', file: rel(root, doc.uri.fsPath), root, name: fn, given: scratch.split('\n').filter(l => l.trim() && !/^\s*(#|\/\/)/.test(l)).length };
+		this.exerciseState = { scratch: scratchDoc.uri, original: own.join('\n') + '\n', file: rel(root, doc.uri.fsPath), root, name: fn, given: scratch.split('\n').filter(l => l.trim() && !/^\s*(#|\/\/)/.test(l)).length, bulk: 0, start: scratch.replace(/\s/g, '').length };
 		this.compareItem.show();
 		void vscode.window.showInformationMessage(`Write ${fn} yourself, then compare it with the original.`, 'Compare with the Original').then(c => c ? this.compare() : undefined);
 	}
@@ -504,7 +512,16 @@ export class Producers implements vscode.Disposable {
 		const names = (text: string) => new Set(text.match(/[A-Za-z_]\w{2,}/g) ?? []);
 		const theirs = names(ex.original);
 		const shared = [...names(mine)].filter(n => theirs.has(n)).length;
-		if (wrote >= Math.min(2, ex.original.split('\n').filter(l => l.trim()).length - ex.given) && shared >= Math.min(4, theirs.size * 0.4)) {
+		// ...and was typed: most of it pasted in (from the real file, say) shows nothing about what they know
+		const added = Math.max(1, mine.replace(/\s/g, '').length - ex.start);
+		// The original copied in, line for line, also shows nothing (whatever way it arrived)
+		const squashLines = (t: string) => t.split('\n').map(l => l.replace(/\s+/g, ' ').trim()).filter(l => l && !/^(#|\/\/)/.test(l));
+		const body = squashLines(ex.original).slice(ex.given);
+		const copied = body.length >= 2 && body.every(l => squashLines(mine).includes(l));
+		const pastedMost = copied || (ex.bulk >= 30 && ex.bulk >= added * 0.5);
+		if (pastedMost) {
+			void vscode.window.showInformationMessage(`Most of your ${ex.name} was pasted in, so it doesn't count on the map as written yourself. Try typing it.`);
+		} else if (wrote >= Math.min(2, ex.original.split('\n').filter(l => l.trim()).length - ex.given) && shared >= Math.min(4, theirs.size * 0.4)) {
 			logEvents(ex.root, [{ file: ex.file, kind: 'wrote' }]);
 			void vscode.commands.executeCommand('mentor.map.refresh');
 		}
