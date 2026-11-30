@@ -108,10 +108,18 @@ export class Producers implements vscode.Disposable {
 
 	/** What the person already knows here, for "explain the new, ask about the known". */
 	private familiarity(root: string, file?: string): string {
-		const events = loadEvents(root);
-		const known = [...new Set(events.filter(e => (e.ok ?? 0) >= 1 || e.kind === 'tour').map(e => e.file))];
-		const fresh = file ? areaScore([file], events, Date.now()).level === 0 && !known.some(k => path.dirname(k) === path.dirname(file)) : known.length === 0;
-		return familiarityNote(known, fresh);
+		const known = this.knownFiles(root);
+		return familiarityNote(known, file ? this.isNew(root, file) : known.length === 0);
+	}
+
+	/** Files the person has shown they know: answered well, or toured. */
+	private knownFiles(root: string): string[] {
+		return [...new Set(loadEvents(root).filter(e => (e.ok ?? 0) >= 1 || e.kind === 'tour').map(e => e.file))];
+	}
+
+	/** New to them: nothing earned on the file, and nothing known in its folder. */
+	private isNew(root: string, file: string): boolean {
+		return areaScore([file], loadEvents(root), Date.now()).level === 0 && !this.knownFiles(root).some(k => path.dirname(k) === path.dirname(file));
 	}
 
 	async tour(ask?: string): Promise<void> {
@@ -136,7 +144,7 @@ export class Producers implements vscode.Disposable {
 		const root = this.ai.root();
 		const active = vscode.window.activeTextEditor?.document;
 		const target = file ?? (active?.uri.scheme === 'file' ? active.uri.fsPath : undefined);
-		if (!root || !target || outside(rel(root, target))) {
+		if (!root || !target || outside(rel(root, target)) || !fs.statSync(target, { throwIfNoEntry: false })?.isFile()) {
 			void vscode.window.showInformationMessage('Mentor: open a file in this folder first, to be quizzed on it.');
 			return;
 		}
@@ -144,9 +152,13 @@ export class Producers implements vscode.Disposable {
 			return;
 		}
 		const since = this.walker.generation;
-		const reply = await this.ai.ask(`Mentor: writing questions on ${path.basename(target)}…`, quizPrompt(rel(root, target), this.ai.level()), { root });
+		const quizzed = rel(root, target);
+		const reply = await this.ai.ask(`Mentor: writing questions on ${path.basename(target)}…`, quizPrompt(quizzed, this.ai.level()), { root });
+		const walk = reply ? parseWalkthrough(reply, 'tour') : undefined;
+		// A quiz is questions on this file: a stop without one, or in another file, is left out
+		const stops = walk?.stops.filter(stop => stop.question && stop.file === quizzed) ?? [];
 		if (reply) {
-			await this.startChecked(root, parseWalkthrough(reply, 'tour'), {}, since);
+			await this.startChecked(root, walk && stops.length ? { ...walk, stops } : undefined, {}, since);
 		}
 	}
 
@@ -154,11 +166,17 @@ export class Producers implements vscode.Disposable {
 	async offerResume(): Promise<void> {
 		const saved = this.walker.saved();
 		const root = this.ai.root();
-		if (!saved || !root || saved.root !== root || this.walker.current() || Date.now() - saved.savedAt > 14 * 86_400_000) {
+		if (!saved || !root || saved.root !== root || this.walker.current()) {
 			return;
 		}
-		// The code may have changed since: stops are found again, and one that no longer matches is left out
-		const snapped = snapStops(saved.walk.stops, projectLines(root));
+		if (Date.now() - saved.savedAt > 14 * 86_400_000 || saved.walk.stops.length < 2) {
+			this.walker.forget();
+			return;
+		}
+		// The code may have changed since: stops are found again, and one whose first line isn't what it was is left out
+		const read = projectLines(root);
+		const snapped = snapStops(saved.walk.stops, read);
+		snapped.stops = snapped.stops.filter(stop => read(stop.file)?.[stop.start - 1]?.trim() === stop.anchor?.trim() || !stop.anchor);
 		if (!snapped.stops.length) {
 			this.walker.forget();
 			return;
@@ -167,9 +185,11 @@ export class Producers implements vscode.Disposable {
 		const at = same ? saved.index : 0;
 		const choice = await vscode.window.showInformationMessage(`Pick up the walkthrough "${saved.walk.title}" where you left it (stop ${at + 1} of ${snapped.stops.length})?`, 'Continue', 'Not Now');
 		if (choice !== 'Continue') {
-			if (choice === 'Not Now') {
-				this.walker.forget();
-			}
+			this.walker.forget();
+			return;
+		}
+		// A replay or another walkthrough may have started while the offer waited: it stays saved for next time
+		if (this.busy() || this.walker.current()) {
 			return;
 		}
 		await this.walker.resume({ ...saved, walk: { ...saved.walk, stops: snapped.stops }, index: at, states: same ? saved.states : snapped.stops.map(() => ({ visited: false, revealed: false })) });
@@ -280,8 +300,9 @@ export class Producers implements vscode.Disposable {
 		const level = this.ai.level();
 		const session = await this.writer(root, hunks, opts.session);
 		// New to them when none of the changed files' areas has been earned yet
-		const events = loadEvents(root);
-		const fresh = [...new Set(hunks.map(h => h.file))].every(f => areaScore([f], events, Date.now()).level === 0);
+		// New to them when most changed files are new (by the same rule tours use: the file and its folder unknown)
+		const changed = [...new Set(hunks.map(h => h.file))];
+		const fresh = changed.filter(f => this.isNew(root, f)).length * 2 > changed.length;
 		const answer = await this.askAboutChange(root, `Mentor: sorting ${found.what} by intent…`, session, fromAgent => groupPrompt(text, level, fromAgent, hunks.length, sent, fresh));
 		if (answer) {
 			const tour = changeTour(answer.reply, hunks.slice(0, sent), answer.source);

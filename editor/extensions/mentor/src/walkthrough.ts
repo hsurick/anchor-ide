@@ -166,7 +166,9 @@ export class Walker implements vscode.Disposable {
 		}
 		this.generation++;
 		await this.beforeStart();
-		this.state = { id: this.nextId++, root: saved.root, walk: saved.walk, index: Math.min(saved.index, saved.walk.stops.length - 1), states: saved.states, handlers: {}, startedAt: Date.now() };
+		// An answer whose AI read never arrived (the window closed first) is asked again: it was never counted
+		const states = saved.states.map(st => st.answer !== undefined && !st.read && !st.counted ? { ...st, answer: undefined, revealed: false } : st);
+		this.state = { id: this.nextId++, root: saved.root, walk: saved.walk, index: Math.min(saved.index, saved.walk.stops.length - 1), states, handlers: {}, startedAt: Date.now() };
 		await vscode.commands.executeCommand('setContext', 'mentor.walking', true);
 		await this.show();
 		return true;
@@ -228,7 +230,6 @@ export class Walker implements vscode.Disposable {
 		if (!s) {
 			return;
 		}
-		this.persist(s);
 		const index = s.index;
 		const st = s.states[index];
 		let stop = s.walk.stops[index];
@@ -316,6 +317,9 @@ export class Walker implements vscode.Disposable {
 			}
 		} finally {
 			this.drawing = false;
+			if (this.state === s) {
+				this.persist(s);
+			}
 			this.onChange();
 		}
 	}
@@ -485,6 +489,9 @@ export class Walker implements vscode.Disposable {
 		if (this.state === s && s.index === index) {
 			await this.show(false);
 		} else {
+			if (this.state === s) {
+				this.persist(s);
+			}
 			this.onChange();
 		}
 	}
