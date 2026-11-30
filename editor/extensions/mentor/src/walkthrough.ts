@@ -431,12 +431,14 @@ export class Walker implements vscode.Disposable {
 		const answered = s.states.filter(st => st.answer !== undefined);
 		const well = answered.filter(st => st.read?.verdict === 'well').length;
 		const summary = asked ? ` You answered ${answered.length} of ${asked} question${asked > 1 ? 's' : ''}${answered.some(st => st.read) ? `; an AI read ${well} as explained well` : ''}.` : '';
-		const choice = await vscode.window.showInformationMessage(`Walkthrough finished: ${s.walk.title}.${summary}`, ...(s.walk.exercise ? ['Write a Function Yourself'] : []), 'Open the Map');
-		if (choice === 'Open the Map') {
-			await vscode.commands.executeCommand('mentor.map');
-		} else if (choice) {
-			await vscode.commands.executeCommand('mentor.exercise', path.join(s.root, s.walk.exercise!.file), s.walk.exercise!.line);
-		}
+		// Not awaited: finishing is done; the message only offers what to do next
+		void vscode.window.showInformationMessage(`Walkthrough finished: ${s.walk.title}.${summary}`, ...(s.walk.exercise ? ['Write a Function Yourself'] : []), 'Open the Map').then(choice => {
+			if (choice === 'Open the Map') {
+				void vscode.commands.executeCommand('mentor.map');
+			} else if (choice) {
+				void vscode.commands.executeCommand('mentor.exercise', path.join(s.root, s.walk.exercise!.file), s.walk.exercise!.line);
+			}
+		});
 	}
 
 	/** What the Mentor side panel shows while a walkthrough runs. */

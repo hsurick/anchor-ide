@@ -255,6 +255,94 @@ export async function run(): Promise<void> {
 	}
 
 	console.log('mentor smoke result:', JSON.stringify(result)); // to update the expectations below
+	// 6. The Product doc's features, against a fake Claude Code (tools/fake-claude): offline and the same every run
+	if (process.env.MENTOR_FAKE_CLAUDE) {
+		const ai = vscode.workspace.getConfiguration('mentor.ai');
+		await ai.update('confirmBeforeSending', false, vscode.ConfigurationTarget.Global);
+		await ai.update('provider', 'claude', vscode.ConfigurationTarget.Global);
+		await vscode.commands.executeCommand('mentor.stop');
+		const sh = (...args: string[]) => execFileSync('git', args, { cwd: root, encoding: 'utf8' });
+		fs.rmSync(path.join(root, '.mentor'), { recursive: true, force: true });
+		sh('init', '-q');
+		sh('add', '-A');
+		sh('-c', 'user.name=Sam', '-c', 'user.email=sam@example.com', 'commit', '-q', '-m', 'start');
+		await vscode.window.showTextDocument(vscode.Uri.file(path.join(root, 'cart.py')));
+		const walk = () => api.walk();
+		const brief = () => {
+			const w = walk();
+			return w && { kind: w.kind, title: w.title, index: w.index, stops: w.stops.length, waiting: w.waiting, drawn: w.drawn > 0, source: w.source };
+		};
+		const product: Record<string, unknown> = {};
+
+		// Codebase tour: stops checked against the files (the made-up one is dropped), drawn in the code
+		await vscode.commands.executeCommand('mentor.walkthrough', 'How the cart adds up');
+		product.tour = brief();
+		product.secondStopAsksFirst = (await vscode.commands.executeCommand('mentor.walk.next'), brief());
+		product.askLockedDuringTour = api.ask().locked ?? 'open';
+		await vscode.commands.executeCommand('mentor.walk.answer', 1, 'it gets the discount');
+		product.answered = (({ waiting, stops }) => ({ waiting, verdict: stops[1].verdict }))(walk());
+		await vscode.commands.executeCommand('mentor.walk.next');
+		await vscode.commands.executeCommand('mentor.walk.next'); // past the last stop: finished
+		product.finished = walk() ?? 'closed';
+		const events = fs.readFileSync(path.join(root, '.mentor', 'familiarity.jsonl'), 'utf8').trim().split('\n').map(l => JSON.parse(l)).map(e => `${e.file}:${e.kind}${e.ok !== undefined ? `:${e.ok}` : ''}`);
+		product.familiarity = events;
+		const map = await api.map(root);
+		product.map = { areas: map.areas.map((a: { name: string; label: string }) => `${a.name}: ${a.label}`), cart: map.areas[0].files.find((f: { path: string }) => f.path === 'cart.py').level };
+
+		// Trace from the cursor
+		const cart = vscode.window.activeTextEditor!;
+		cart.selection = new vscode.Selection(10, 5, 10, 5);
+		await vscode.commands.executeCommand('mentor.trace');
+		product.trace = brief();
+		await vscode.commands.executeCommand('mentor.walk.stop');
+
+		// A change: change tour, then the understanding check and its reviewer note
+		fs.appendFileSync(path.join(root, 'cart.py'), '\n\ndef is_free(name):\n    return name == "pen"\n');
+		await vscode.commands.executeCommand('mentor.changeTour');
+		product.changeTour = brief();
+		await vscode.commands.executeCommand('mentor.walk.stop');
+		await vscode.commands.executeCommand('mentor.check');
+		product.check = brief();
+		product.askLockedDuringCheck = api.ask().locked;
+		await vscode.commands.executeCommand('mentor.walk.answer', 0, 'So only pens are free.');
+		await vscode.commands.executeCommand('mentor.walk.next');
+		await vscode.commands.executeCommand('mentor.walk.next'); // the second is left unanswered: skipped in the note
+		const note = fs.readFileSync(api.lastNote(), 'utf8');
+		product.note = note.split('\n').filter(l => /^(\*\*|>|AI's read|Answered|Sam answered|Rick)/.test(l) || /answered \d of/.test(l)).map(l => l.replace(/^.* answered/, 'X answered'));
+
+		// Ask starts a walkthrough; Build writes only after approval, then tours what it wrote
+		await api.sendToAsk('Walk me through the cart');
+		product.chatWalkthrough = brief();
+		await vscode.commands.executeCommand('mentor.walk.stop');
+		api.askMode('build');
+		await api.sendToAsk('Add shipping');
+		product.buildCheckpoint = { checkpoint: api.ask().checkpoint, wrote: fs.existsSync(path.join(root, 'shipping.py')) };
+		await api.sendToAsk('Approved. Write the code for this step.', true);
+		product.buildWrote = { wrote: fs.existsSync(path.join(root, 'shipping.py')), files: api.ask().messages.at(-1).files };
+		const writes = fs.readFileSync(path.join(root, '.mentor', 'agent-writes.jsonl'), 'utf8').trim().split('\n').map(l => JSON.parse(l).file);
+		product.writesLogged = writes;
+		api.askMode('ask');
+
+		// Write a function yourself: a scratch copy, the real file untouched
+		const before = fs.readFileSync(path.join(root, 'cart.py'), 'utf8');
+		await vscode.commands.executeCommand('mentor.exercise', path.join(root, 'cart.py'), 21);
+		product.exercise = { tab: path.basename(vscode.window.activeTextEditor!.document.uri.path), untitled: vscode.window.activeTextEditor!.document.isUntitled, keepsSignature: vscode.window.activeTextEditor!.document.getText().includes('def cheapest(items):'), hidesBody: !vscode.window.activeTextEditor!.document.getText().includes('best = None') };
+		await vscode.window.activeTextEditor!.edit(e => e.insert(new vscode.Position(vscode.window.activeTextEditor!.document.lineCount - 1, 0), '    return min(items)[0]\n'));
+		await vscode.commands.executeCommand('mentor.exercise.compare');
+		product.realFileUntouched = fs.readFileSync(path.join(root, 'cart.py'), 'utf8') === before;
+		await vscode.commands.executeCommand('workbench.action.revertAndCloseActiveEditor').then(undefined, () => undefined);
+
+		// Every Claude Code call was locked down
+		const calls = fs.readFileSync(process.env.FAKE_CLAUDE_LOG!, 'utf8').trim().split('\n').map(l => JSON.parse(l).args as string[]);
+		product.calls = {
+			all: calls.length > 8,
+			noSettingsNoHooks: calls.every(a => a[a.indexOf('--setting-sources') + 1] === '' && a.includes('--strict-mcp-config') && a.includes('{"disableAllHooks":true}')),
+			neverBash: calls.every(a => a.slice(a.indexOf('--disallowedTools')).includes('Bash')),
+			editsOnlyOnce: calls.filter(a => a.includes('acceptEdits')).length,
+		};
+		result.product = product;
+	}
+
 	assert.deepStrictEqual(result, {
 		appName: 'Code Mentor',
 		store: 'https://open-vsx.org/vscode/gallery',
@@ -316,6 +404,37 @@ export async function run(): Promise<void> {
 		recordAgain: { comparison: 'add() now returns 2 (it returned 1 before).', at: '4:add:2', panel: 'add() now returns 2 (it returned 1 before).' },
 		aiOff: { during: { record: true, setting: false }, after: undefined, file: false },
 		agent: { noticed: ['calc.py'], sessionStartsIn: 'test_running_total' },
+		...(process.env.MENTOR_FAKE_CLAUDE ? {
+			product: {
+				tour: { kind: 'tour', title: 'How the cart adds up', index: 0, stops: 3, waiting: false, drawn: true, source: undefined },
+				secondStopAsksFirst: { kind: 'tour', title: 'How the cart adds up', index: 1, stops: 3, waiting: true, drawn: true, source: undefined },
+				askLockedDuringTour: 'open',
+				answered: { waiting: false, verdict: 'well' },
+				finished: 'closed',
+				familiarity: ['cart.py:tour', 'cart.py:question:1', 'cart.py:tour'],
+				map: { areas: ['sample: Seen it'], cart: 2 }, // one file of four known: the folder is only "seen it"
+				trace: { kind: 'trace', title: 'Where total comes from', index: 0, stops: 2, waiting: false, drawn: true, source: undefined },
+				changeTour: { kind: 'change', title: 'A free-pen rule', index: 0, stops: 1, waiting: true, drawn: true, source: undefined }, // the reasoning (and its label) shows once the question is answered
+				check: { kind: 'check', title: 'A free-pen rule', index: 0, stops: 2, waiting: true, drawn: true, source: undefined },
+				askLockedDuringCheck: 'check',
+				note: [
+					'X answered 1 of 2 questions about this change in their own words; an AI read 1 of them as explained well without help.',
+					'**Start your review at `cart.py` line 26:** this question was skipped.',
+					'**1. How would you test it?** (`cart.py` line 26)',
+					'**Skipped**',
+					'**2. Why is this check needed?** (`cart.py` line 26)',
+					'> So only pens are free.',
+					"AI's read: **Explained well** (Says the main point.)",
+				],
+				chatWalkthrough: { kind: 'tour', title: 'Cart from chat', index: 0, stops: 2, waiting: false, drawn: true, source: undefined },
+				buildCheckpoint: { checkpoint: 'implementation', wrote: false },
+				buildWrote: { wrote: true, files: ['shipping.py'] },
+				writesLogged: ['shipping.py'],
+				exercise: { tab: 'cheapest (yours).py', untitled: true, keepsSignature: true, hidesBody: true },
+				realFileUntouched: true,
+				calls: { all: true, noSettingsNoHooks: true, neverBash: true, editsOnlyOnce: 1 },
+			},
+		} : {}),
 		...(process.env.MENTOR_SMOKE_ONLINE ? { online: { hint: true, hintKeepsTheAnswer: true, why: true, whyKeepsTheFuture: true, tourAddedMoments: true, failureExplained: true, setupPython: { ready: true, usesVenv: true } } } : {}),
 		saved: {
 			test: 'test_calc.py::test_running_total', questions: 5, answered: 5, correct: 4, skipped: 0,

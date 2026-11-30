@@ -892,6 +892,8 @@ export function activate(context: vscode.ExtensionContext) {
 		walk: () => walker.panelState() && { ...walker.panelState()!, drawn: walker.drawn },
 		ask: () => askPanel.state(),
 		sendToAsk: (text: string, write?: boolean) => askPanel.send(text, write),
+		askMode: (mode: 'ask' | 'build') => askPanel.setMode(mode),
+		lastNote: () => producers.lastNoteFile,
 		map: (root: string) => familiarity.data(root),
 		lastAgentEdits: () => lastAgentEdits,
 		panel: () => panelState,

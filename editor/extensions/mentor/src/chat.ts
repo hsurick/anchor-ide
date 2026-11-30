@@ -135,6 +135,12 @@ export class AskPanel implements vscode.WebviewViewProvider {
 		this.schedulePost();
 	}
 
+	/** For tests: Ask or Build, as the mode buttons do. */
+	setMode(mode: Mode): void {
+		this.saved.mode = mode;
+		this.save();
+	}
+
 	/** Takes the "Ask is pointing here" marks away, when a walkthrough takes the code over. */
 	clearPointers(): void {
 		this.pointers = [];

@@ -1,0 +1,68 @@
+#!/usr/bin/env node
+// A stand-in for Claude Code in tests: answers Code Mentor's prompts with canned replies in Claude Code's
+// stream-json format, offline and the same every time. Every call's arguments are appended to $FAKE_CLAUDE_LOG.
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const args = process.argv.slice(2);
+const arg = flag => { const i = args.indexOf(flag); return i >= 0 ? args[i + 1] : undefined; };
+let prompt = '';
+process.stdin.on('data', d => prompt += d);
+process.stdin.on('end', () => {
+	const session = arg('--fork-session') !== undefined || args.includes('--fork-session') ? crypto.randomUUID() : arg('--resume') ?? arg('--session-id') ?? crypto.randomUUID();
+	if (process.env.FAKE_CLAUDE_LOG) {
+		fs.appendFileSync(process.env.FAKE_CLAUDE_LOG, JSON.stringify({ args, prompt: prompt.slice(0, 300) }) + '\n');
+	}
+	const system = arg('--append-system-prompt') ?? '';
+	const out = [];
+	const emit = o => out.push(JSON.stringify(o));
+	emit({ type: 'system', subtype: 'init', session_id: session });
+	const say = text => {
+		for (const piece of text.match(/[\s\S]{1,40}/g) ?? []) {
+			emit({ type: 'stream_event', event: { type: 'content_block_delta', delta: { type: 'text_delta', text: piece } } });
+		}
+		return text;
+	};
+	const tool = (name, input) => emit({ type: 'assistant', message: { content: [{ type: 'tool_use', name, input }] } });
+	const hunks = [...prompt.matchAll(/### H(\d+) (\S+) lines (\d+)-(\d+)/g)].map(m => ({ id: Number(m[1]), file: m[2], start: Number(m[3]), end: Number(m[4]) }));
+	const cartWalk = {
+		title: 'How the cart adds up',
+		stops: [
+			{ file: 'cart.py', start: 10, end: 11, anchor: 'def cart_total(items, coupon=None):', title: 'The total starts at zero', text: 'cart_total adds up every line of the cart. **total** starts at 0.' },
+			{ file: 'cart.py', start: 12, end: 15, anchor: '    for name, price, quantity in items:', title: 'One line at a time', text: 'Each line is price times quantity; a coupon can discount one item.', question: { text: 'What happens to a line whose name matches the coupon?', covers: 'It gets apply_discount.' }, arrowTo: 4, table: { title: 'Two lines', header: ['name', 'line'], rows: [['apple', '2.0'], ['pear', '1.5']] } },
+			{ file: 'cart.py', start: 4, end: 7, anchor: 'def apply_discount(price, percent):', title: 'The discount', text: 'Checks the percent, then takes it off.', highlight: 'percent' },
+			{ file: 'test_cart.py', start: 1, anchor: 'NOT A REAL LINE', title: 'Made up', text: 'A stop that points at nothing: it must be dropped.' },
+		],
+		exercise: { file: 'cart.py', line: 20 },
+	};
+	let text;
+	if (/Make a guided walkthrough/.test(prompt)) {
+		tool('Read', { file_path: path.resolve('cart.py') });
+		text = say(JSON.stringify(cartWalk));
+	} else if (/^Trace `/.test(prompt)) {
+		text = say(JSON.stringify({ title: 'Where total comes from', stops: [{ file: 'cart.py', start: 11, anchor: '    total = 0', title: 'It starts here', text: 'total starts at 0.', highlight: 'total' }, { file: 'cart.py', start: 16, anchor: '        total += line', title: 'Each line adds to it', text: 'Each pass adds the line.', highlight: 'total' }] }));
+	} else if (/Sort it into a few groups/.test(prompt)) {
+		const fromAgent = /You wrote these changes/.test(prompt);
+		text = say(JSON.stringify({ title: 'A free-pen rule', groups: [{ title: 'Pens are free', hunks: hunks.map(h => h.id), text: 'Makes pens cost nothing.', why: fromAgent ? 'I wrote this because you asked for free pens.' : 'This looks like a promotion.', options: [{ name: 'A price rule', chosen: true }, { name: 'A coupon', note: 'needs a code' }], practice: 'Keep rules in one place.', needed: 'Yes.', question: { text: 'Which items get the rule?', covers: 'Only pens.' } }] }));
+	} else if (/Write questions that show whether they understand/.test(prompt)) {
+		const h = hunks[0];
+		text = say(JSON.stringify({ title: 'A free-pen rule', questions: [{ hunk: h.id, line: h.start, text: 'Why is this check needed?', covers: 'So only pens are free.' }, { hunk: h.id, line: h.start, text: 'How would you test it?', covers: 'A cart with a pen.' }] }));
+	} else if (/Give your read of the answer/.test(prompt)) {
+		text = say(JSON.stringify({ verdict: /don't know/i.test(prompt) ? 'missed' : 'well', why: 'Says the main point.' }));
+	} else if (/real reasoning from then|best reading of why/.test(prompt)) {
+		text = say(JSON.stringify({ title: 'Why pens are free', text: 'Makes pens cost nothing.', why: /You wrote this change/.test(prompt) ? 'I wrote this because you asked.' : 'This looks like a promotion.' }));
+	} else if (/Code Mentor/.test(system) && /Approved/.test(prompt) && args.includes('acceptEdits')) {
+		const content = 'def shipping(total):\n    return 0 if total >= 50 else 5\n';
+		fs.writeFileSync(path.resolve('shipping.py'), content);
+		tool('Write', { file_path: path.resolve('shipping.py'), content });
+		text = say('**✦ Implementation report**\n\nAdded `shipping` in [[shipping.py:1-2]].');
+	} else if (/Code Mentor/.test(system) && /Build mode follows VibeWise/.test(system)) {
+		text = say('---\n**✦ Implementation checkpoint: add shipping.py**\n\nI will add `shipping(total)` to shipping.py.');
+	} else if (/Code Mentor/.test(system) && /walk me through/i.test(prompt)) {
+		text = say('Here is a walkthrough in the code.\n```walkthrough\n' + JSON.stringify({ title: 'Cart from chat', stops: cartWalk.stops.slice(0, 2) }) + '\n```');
+	} else {
+		text = say('`cart_total` adds up the cart at [[cart.py:10-17]].');
+	}
+	emit({ type: 'result', subtype: 'success', is_error: false, result: text, session_id: session, permission_denials: [] });
+	process.stdout.write(out.join('\n') + '\n');
+});

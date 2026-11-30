@@ -23,6 +23,8 @@ export class Producers implements vscode.Disposable {
 	private readonly originals = new Map<string, string>();
 	private readonly compareItem = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 50);
 	private lastCheck?: { root: string; markdown: string; record: CheckRecord };
+	/** For tests: where the last reviewer note was saved. */
+	lastNoteFile?: string;
 	/** Lines changed since the last commit, per file, for the "why was this changed?" hover. */
 	private readonly changedCache = new Map<string, { version: number; at: number; hunks: Hunk[] }>();
 
@@ -127,12 +129,13 @@ export class Producers implements vscode.Disposable {
 			await this.startChecked(root, parseWalkthrough(reply, 'trace'), {
 				// Real values need a run: for Python, a test replay shows them
 				finished: async (s: WalkState) => {
-					const choice = await vscode.window.showInformationMessage(`Trace finished: ${s.walk.title}.`, ...(python ? ['See Real Values in a Test Replay'] : []), 'Open the Map');
-					if (choice === 'Open the Map') {
-						await vscode.commands.executeCommand('mentor.map');
-					} else if (choice) {
-						await vscode.commands.executeCommand('mentor.sessionForFile', editor.document.uri.fsPath);
-					}
+					void vscode.window.showInformationMessage(`Trace finished: ${s.walk.title}.`, ...(python ? ['See Real Values in a Test Replay'] : []), 'Open the Map').then(choice => {
+						if (choice === 'Open the Map') {
+							void vscode.commands.executeCommand('mentor.map');
+						} else if (choice) {
+							void vscode.commands.executeCommand('mentor.sessionForFile', editor.document.uri.fsPath);
+						}
+					});
 				},
 			});
 		}
@@ -333,10 +336,9 @@ export class Producers implements vscode.Disposable {
 			if (noteFile) {
 				await vscode.commands.executeCommand('markdown.showPreview', vscode.Uri.file(noteFile)).then(undefined, () => vscode.window.showTextDocument(vscode.Uri.file(noteFile!)));
 			}
-			const choice = await vscode.window.showInformationMessage(`Understanding check ${early ? 'stopped early' : 'done'}: the reviewer note is ready. It stays on this machine until you share it.`, 'Copy the Note', 'Post to Pull Request');
-			if (choice) {
-				await this.shareCheck(choice === 'Post to Pull Request');
-			}
+			this.lastNoteFile = noteFile;
+			void vscode.window.showInformationMessage(`Understanding check ${early ? 'stopped early' : 'done'}: the reviewer note is ready. It stays on this machine until you share it.`, 'Copy the Note', 'Post to Pull Request')
+				.then(choice => choice ? this.shareCheck(choice === 'Post to Pull Request') : undefined);
 		};
 		await this.startChecked(root, walk, {
 			explain: async (stop: Stop) => {

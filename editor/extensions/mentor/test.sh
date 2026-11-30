@@ -15,6 +15,8 @@ T=$PWD/.build/mt; rm -rf "$T"
 ADDON=$E
 if [ -n "${MENTOR_APP:-}" ]; then CODE=("$MENTOR_APP/Contents/MacOS/Code Mentor"); ADDON="$MENTOR_APP/Contents/Resources/app/extensions/mentor"; export MENTOR_SMOKE_PYTHON="$E/.venv/bin/python"; else CODE=(./scripts/code.sh); fi
 export MENTOR_SMOKE_USER_DATA="$T/ud"
+# Offline, Claude Code is a fake that gives canned answers (tools/fake-claude); MENTOR_SMOKE_ONLINE uses the real one
+if [ -z "${MENTOR_SMOKE_ONLINE:-}" ]; then export PATH="$E/tools/fake-claude:$PATH" MENTOR_FAKE_CLAUDE=1 FAKE_CLAUDE_LOG="$T/fake-claude.log"; fi
 SAMPLE=$T/sample; mkdir -p "$T"; cp -R "$E/sample" "$SAMPLE" 2>/dev/null || mkdir -p "$SAMPLE"
 "${CODE[@]}" --extensionDevelopmentPath="$ADDON" --extensionTestsPath="$E/out/test/smoke.js" \
 	--user-data-dir="$T/ud" --extensions-dir="$T/ed" --disable-workspace-trust "$SAMPLE" "$@" > "$T/log.txt" 2>&1 || { grep -A30 -E "AssertionError|Error:" "$T/log.txt" | grep -v "^\[" | head -60; echo "smoke test FAILED, full log: $T/log.txt"; exit 1; }
