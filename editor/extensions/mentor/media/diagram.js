@@ -233,7 +233,7 @@
 				el('span', { class: 'dg-kind' }, KIND[view.kind] || 'Diagram'),
 				el('span', { class: 'dg-title', text: view.title }),
 				view.frames.some(f => f.move) ? el('button', { class: 'icon dg-guess', 'data-key': `${id}:guess`, 'aria-pressed': String(predict), title: 'Guess first: before each arrow is drawn, click where you think it goes', onclick: e => { predict = !predict; e.currentTarget.setAttribute('aria-pressed', String(predict)); e.currentTarget.textContent = predict ? 'Guessing: On' : 'Guess First'; } }, predict ? 'Guessing: On' : 'Guess First') : undefined,
-				opts.onOpen ? el('button', { class: 'icon dg-open', 'data-key': `${id}:open`, title: 'Open bigger, beside the code', 'aria-label': 'Open the diagram bigger, beside the code', onclick: () => opts.onOpen(step) }, '⤢') : undefined),
+				opts.onOpen ? el('button', { class: 'icon dg-open', 'data-key': `${id}:open`, title: 'Open bigger, beside the code', 'aria-label': 'Open the diagram bigger, beside the code', onclick: () => opts.onOpen(step, predict) }, '⤢') : undefined),
 			el('div', { class: 'dg-pic' }, pic),
 			text,
 			view.frames.length > 1 ? el('div', { class: 'dg-nav' }, back, dots, next) : undefined,

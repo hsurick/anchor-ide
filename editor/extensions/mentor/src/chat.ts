@@ -154,7 +154,7 @@ export class AskPanel implements vscode.WebviewViewProvider {
 <link rel="stylesheet" href="${css}">
 <link rel="stylesheet" href="${diagramCss}">
 </head><body><div id="root"></div><script nonce="${nonce}" src="${diagramJs}"></script><script nonce="${nonce}" src="${js}"></script></body></html>`;
-		view.webview.onDidReceiveMessage((m: { type: string; text?: string; file?: string; start?: number; end?: number; mode?: Mode; action?: string; command?: string; index?: number; args?: unknown[]; step?: number; id?: string }) => {
+		view.webview.onDidReceiveMessage((m: { type: string; predict?: boolean; text?: string; file?: string; start?: number; end?: number; mode?: Mode; action?: string; command?: string; index?: number; args?: unknown[]; step?: number; id?: string }) => {
 			switch (m.type) {
 				case 'ready': this.post(); break;
 				case 'send': if (m.text?.trim()) { void this.send(m.text.trim()); } break;
@@ -206,7 +206,8 @@ export class AskPanel implements vscode.WebviewViewProvider {
 				case 'diagramOpen': {
 					const diagram = this.diagramById(m.id);
 					if (diagram) {
-						this.openDiagram(diagram, typeof m.step === 'number' ? m.step : 0);
+						// The bigger view guesses if the card was guessing
+						this.openDiagram(diagram, typeof m.step === 'number' ? m.step : 0, m.predict === true);
 					}
 					break;
 				}
