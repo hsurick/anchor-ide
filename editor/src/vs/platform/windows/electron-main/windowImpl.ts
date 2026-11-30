@@ -71,10 +71,12 @@ interface ILoadOptions {
 }
 
 /**
- * Code Mentor: set by its test scripts (CODE_MENTOR_NO_FOCUS=1) so a window opened for a check shows without
- * taking focus from the app the person is using.
+ * Code Mentor: set by its test scripts (CODE_MENTOR_NO_FOCUS=1) for a window opened for a check. It never takes focus,
+ * and it is invisible and lets clicks through, so it doesn't cover what the person is doing (checks read it over the
+ * debugging port, which still renders and screenshots it). It keeps rendering at full speed while covered.
  */
-const noFocus = !!process.env['CODE_MENTOR_NO_FOCUS'];
+// Only for a launch a check drives (a debugging port or extension tests), so the variable can't change a normal start
+const noFocus = !!process.env['CODE_MENTOR_NO_FOCUS'] && process.argv.some(a => a.startsWith('--remote-debugging-port') || a.startsWith('--extensionTestsPath'));
 
 const enum ReadyState {
 
@@ -865,9 +867,14 @@ export class CodeWindow extends BaseWindow implements ICodeWindow {
 			// Create the browser window
 			mark('code/willCreateCodeBrowserWindow');
 			const showNow = options.show !== false;
-			this._win = new electron.BrowserWindow(noFocus ? { ...options, show: false } : options);
-			if (noFocus && showNow) {
-				this._win.showInactive();
+			this._win = new electron.BrowserWindow(noFocus ? { ...options, show: false, webPreferences: { ...options.webPreferences, backgroundThrottling: false } } : options);
+			if (noFocus) {
+				this._win.setOpacity(0);
+				this._win.setIgnoreMouseEvents(true);
+				electron.app.dock?.hide();
+				if (showNow) {
+					this._win.showInactive();
+				}
 			}
 			mark('code/didCreateCodeBrowserWindow');
 

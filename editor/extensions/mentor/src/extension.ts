@@ -268,7 +268,7 @@ export function activate(context: vscode.ExtensionContext) {
 			return;
 		}
 		const step = s.steps[s.index];
-		const editor = await vscode.window.showTextDocument(vscode.Uri.file(step.file), { preview: true, viewColumn: vscode.ViewColumn.One, preserveFocus: false });
+		const editor = await vscode.window.showTextDocument(vscode.Uri.file(asOpen(step.file)), { preview: true, viewColumn: vscode.ViewColumn.One, preserveFocus: false });
 		if (session !== s) {
 			return; // stopped while the file was opening
 		}
@@ -966,6 +966,20 @@ export function activate(context: vscode.ExtensionContext) {
 /** Windows paths ignore case: C:\\Work and c:\\work are the same folder. */
 function samePath(a: string, b: string): boolean {
 	return process.platform === 'win32' ? path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase() : a === b;
+}
+
+/**
+ * A recorded file (real path) as the workspace has it open: /tmp/x/a.py, not /private/tmp/x/a.py, so the replay uses
+ * the tab that is already open instead of a second one for the same file.
+ */
+function asOpen(file: string): string {
+	for (const folder of vscode.workspace.workspaceFolders ?? []) {
+		const open = folder.uri.fsPath, real = realPath(open);
+		if (real !== open && (file === real || file.startsWith(real + path.sep))) {
+			return open + file.slice(real.length);
+		}
+	}
+	return file;
 }
 
 /** The path with symlinks resolved, as the recorder writes them. */
