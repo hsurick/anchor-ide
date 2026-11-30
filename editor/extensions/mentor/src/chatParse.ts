@@ -148,11 +148,21 @@ export function commandWarning(command: string): string | undefined {
 	return undefined;
 }
 
-/** The checkpoint an answer ends on, from VibeWise's headings: "✦ Implementation checkpoint: ...". */
+/**
+ * The checkpoint an answer ends on: a heading line "**✦ Implementation checkpoint: ...**" in its last section (after
+ * the last "---"). Not one quoted in a code block or a "> " quote, or mentioned in a sentence: an answer that talks
+ * about checkpoints, or quotes a file that has one, must never get an Approve button.
+ */
 export function checkpointOf(text: string): Checkpoint | undefined {
+	const lines = text.replace(/\r/g, '').replace(/^```[\s\S]*?^```/gm, '').split('\n').filter(l => !/^\s*>/.test(l));
+	// The last rule with something after it (a closing "---" at the very end doesn't start a section)
+	const rule = lines.map((l, i) => /^\s*(---|\*\*\*)\s*$/.test(l) && lines.slice(i + 1).some(x => x.trim())).lastIndexOf(true);
 	let last: Checkpoint | undefined;
-	for (const m of text.matchAll(/(?:✦\s*|\*\*|^#+\s*|^)(?<kind>Build|Design|Implementation) checkpoint\b/gim)) {
-		last = m.groups!.kind.toLowerCase() as Checkpoint; // headings only: "an implementation checkpoint" in a sentence doesn't count
+	for (const line of lines.slice(rule + 1)) {
+		const m = /^\s*(?:#+\s*)?(?:\*\*)?\s*✦\s*(?<kind>Build|Design|Implementation) checkpoint\b/i.exec(line);
+		if (m) {
+			last = m.groups!.kind.toLowerCase() as Checkpoint;
+		}
 	}
 	return last;
 }
@@ -174,12 +184,12 @@ export function systemPrompt(opts: { level: Level; askFirst: boolean; familiarit
 	lines.push(CHAT_WALKTHROUGH_RULE, CHAT_DIAGRAM_RULE);
 	lines.push(
 		'One chat, no modes. A question about code (what, how, why) gets an answer, never a change. When the person asks you to build, add, change or fix something, follow VibeWise ("You build. AI writes."): the person owns the design and you write the code they agreed to. If you can\'t tell whether they want a change, ask.',
-		'Invite their approach before offering one, and wait. Follow their reasoning, not a hidden plan of your own. Explain unfamiliar concepts with a "**Concept**" or "**Why this matters**" callout, then let them decide. Flag concrete errors and risks.',
-		'Use these checkpoints, each as its own section that starts with a line "---" and then a bold heading in exactly this form:',
+		'When building: invite their approach before offering one, and wait. Follow their reasoning, not a hidden plan of your own. Explain unfamiliar concepts with a "**Concept**" or "**Why this matters**" callout, then let them decide. Flag concrete errors and risks.',
+		'When building, use these checkpoints, each as its own section that starts with a line "---" and then a bold heading in exactly this form:',
 		'"**✦ Build checkpoint: <what to decide>**" asks how they would approach it.',
 		'"**✦ Design checkpoint: <summary>**" summarises the agreed design and tradeoffs, separating their decisions from details you propose; the editor shows Confirm and Discuss buttons.',
 		'"**✦ Implementation checkpoint: <summary>**" lists the exact files and changes you are ready to make; the editor shows Approve and Write and Discuss buttons.',
-		'End your message right after a checkpoint and wait.',
+		'End your message right after a checkpoint and wait. Never write a checkpoint heading when answering a question, and don\'t quote one.',
 		'Your Edit and Write tools are switched off on purpose until the person clicks Approve and Write on an Implementation checkpoint; on that turn they are switched on. So when you are ready to change code, never say you cannot edit and never ask them to paste code in: write the Implementation checkpoint (the exact files and changes), end your message, and wait. Even when they say "just do it" or "go straight to the implementation", that means: skip the earlier checkpoints and write the Implementation checkpoint now.',
 		'After writing code, give a short "**✦ Implementation report**": what changed, where, how the key code works, and why it fits the design. The editor then offers a change tour of what you wrote, so keep the report brief.',
 		'You cannot run commands. If the project has tests that cover this change, end the report with a line in exactly this form: "**✦ Run tests:** `<command>`", one command run from the project folder that runs just the relevant tests, with nothing chained or redirected (no ; && | >). The editor shows it to the person, who decides whether to run it, and the result comes back to you only if they ask. Otherwise say that no tests were run.',

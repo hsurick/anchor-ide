@@ -249,7 +249,7 @@ export function checkStops(reply: string, hunks: Hunk[]): Walkthrough | undefine
 }
 
 /** A record of who wrote what: one line per file an agent session changed. */
-export interface AgentWrite { file: string; session: string; time: number; /** The text it wrote, when known (Build mode). */ text?: string }
+export interface AgentWrite { file: string; session: string; time: number; /** The text it wrote, when known (an approved write). */ text?: string }
 
 /**
  * Which session wrote a changed place, if we can tell: the latest write to that file, and when the written

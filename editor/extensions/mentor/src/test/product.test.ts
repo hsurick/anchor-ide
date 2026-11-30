@@ -8,7 +8,7 @@ import { claudeArgs, projectNotes } from '../claude';
 import { fixState, parsePlant } from '../bugPlant';
 import { CheckRecord, changeTour, checkStops, hunksForPrompt, parseDiff, redactDiff, reviewerNote, whyStop, wholeFileHunk, writerOf } from '../diff';
 import { FamEvent, areaScore, areasOf, chatNote, edgesOf, fileScore, importsOf, layout, recentChanges, resolveImport, suggestNext } from '../familiarity';
-import { commandWarning, planFiles, testCommandOf, toolFlags, withPython } from '../chatParse';
+import { checkpointOf, commandWarning, planFiles, testCommandOf, toolFlags, withPython } from '../chatParse';
 import { diagramFromRun, layoutDiagram, parseDiagram, snapDiagram, withoutDiagrams, wrap } from '../diagram';
 import { functionRange, jsonIn, occurrences, parseRead, parseWalkthrough, snapCode, snapStops, trail, withoutWalkthrough } from '../walk';
 
@@ -301,6 +301,18 @@ test('The project\'s CLAUDE.md files reach Claude as text, never a file outside 
 		files: ['CLAUDE.md', '.claude/CLAUDE.md', '.claude/rules/a.md', '.claude/rules/b.md', '.claude/rules/c.md'], secret: false, text: true, none: '', nul: false, closes: 5, badName: false,
 	});
 	fs.rmSync(tmp, { recursive: true, force: true });
+});
+
+test('only a checkpoint heading that ends an answer gets buttons, not one quoted or mentioned', () => {
+	assert.deepStrictEqual([
+		checkpointOf('Plan below.\n\n---\n**✦ Implementation checkpoint: add tax**\n\nI will change `cart.py`.'),
+		checkpointOf('---\n**✦ Design checkpoint: tax rules**\n\nYour decisions…'),
+		checkpointOf('Next I would write an **Implementation checkpoint** listing the files.'),
+		checkpointOf('The prompt says:\n```\n**✦ Implementation checkpoint: <summary>**\n```\nThat is how Build works.'),
+		checkpointOf('> **✦ Implementation checkpoint: quoted from a file**\n\nThat line is from the README.'),
+		checkpointOf('---\n**✦ Implementation checkpoint: old**\n\nDone.\n\n---\nAnything else?'),
+		checkpointOf('---\n**✦ Implementation checkpoint: closing rule**\n\nI will change `a.py`.\n\n---\n'),
+	], ['implementation', 'design', undefined, undefined, undefined, undefined, 'implementation']);
 });
 
 test('a suggested test command is read from the report, and one that does more than run tests is flagged', () => {

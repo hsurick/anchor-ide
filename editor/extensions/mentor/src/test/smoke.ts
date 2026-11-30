@@ -342,7 +342,7 @@ export async function run(): Promise<void> {
 		product.blockDiagram = api.ask().messages.at(-1).diagrams.map((d: { title: string }) => d.title);
 		await api.sendToAsk('Add shipping');
 		product.buildCheckpoint = { checkpoint: api.ask().checkpoint, wrote: fs.existsSync(path.join(root, 'shipping.py')) };
-		await api.sendToAsk('Approved. Write the code for this step.', true);
+		await api.askCheckpoint('approve');
 		product.buildWrote = { wrote: fs.existsSync(path.join(root, 'shipping.py')), files: api.ask().messages.at(-1).files };
 		// The report suggests a test command; the editor runs it once, only when the person clicks Run
 		const suggested = api.ask().messages.at(-1).suggest;
@@ -353,7 +353,7 @@ export async function run(): Promise<void> {
 		product.writesLogged = writes;
 		// An approval of a plan that names no files writes nothing
 		await api.sendToAsk('Plan it, with no files named');
-		await api.sendToAsk('Approved. Write the code for this step.', true);
+		await api.askCheckpoint('approve');
 		product.approvedWithoutFiles = api.ask().messages.at(-1).error?.split('.')[0];
 
 		// Write a function yourself: a scratch copy, the real file untouched

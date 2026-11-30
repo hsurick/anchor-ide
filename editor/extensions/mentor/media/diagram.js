@@ -241,7 +241,13 @@
 				: view.kind === 'memory' ? el('p', { class: 'dg-note' }, 'The values are an example Claude picked to explain it, not from running your code.') : undefined].filter(Boolean));
 		show(false);
 		// Too wide for the chat: say it scrolls, once it is on the page and can be measured
-		requestAnimationFrame(() => { const area = box.querySelector('.dg-pic'); if (area && area.scrollWidth > area.clientWidth + 2) { area.after(el('p', { class: 'dg-note dg-wide' }, opts.onOpen ? 'Scroll sideways to see all of it, or open it bigger with ⤢.' : 'Scroll sideways to see all of it.')); } });
+		// (a few pixels too wide just squeezes to fit)
+		requestAnimationFrame(() => {
+			const area = box.querySelector('.dg-pic');
+			if (!area || area.scrollWidth <= area.clientWidth + 1) { return; }
+			if (area.scrollWidth - area.clientWidth <= 32) { pic.style.minWidth = `${area.clientWidth}px`; return; }
+			area.after(el('p', { class: 'dg-note dg-wide' }, opts.onOpen ? 'Scroll sideways to see all of it, or open it bigger with ⤢.' : 'Scroll sideways to see all of it.'));
+		});
 		return box;
 	}
 

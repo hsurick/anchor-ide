@@ -164,7 +164,7 @@ export class Producers implements vscode.Disposable {
 
 	/**
 	 * The agent session that wrote most of these changes, if we know of one. The edit hook knows only the file,
-	 * so its notes count only for edits made since the last commit; Build mode's notes know the exact text.
+	 * so its notes count only for edits made since the last commit; an approved write's notes know the exact text.
 	 */
 	private async trustedWrites(root: string) {
 		const committed = Number((await git(root, 'log', '-1', '--format=%ct'))?.trim()) * 1000 || 0;

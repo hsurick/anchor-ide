@@ -104,16 +104,15 @@ export class AskPanel implements vscode.WebviewViewProvider {
 	private pointRoot?: string;
 	/** Stops the test command that is running. */
 	private stopRun?: () => void;
-	/** The saved chat is from when there were modes: the next turn starts a new Claude session. */
-	private carryOver = false;
+	/** The turn running now may write (it was approved): the Building chip stays on while it does. */
+	private writing = false;
 	private diagramTool?: string;
 
 	constructor(private readonly context: vscode.ExtensionContext, private readonly ai: MentorAi, private readonly host: AskHost) {
 		this.saved = context.workspaceState.get<Saved>(SAVE_KEY) ?? { messages: [] };
 		// A chat from when there were Ask and Build modes: its Claude session acted in one of them, so the next turn
-		// starts a new one, with the recent chat carried over
+		// starts a new one, with the recent chat carried over (see send)
 		if (this.saved.lastMode || this.saved.mode) {
-			this.carryOver = !!this.saved.sessionId;
 			this.saved = { messages: this.saved.messages, root: this.saved.root };
 		}
 		// A run the editor was closed during ended with it
@@ -319,7 +318,7 @@ export class AskPanel implements vscode.WebviewViewProvider {
 			})),
 			busy,
 			locked: this.host.locked(),
-			building: !!this.lastCheckpoint(),
+			building: !!this.lastCheckpoint() || (busy && this.writing),
 			level: this.level(),
 			askFirst: this.askFirst(),
 			noFolder: !root,
@@ -348,7 +347,6 @@ export class AskPanel implements vscode.WebviewViewProvider {
 			this.diagramShown = undefined;
 		}
 		this.saved = { messages: [] };
-		this.carryOver = false;
 		this.pointers = [];
 		this.drawPointers();
 		this.save();
@@ -363,11 +361,14 @@ export class AskPanel implements vscode.WebviewViewProvider {
 		}
 	}
 
-	private async checkpointAction(action: string): Promise<void> {
+	/** A checkpoint button: only for the checkpoint the last answer really ends on. */
+	async checkpointAction(action: string): Promise<void> {
+		const waiting = this.lastCheckpoint();
 		switch (action) {
-			case 'confirm': return this.send('This approach makes sense to me; move to the next piece.');
-			case 'approve': return this.send('Approved. Write the code for this step.', true);
-			case 'skip': return this.send('Skip the checkpoints and implement it.', true);
+			case 'confirm': return waiting === 'design' ? this.send('This approach makes sense to me; move to the next piece.') : undefined;
+			case 'approve': return waiting === 'implementation' ? this.send('Approved. Write the code for this step.', true) : undefined;
+			// Skipping the checkpoints still writes only the files this plan names
+			case 'skip': return waiting === 'implementation' ? this.send('Approved. Write the code for this step, and skip the checkpoints for the rest of this task (I still approve each write).', true) : undefined;
 		}
 	}
 
@@ -454,23 +455,24 @@ export class AskPanel implements vscode.WebviewViewProvider {
 
 		// An approval covers the files its plan named, and Claude Code refuses edits anywhere else.
 		// "Skip checkpoints" has no plan: it may edit any file in the folder, and changed files are listed after.
-		const plan = write ? [...this.saved.messages].reverse().find(m => m.role === 'assistant' && m !== answer && !m.error && checkpointOf(shown(m.text)) === 'implementation')?.text : undefined;
+		// The plan is the answer the approval was given on: the one just before it, never an older one
+		const before = this.saved.messages[this.saved.messages.length - 3];
+		const plan = write && before?.role === 'assistant' && !before.error && checkpointOf(shown(before.text)) === 'implementation' ? before.text : undefined;
 		// A diagram's file names are for highlighting, not for permission to change them
-		const writeFiles = plan && text.startsWith('Approved') ? planFiles(shown(plan), f => fs.existsSync(path.join(root, f))) : undefined;
+		const writeFiles = plan ? planFiles(shown(plan), f => fs.existsSync(path.join(root, f))) : undefined;
 		// An approval is for the files the plan names: a plan that names none approves nothing (checked before anything about the session changes)
-		if (write && text.startsWith('Approved') && !writeFiles?.length) {
+		if (write && !writeFiles?.length) {
 			answer.error = 'The plan didn\'t name the files it would change, so nothing was sent to Claude or written. Ask Claude for an Implementation checkpoint that lists each file.';
 			this.save();
 			return;
 		}
 
-		// A chat saved from when there were two modes starts a new Claude session once, with the recent chat carried over
+		// No Claude session for a chat that has earlier messages (saved from when there were two modes, or its first turn
+		// failed): the new session gets the recent chat, and on an approval the whole plan it approves
 		let switched = '';
-		if (this.carryOver) {
-			this.carryOver = false;
-			this.saved.sessionId = undefined;
-			const recent = this.saved.messages.slice(0, -2).slice(-6).map(m => `${m.role === 'user' ? 'Them' : 'You'}: ${shown(m.text).replace(/\s+/g, ' ').slice(0, 600)}`).join('\n');
-			switched = recent ? `(Earlier in this chat:\n${recent})\n\n` : '';
+		if (!this.saved.sessionId && this.saved.messages.length > 2) {
+			const recent = this.saved.messages.slice(0, -2).slice(-6).map(m => `${m.role === 'user' ? 'Them' : 'You'}: ${m === before && plan ? shown(m.text).slice(0, 12_000) : shown(m.text).replace(/\s+/g, ' ').slice(0, 600)}`).join('\n');
+			switched = `(Earlier in this chat:\n${recent})\n\n`;
 		}
 		const resume = this.saved.sessionId;
 		this.stopped = false;
@@ -478,6 +480,7 @@ export class AskPanel implements vscode.WebviewViewProvider {
 		const edited = new Map<string, string>(); // absolute file -> the text written
 		let afterTool = false;
 		const since = this.host.generation();
+		this.writing = write;
 		const result = await runClaude({
 			cwd: root,
 			prompt: switched + contextNote(ctx) + text + (context ? `\n\n${context}` : ''),
@@ -532,6 +535,7 @@ export class AskPanel implements vscode.WebviewViewProvider {
 		});
 		this.child = undefined;
 		this.starting = false;
+		this.writing = false;
 		if (!answer.text.trim() && result.text) {
 			answer.text = result.text;
 		}

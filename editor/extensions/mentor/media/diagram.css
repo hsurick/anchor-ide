@@ -1,5 +1,5 @@
 /* Stepped diagrams, in the Ask chat and in the bigger view. Colors come from the theme. */
-.diagram-card { --dg-bg: var(--vscode-editorWidget-background, var(--vscode-editor-background)); border: 1px solid var(--vscode-widget-border, var(--vscode-panel-border)); border-radius: 8px; padding: 8px; margin: 8px -4px 0; background: var(--dg-bg); }
+.diagram-card { --dg-bg: var(--vscode-editorWidget-background, var(--vscode-editor-background)); border: 1px solid var(--vscode-widget-border, var(--vscode-panel-border)); border-radius: 8px; padding: 8px 6px; margin: 8px -8px 0; background: var(--dg-bg); }
 .diagram-card.big { --dg-bg: var(--vscode-editor-background); border: none; max-width: 980px; margin: 0 auto; padding: 16px 20px; }
 .dg-head { display: flex; align-items: center; gap: 6px 8px; margin-bottom: 6px; flex-wrap: wrap; }
 .dg-kind { font-size: 10px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; padding: 0 6px; border-radius: 8px; color: var(--vscode-charts-blue); background: color-mix(in srgb, var(--vscode-charts-blue) 15%, transparent); }

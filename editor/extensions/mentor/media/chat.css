@@ -24,8 +24,8 @@ button.icon:hover { color: var(--vscode-foreground); }
 .chip { font-size: 11px; padding: 1px 8px; border-radius: 10px; background: var(--vscode-badge-background); color: var(--vscode-badge-foreground); }
 button.chip.level { background: color-mix(in srgb, var(--vscode-editorWarning-foreground) 18%, transparent); color: var(--vscode-editorWarning-foreground); }
 
-.messages { flex: 1; overflow-y: auto; padding: 12px; }
-.msg { margin: 0 0 12px; padding: 8px 12px; border-radius: 8px; overflow-wrap: anywhere; }
+.messages { flex: 1; overflow-y: auto; padding: 10px 8px; }
+.msg { margin: 0 0 12px; padding: 8px 10px; border-radius: 8px; overflow-wrap: anywhere; }
 .msg.user { margin-left: 15%; background: var(--vscode-button-secondaryBackground); white-space: pre-wrap; }
 .msg.assistant { background: var(--vscode-editorWidget-background, var(--vscode-input-background)); }
 .msg p { margin: 0 0 6px; }

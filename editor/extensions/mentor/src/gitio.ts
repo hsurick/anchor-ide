@@ -93,7 +93,7 @@ export async function changes(root: string, scope?: Scope): Promise<(Changes & {
 
 const writesFile = (root: string) => path.join(root, '.mentor', 'agent-writes.jsonl');
 
-/** Notes that an agent session wrote these files (Build mode knows the text it wrote too). */
+/** Notes that an agent session wrote these files (an approved write in Ask knows the text it wrote too). */
 export function logWrites(root: string, writes: AgentWrite[]): void {
 	if (!writes.length) {
 		return;
@@ -106,7 +106,7 @@ export function logWrites(root: string, writes: AgentWrite[]): void {
 	}
 }
 
-/** Every agent write we know of in this project: Build mode's, and those Claude Code's edit hook noted. Files are absolute. */
+/** Every agent write we know of in this project: approved writes in Ask, and those Claude Code's edit hook noted. Files are absolute. */
 export function loadWrites(root: string): AgentWrite[] {
 	const out: AgentWrite[] = [];
 	const read = (file: string, each: (e: any) => void) => {

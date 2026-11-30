@@ -931,7 +931,8 @@ export function activate(context: vscode.ExtensionContext) {
 	return {
 		walk: () => walker.panelState() && { ...walker.panelState()!, drawn: walker.drawn },
 		ask: () => askPanel.state(),
-		sendToAsk: (text: string, write?: boolean) => askPanel.send(text, write),
+		sendToAsk: (text: string) => askPanel.send(text),
+		askCheckpoint: (action: string) => askPanel.checkpointAction(action),
 		runAskTests: (index: number) => askPanel.runTests(index, askPanel.state().messages[index]?.suggest?.command ?? ''),
 		lastNote: () => producers.lastNoteFile,
 		bugHunt: () => bugHunt.state(),
