@@ -25,3 +25,4 @@ One file per feature, added in the same commit as the feature. Each file has thr
 | Walkthroughs: tour, trace, change tour, reasoning cards, exercise | [walkthroughs.md](walkthroughs.md) |
 | Familiarity map | [map.md](map.md) |
 | Understanding check and reviewer note | [understanding-check.md](understanding-check.md) |
+| Stepped diagrams: flow, memory, calls | [diagrams.md](diagrams.md) |
