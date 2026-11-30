@@ -131,6 +131,9 @@
 					onStep: step => { steps[id] = step; save(); send('diagramStep', { id, step }); },
 					onPoint: p => send('point', p),
 					onOpen: step => send('diagramOpen', { id, step }),
+					onAsk: step => send('diagramWhy', { id, step }),
+					// Ask me first also means: guess before each arrow is drawn
+					predict: !!(state && state.askFirst),
 				}));
 			}
 			body.appendChild(cards.get(id));

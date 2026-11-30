@@ -170,6 +170,13 @@ export class AskPanel implements vscode.WebviewViewProvider {
 					}
 					break;
 				}
+				case 'diagramWhy': {
+					const diagram = this.diagramById(m.id);
+					if (diagram && typeof m.step === 'number') {
+						void this.askWhy(diagram, m.step);
+					}
+					break;
+				}
 				case 'diagramOpen': {
 					const diagram = this.diagramById(m.id);
 					if (diagram) {
@@ -537,6 +544,17 @@ export class AskPanel implements vscode.WebviewViewProvider {
 		return id ? this.saved.messages.flatMap(m => m.diagrams ?? []).find(d => d.id === id) : undefined;
 	}
 
+	/** "Why?" on a step: asks about it in the chat, with the step's words and lines. */
+	private async askWhy(diagram: Diagram, step: number): Promise<void> {
+		const s = diagram.steps[step];
+		if (!s) {
+			return;
+		}
+		await vscode.commands.executeCommand(`${AskPanel.viewId}.focus`);
+		const where = s.code ? ` [[${s.code.file}:${s.code.start}${s.code.end > s.code.start ? `-${s.code.end}` : ''}]]` : '';
+		await this.send(`Why does step ${step + 1} of the diagram "${diagram.title}" happen this way? The step says: "${s.text}"${where}`);
+	}
+
 	/** Highlights the lines a diagram's step is about. Not while a walkthrough has the code. */
 	private showStep(diagram: Diagram, step: number): void {
 		const code = diagram.steps[step]?.code;
@@ -580,6 +598,8 @@ export class AskPanel implements vscode.WebviewViewProvider {
 				this.showStep(shown.diagram, m.step);
 				// The chat's card follows the bigger view
 				void this.view?.webview.postMessage({ type: 'diagramStep', id: shown.diagram.id, step: m.step });
+			} else if (m.type === 'why' && shown && m.id === shown.diagram.id && typeof m.step === 'number') {
+				void this.askWhy(shown.diagram, m.step);
 			} else if (m.type === 'point' && m.file && m.start) {
 				void this.reveal({ file: m.file, start: m.start, end: m.end ?? m.start }, true);
 			}

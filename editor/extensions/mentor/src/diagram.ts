@@ -32,6 +32,8 @@ export interface Diagram {
 	/** Connections that are always there. */
 	edges: DiagramArrow[];
 	steps: DiagramStep[];
+	/** Set only by the editor, never from Claude: the values came from this recorded test run. */
+	recorded?: string;
 }
 
 /** The JSON Claude writes for a diagram. */
@@ -240,6 +242,8 @@ interface PlacedEdge { points: Point[]; head: Point[]; label?: string; lx: numbe
 interface Frame {
 	text: string;
 	code?: DiagramCode;
+	/** This step's arrow, by box: what a guess is checked against. */
+	move?: { from: string; to: string; label?: string };
 	nodes: Record<string, { state: NodeState; value?: string[] }>;
 	edges: PlacedEdge[];
 }
@@ -248,6 +252,7 @@ export interface DiagramView {
 	id: string;
 	title: string;
 	kind: DiagramKind;
+	recorded?: string;
 	width: number;
 	height: number;
 	/** Column headings (memory) and lifelines (sequence). */
@@ -484,10 +489,10 @@ export function layoutDiagram(d: Diagram): DiagramView {
 				edges.push({ ...between(placed.get(arrow.from)!, placed.get(arrow.to)!, back ? 5 : 0, all.filter(n => shown(n.id))), label: arrow.label, state });
 			}
 		}
-		return { text: s.text, code: s.code && { file: s.code.file, start: s.code.start, end: s.code.end }, nodes, edges };
+		return { text: s.text, code: s.code && { file: s.code.file, start: s.code.start, end: s.code.end }, move: s.arrow, nodes, edges };
 	});
 	// Arrows routed around the side, and their labels, get room
 	const reach = frames.flatMap(f => f.edges.flatMap(e => [...e.points.map(p => p[0]), e.label ? e.lx + e.label.length * (e.side ? 6 : 3) : 0]));
 	width = Math.max(width, ...reach.map(x => x + 4));
-	return { id: d.id, title: d.title, kind: d.kind, width: Math.round(width), height: Math.round(height), lanes, nodes: sized, frames };
+	return { id: d.id, title: d.title, kind: d.kind, recorded: d.recorded, width: Math.round(width), height: Math.round(height), lanes, nodes: sized, frames };
 }

@@ -71,16 +71,17 @@
 		for (const n of view.nodes) {
 			const g = svg('g', { class: 'dg-node' });
 			g.appendChild(svg('rect', { x: n.x, y: n.y, width: n.w, height: n.h, rx: 5 }));
-			// A box that lives somewhere in the code opens it when clicked
+			// A box that lives somewhere in the code opens it when clicked; while guessing, a click is the guess
 			if (n.code) {
 				g.classList.add('dg-link');
 				g.setAttribute('role', 'button');
 				g.setAttribute('tabindex', '0');
 				g.setAttribute('aria-label', `${n.lines.join(' ')}: open ${n.code.file}, line ${n.code.start}`);
 				g.appendChild(svg('title', {}, `Open ${n.code.file}, line ${n.code.start}`));
-				g.addEventListener('click', () => opts.onPoint(n.code));
-				g.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); opts.onPoint(n.code); } });
 			}
+			const pick = () => guessing !== undefined ? answer(n.id) : n.code && opts.onPoint(n.code);
+			g.addEventListener('click', pick);
+			g.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } });
 			n.lines.forEach((line, i) => g.appendChild(svg('text', { x: n.x + n.w / 2, y: n.y + 15 + i * 14, 'text-anchor': 'middle', class: 'dg-label' }, line)));
 			const value = svg('g', { class: 'dg-value' });
 			g.appendChild(value);
@@ -98,7 +99,46 @@
 
 		const counter = el('span', { class: 'dg-count' });
 		const words = el('div', { class: 'dg-words' });
-		const text = el('div', { class: 'dg-text', 'aria-live': 'polite' }, counter, words);
+		const result = el('div', { class: 'dg-result' });
+		// "Why?" asks Ask about this step, with the step and its lines as context
+		const why = opts.onAsk ? el('button', { class: 'link dg-why', 'data-key': `${id}:why`, title: 'Ask Claude why this step happens', onclick: () => opts.onAsk(step) }, 'Why?') : undefined;
+		const text = el('div', { class: 'dg-text', 'aria-live': 'polite' }, counter, words, result, why);
+
+		// ---- guess first: before a step's arrow is drawn, the person clicks the box they think it goes to ----
+		let predict = !!opts.predict;
+		let guessing;
+		const score = { right: 0, tried: 0 };
+		const label = nid => (nodes.get(nid)?.n.lines || [nid]).join(' ');
+		const canGuess = i => {
+			const move = view.frames[i]?.move;
+			const now = view.frames[step];
+			// Only a move between boxes already on screen, to somewhere else
+			return predict && move && move.from !== move.to && now.nodes[move.from]?.state !== 'hidden' && now.nodes[move.to]?.state !== 'hidden';
+		};
+		function ask(i) {
+			guessing = i;
+			const move = view.frames[i].move;
+			box.classList.add('guessing');
+			counter.textContent = `Step ${i + 1} of ${view.frames.length} · your guess first`;
+			words.replaceChildren(`Where does ${move.label ? `“${move.label}”` : 'it'} go from ${label(move.from)}? Click the box you think.`);
+			result.replaceChildren();
+			next.textContent = 'Show Me';
+			next.setAttribute('aria-label', 'Show the step without guessing');
+			[...nodes.values()].forEach(({ g }) => { if (!g.classList.contains('hidden')) { g.setAttribute('tabindex', '0'); } });
+		}
+		function answer(nid) {
+			const i = guessing;
+			const move = view.frames[i].move;
+			guessing = undefined;
+			box.classList.remove('guessing');
+			score.tried++;
+			if (nid === move.to) { score.right++; }
+			step = i;
+			show(true);
+			result.replaceChildren(nid === move.to ? `✓ Right: it goes to ${label(move.to)}.` : `Not quite: you picked ${label(nid)}; it goes to ${label(move.to)}.`);
+			result.className = `dg-result ${nid === move.to ? 'right' : 'wrong'}`;
+			opts.onStep && opts.onStep(step);
+		}
 		const back = el('button', { 'data-key': `${id}:back`, 'aria-label': 'Previous step', onclick: () => go(step - 1) }, '‹ Back');
 		const next = el('button', { class: 'primary', 'data-key': `${id}:next`, 'aria-label': 'Next step', onclick: () => go(step + 1 < view.frames.length ? step + 1 : 0) }, 'Next ›');
 		const dots = el('div', { class: 'dg-dots' }, view.frames.map((_, i) => el('button', { class: 'dg-dot', 'data-key': `${id}:dot${i}`, 'aria-label': `Step ${i + 1}`, title: `Step ${i + 1}`, onclick: () => go(i) })));
@@ -113,7 +153,7 @@
 				const node = nodes.get(nid);
 				if (!node) { continue; }
 				node.g.setAttribute('class', `dg-node${node.n.code ? ' dg-link' : ''} ${s.state}${animate ? '' : ' still'}`);
-				if (node.n.code) { node.g.setAttribute('tabindex', s.state === 'hidden' ? '-1' : '0'); }
+				if (node.n.code) { node.g.setAttribute('tabindex', s.state === 'hidden' ? '-1' : '0'); } else { node.g.removeAttribute('tabindex'); }
 				node.value.replaceChildren(...(s.value || []).map((line, i) => svg('text', { x: node.n.x + node.n.w / 2, y: node.n.y + 15 + (node.n.lines.length + i) * 14, 'text-anchor': 'middle', class: 'dg-val' }, line)));
 			}
 			const edgeClass = e => `dg-edge ${e.state}${animate ? '' : ' still'}`;
@@ -135,6 +175,8 @@
 			pic.setAttribute('aria-label', `${view.title}, step ${step + 1} of ${view.frames.length}: ${f.text}`);
 			counter.textContent = `Step ${step + 1} of ${view.frames.length}`;
 			words.replaceChildren(...inline(f.text, opts.onPoint), f.code ? ' ' : '', f.code ? pointer(f.code, opts.onPoint) : '');
+			result.replaceChildren(step + 1 === view.frames.length && score.tried ? `You guessed ${score.right} of ${score.tried} moves right.` : '');
+			result.className = 'dg-result';
 			// Not `disabled`: a disabled button drops the keyboard focus, and the arrow keys with it
 			back.setAttribute('aria-disabled', String(step === 0));
 			next.textContent = step + 1 < view.frames.length ? 'Next ›' : 'Start Over';
@@ -143,6 +185,16 @@
 		}
 
 		function go(i) {
+			if (guessing !== undefined) {
+				// Show Me (or any move) while guessing: no guess, just the step
+				const target = guessing;
+				guessing = undefined;
+				box.classList.remove('guessing');
+				i = i > step ? target : i;
+			} else if (i === step + 1 && canGuess(i)) {
+				ask(i);
+				return;
+			}
 			if (i < 0 || i >= view.frames.length || i === step) { return; }
 			step = i;
 			show(true);
@@ -150,7 +202,7 @@
 		}
 
 		/** Moves to a step without telling anyone: the other view of the same diagram moved. */
-		box.setStep = i => { if (i >= 0 && i < view.frames.length && i !== step) { step = i; show(true); } };
+		box.setStep = i => { if (i >= 0 && i < view.frames.length && i !== step) { guessing = undefined; box.classList.remove('guessing'); step = i; show(true); } };
 
 		box.addEventListener('keydown', e => {
 			if (e.target.tagName === 'TEXTAREA' || e.altKey || e.metaKey || e.ctrlKey) { return; }
@@ -166,11 +218,13 @@
 			el('div', { class: 'dg-head' },
 				el('span', { class: 'dg-kind' }, KIND[view.kind] || 'Diagram'),
 				el('span', { class: 'dg-title', text: view.title }),
+				view.frames.some(f => f.move) ? el('button', { class: 'icon dg-guess', 'data-key': `${id}:guess`, 'aria-pressed': String(predict), title: 'Guess first: before each arrow is drawn, click where you think it goes', onclick: e => { predict = !predict; e.currentTarget.setAttribute('aria-pressed', String(predict)); e.currentTarget.textContent = predict ? 'Guessing: On' : 'Guess First'; } }, predict ? 'Guessing: On' : 'Guess First') : undefined,
 				opts.onOpen ? el('button', { class: 'icon dg-open', 'data-key': `${id}:open`, title: 'Open bigger, beside the code', 'aria-label': 'Open the diagram bigger, beside the code', onclick: () => opts.onOpen(step) }, '⤢') : undefined),
 			el('div', { class: 'dg-pic' }, pic),
 			text,
 			view.frames.length > 1 ? el('div', { class: 'dg-nav' }, back, dots, next) : undefined,
-			view.kind === 'memory' ? el('p', { class: 'dg-note' }, 'The values are an example Claude picked to explain it, not from running your code.') : undefined].filter(Boolean));
+			view.recorded ? el('p', { class: 'dg-note' }, `The values were recorded when ${view.recorded} ran: what your code really did.`)
+				: view.kind === 'memory' ? el('p', { class: 'dg-note' }, 'The values are an example Claude picked to explain it, not from running your code.') : undefined].filter(Boolean));
 		show(false);
 		// Too wide for the chat: say it scrolls, once it is on the page and can be measured
 		requestAnimationFrame(() => { const area = box.querySelector('.dg-pic'); if (area && area.scrollWidth > area.clientWidth + 2) { area.after(el('p', { class: 'dg-note dg-wide' }, opts.onOpen ? 'Scroll sideways to see all of it, or open it bigger with ⤢.' : 'Scroll sideways to see all of it.')); } });
@@ -188,6 +242,7 @@
 			big: true, step: current.step,
 			onStep: s => { current.step = s; vscode.setState(current); vscode.postMessage({ type: 'step', id: current.view.id, step: s }); },
 			onPoint: p => vscode.postMessage({ type: 'point', ...p }),
+			onAsk: s => vscode.postMessage({ type: 'why', id: current.view.id, step: s }),
 		}));
 		window.addEventListener('message', e => {
 			if (e.data.type === 'show' && e.data.view) { current = { view: e.data.view, step: e.data.step }; vscode.setState(current); draw(); }
