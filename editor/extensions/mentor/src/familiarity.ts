@@ -9,7 +9,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { loadRecords } from './record';
 
-export type EventKind = 'tour' | 'question' | 'predict' | 'check' | 'wrote' | 'trace';
+export type EventKind = 'tour' | 'question' | 'predict' | 'check' | 'wrote' | 'trace' | 'hunt';
 
 export interface FamEvent {
 	/** Milliseconds since 1970. */
@@ -93,12 +93,14 @@ export function areaScore(files: string[], events: FamEvent[], now: number): Are
 	const readWell = answers.filter(e => (e.ok ?? 0) >= 1).length;
 	const tours = new Set(here.filter(e => e.kind === 'tour' || e.kind === 'trace').map(e => `${Math.floor(e.t / 600_000)}`)).size; // stops within 10 minutes are one tour
 	const wrote = here.filter(e => e.kind === 'wrote').length;
+	const hunts = here.filter(e => e.kind === 'hunt');
 	const lastVisit = here.length ? Math.max(...here.map(e => e.t)) : undefined;
 	const why = here.length ? [
 		tours ? `${tours} walkthrough${tours > 1 ? 's' : ''} here` : 'No walkthrough here yet',
 		...(predictions.length ? [`${right} of ${predictions.length} predictions right`] : []),
 		answers.length ? `${answers.length} question${answers.length > 1 ? 's' : ''} answered; an AI read ${readWell} as explained well` : predictions.length ? '' : 'No questions answered here yet',
 		wrote ? `${wrote} function${wrote > 1 ? 's' : ''} written yourself` : 'No code written here yet',
+		...(hunts.length ? [`${hunts.length} bug${hunts.length > 1 ? 's' : ''} hunted; ${hunts.filter(e => (e.ok ?? 0) >= 1).length} found without hints`] : []),
 		`Last visit ${ago(lastVisit!, now)}`,
 	].filter(Boolean) : ['You have not been here yet'];
 	return { level, fraction, why, lastVisit };

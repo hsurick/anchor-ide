@@ -16,6 +16,7 @@ import { AskPanel } from './chat';
 import { FamiliarityMap } from './map';
 import { MentorAi } from './mentorAi';
 import { Producers } from './produce';
+import { BugHunt } from './bughunt';
 import { Walker } from './walkthrough';
 import { Provider, ask as askAi } from './ai';
 import { explainPrompt, failurePrompt, givesAway, numberedSource, parseTour, tourPrompt } from './prompts';
@@ -105,7 +106,8 @@ export function activate(context: vscode.ExtensionContext) {
 		generation: () => walker.generation,
 		walking: () => walker.current()?.walk.title,
 	});
-	context.subscriptions.push(walker, familiarity, producers);
+	const bugHunt = new BugHunt(mentorAi, () => familiarity.refresh());
+	context.subscriptions.push(walker, familiarity, producers, bugHunt);
 	let panelState: PanelState = {};
 
 	const updatePanel = () => {
@@ -933,6 +935,7 @@ export function activate(context: vscode.ExtensionContext) {
 		runAskTests: (index: number) => askPanel.runTests(index, askPanel.state().messages[index]?.suggest?.command ?? ''),
 		askMode: (mode: 'ask' | 'build') => askPanel.setMode(mode),
 		lastNote: () => producers.lastNoteFile,
+		bugHunt: () => bugHunt.state(),
 		map: (root: string) => familiarity.data(root),
 		lastAgentEdits: () => lastAgentEdits,
 		panel: () => panelState,

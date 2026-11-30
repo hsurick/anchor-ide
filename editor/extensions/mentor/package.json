@@ -194,6 +194,21 @@
         "category": "Mentor"
       },
       {
+        "command": "mentor.bugHunt",
+        "title": "Bug Hunt in This Function",
+        "category": "Mentor"
+      },
+      {
+        "command": "mentor.bugHunt.pick",
+        "title": "This Line Is the Bug",
+        "category": "Mentor"
+      },
+      {
+        "command": "mentor.bugHunt.check",
+        "title": "Check My Fix",
+        "category": "Mentor"
+      },
+      {
         "command": "mentor.map",
         "title": "Open the Familiarity Map",
         "category": "Mentor",
@@ -304,6 +319,11 @@
           "command": "mentor.exercise",
           "when": "editorTextFocus && resourceScheme == file",
           "group": "mentor@4"
+        },
+        {
+          "command": "mentor.bugHunt",
+          "when": "editorTextFocus && resourceScheme == file",
+          "group": "mentor@5"
         }
       ],
       "scm/title": [

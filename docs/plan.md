@@ -95,6 +95,7 @@ The spec is the [Product doc](https://claude.ai/artifact/YUE3DJLQcc6cnq9yYa2z1K)
 | 6.23 | **Draw This Call** from a recorded run (no AI); diagrams in change tours and the check, with the guess score in the reviewer note | Unit test from a recording; smoke test; real app on the sample | done |
 | 6.24 | Ask and Build follow the project's **CLAUDE.md** files (read by the editor, added as text; the project's settings, hooks, skills and MCP servers stay off) | Unit test (symlink out skipped); real Claude in `editor/` quoted its CLAUDE.md, which it couldn't before | done |
 | 6.25 | Build can suggest a test command; the editor runs it once when you click Run, never Claude; a failure goes to Claude only if you ask | Unit tests (command flags, Claude never gets Bash); smoke test runs the fake's suggestion | done |
+| 6.26 | **Bug hunt** (Product doc gap P4): a planted one-line bug in a scratch copy; the editor checks the pick and the fix | Unit tests; smoke test with the fake Claude | done |
 
 ## Later
 

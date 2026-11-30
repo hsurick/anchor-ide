@@ -1,0 +1,68 @@
+/*---------------------------------------------------------------------------------------------
+ *  Bug hunt, the parts without the editor: what Claude is asked, how its planted bug is checked, and how a fix is
+ *  compared with the original. Unit tested.
+ *--------------------------------------------------------------------------------------------*/
+
+import { jsonIn } from './walk';
+
+export interface Plant {
+	/** 1-based, within the function's lines. */
+	line: number;
+	/** The line as the bug changes it, with the original's indentation. */
+	buggy: string;
+	/** What someone would notice, without naming the line. */
+	symptom: string;
+	hints: string[];
+	why: string;
+}
+
+/** What Claude is asked: one realistic bug, on one line, and what it breaks. */
+export function bugHuntPrompt(file: string, start: number, body: string[], level: string): string {
+	return [
+		'You are helping a junior developer practise debugging in Code Mentor. Below is a function from their project.',
+		'Plant ONE realistic bug that a developer could easily write: an off-by-one, a wrong comparison or operator, the wrong variable, a missing case, a wrong default, a mutated shared value. Change exactly one line, not the first (signature) line, and keep it valid code that still runs.',
+		`Their level: ${level}. Make it findable by reading and tracing the code by hand, without running it.`,
+		'Reply with only JSON: {"line": <number of the line you changed, counting the first line below as 1>, "buggy": "<that whole line as changed>", "symptom": "<what goes wrong, as a concrete input and the wrong result next to the right one, without saying which line>", "hints": ["<where to look, in general>", "<closer: what to check there>"], "why": "<one or two sentences: why the line is wrong, for after they find it>"}',
+		`The function, from ${file} (line ${start} in the file):`,
+		'```',
+		...body.map((l, i) => `${String(i + 1).padStart(3)}| ${l}`),
+		'```',
+	].join('\n');
+}
+
+/** A line with its spacing evened out, to compare code regardless of indentation and spaces. */
+export function squash(s: string): string {
+	return s.replace(/\s+/g, ' ').trim();
+}
+
+/** Claude's plant, checked: a real one-line change inside the function, or undefined. */
+export function parsePlant(reply: string, body: string[]): Plant | undefined {
+	const data = jsonIn(reply) as Partial<Record<keyof Plant, unknown>> | undefined;
+	if (!data || typeof data !== 'object') {
+		return undefined;
+	}
+	const line = Number(data.line);
+	const original = body[line - 1];
+	if (!Number.isInteger(line) || line < 2 || line > body.length || !original?.trim() || typeof data.buggy !== 'string' || /[\r\n]/.test(data.buggy)) {
+		return undefined;
+	}
+	// Same indentation as the line it replaces, and a change, not a rewrite
+	const indent = /^\s*/.exec(original)![0];
+	const buggy = indent + data.buggy.trim();
+	if (squash(buggy) === squash(original) || buggy.length > original.length * 2 + 40) {
+		return undefined;
+	}
+	const text = (v: unknown, max: number) => typeof v === 'string' ? v.trim().slice(0, max) : '';
+	const symptom = text(data.symptom, 400);
+	if (!symptom) {
+		return undefined;
+	}
+	const hints = Array.isArray(data.hints) ? data.hints.map(h => text(h, 300)).filter(Boolean).slice(0, 3) : [];
+	return { line, buggy, symptom, hints, why: text(data.why, 600) };
+}
+
+/** Where the scratch copy stands against the original: the line put back, the bug still there, or something else. */
+export function fixState(now: string, fixed: string, broken: string): 'fixed' | 'unchanged' | 'different' {
+	const lines = (s: string) => s.split('\n').map(squash).filter(Boolean).join('\n');
+	return lines(now) === lines(fixed) ? 'fixed' : lines(now) === lines(broken) ? 'unchanged' : 'different';
+}

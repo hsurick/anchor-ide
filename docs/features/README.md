@@ -26,3 +26,4 @@ One file per feature, added in the same commit as the feature. Each file has thr
 | Familiarity map | [map.md](map.md) |
 | Understanding check and reviewer note | [understanding-check.md](understanding-check.md) |
 | Stepped diagrams: flow, memory, calls | [diagrams.md](diagrams.md) |
+| Bug hunt: find and fix a planted bug | [bug-hunt.md](bug-hunt.md) |

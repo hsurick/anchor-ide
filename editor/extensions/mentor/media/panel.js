@@ -26,6 +26,7 @@
 			...section('Understand the code', el('div', { class: 'controls' },
 				button('Walk Me Through…', 'mentor.walkthrough', 'A guided walkthrough of the code, one stop at a time'),
 				button('Tour My Changes', 'mentor.changeTour', 'Your uncommitted changes (or the last commit), sorted by intent, with the reasoning for each'),
+				button('Bug Hunt', 'mentor.bugHunt', 'A bug is planted in a copy of the function at your cursor: find the line and fix it, without running anything'),
 				button('Open the Map', 'mentor.map', 'The codebase as a map, colored by how well you know it'))),
 			...section('Before a pull request', el('div', { class: 'controls' },
 				button('Check My Understanding', 'mentor.check', '3 to 5 questions about your own change, and a note for your reviewer'))),

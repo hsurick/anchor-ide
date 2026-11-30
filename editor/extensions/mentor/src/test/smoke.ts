@@ -367,6 +367,29 @@ export async function run(): Promise<void> {
 		product.realFileUntouched = fs.readFileSync(path.join(root, 'cart.py'), 'utf8') === before;
 		await vscode.commands.executeCommand('workbench.action.revertAndCloseActiveEditor').then(undefined, () => undefined);
 
+		// Bug hunt: a bug planted in a scratch copy; the editor checks the pick and the fix, and the real file stays as it is
+		const calcBefore = fs.readFileSync(path.join(root, 'calc.py'), 'utf8');
+		await vscode.commands.executeCommand('mentor.bugHunt', path.join(root, 'calc.py'), 6);
+		const hunt = api.bugHunt();
+		const huntEditor = vscode.window.activeTextEditor!;
+		const planted = huntEditor.document.lineAt(hunt.at!).text;
+		huntEditor.selection = new vscode.Selection(hunt.at! + 1, 0, hunt.at! + 1, 0);
+		await vscode.commands.executeCommand('mentor.bugHunt.pick');
+		const afterWrong = api.bugHunt();
+		huntEditor.selection = new vscode.Selection(hunt.at!, 0, hunt.at!, 0);
+		await vscode.commands.executeCommand('mentor.bugHunt.pick');
+		const afterRight = api.bugHunt();
+		await vscode.commands.executeCommand('mentor.bugHunt.check');
+		const stillBroken = api.bugHunt().found;
+		await huntEditor.edit(e => e.replace(huntEditor.document.lineAt(hunt.at!).range, '    total = 0'));
+		await vscode.commands.executeCommand('mentor.bugHunt.check');
+		const huntEvents = fs.readFileSync(path.join(root, '.mentor', 'familiarity.jsonl'), 'utf8').trim().split('\n').map(l => JSON.parse(l)).filter(e => e.kind === 'hunt');
+		product.bugHunt = {
+			tab: path.basename(huntEditor.document.uri.path), planted, wrongPick: [afterWrong.found, afterWrong.hints], rightPick: [afterRight.found, afterRight.tries],
+			stillBrokenKeepsHunt: stillBroken, ended: api.bugHunt().scratch, logged: huntEvents.map(e => [e.file, e.ok]), realFileUntouched: fs.readFileSync(path.join(root, 'calc.py'), 'utf8') === calcBefore,
+		};
+		await vscode.commands.executeCommand('workbench.action.revertAndCloseActiveEditor').then(undefined, () => undefined);
+
 		// Every Claude Code call was locked down
 		const calls = fs.readFileSync(process.env.FAKE_CLAUDE_LOG!, 'utf8').trim().split('\n').map(l => JSON.parse(l).args as string[]);
 		product.calls = {
@@ -475,6 +498,7 @@ export async function run(): Promise<void> {
 				buildWrote: { wrote: true, files: ['shipping.py'] },
 				writesLogged: ['shipping.py'],
 				exercise: { tab: 'cheapest (yours).py', untitled: true, keepsSignature: true, hidesBody: true },
+				bugHunt: { tab: 'running_total (bug hunt).py', planted: '    total = 1', wrongPick: [false, 1], rightPick: [true, 2], stillBrokenKeepsHunt: true, ended: undefined, logged: [['calc.py', 0.5]], realFileUntouched: true },
 				realFileUntouched: true,
 				calls: { all: true, noSettingsNoHooks: true, neverBash: true, editsOnlyOnce: 1, onlyThePlansFile: [['Write(shipping.py)']] },
 			},

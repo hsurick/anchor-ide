@@ -51,6 +51,8 @@ process.stdin.on('end', () => {
 	} else if (/Write questions that show whether they understand/.test(prompt)) {
 		const h = hunks[0];
 		text = say(JSON.stringify({ title: 'A free-pen rule', questions: [{ hunk: h.id, line: h.start, text: 'Why is this check needed?', covers: 'So only pens are free.', diagram: { title: 'A pen at checkout', nodes: ['pen', 'is_free', 'total'], steps: [{ text: 'A pen comes in.', focus: ['pen'] }, { text: 'It is checked.', arrow: { from: 'pen', to: 'is_free' } }, { text: 'Nothing is added.', arrow: { from: 'is_free', to: 'total', label: '0' } }] } }, { hunk: h.id, line: h.start, text: 'How would you test it?', covers: 'A cart with a pen.' }] }));
+	} else if (/Plant ONE realistic bug/.test(prompt)) {
+		text = say(JSON.stringify({ line: 2, buggy: 'total = 1', symptom: 'running_total([1, 2, 3]) returns 7 instead of 6.', hints: ['Look at where the total starts.', 'What should a total of nothing be?'], why: 'The total starts at 1, so every answer is one too big.' }));
 	} else if (/Give your read of the answer/.test(prompt)) {
 		text = say(JSON.stringify({ verdict: /don't know/i.test(prompt) ? 'missed' : 'well', why: 'Says the main point.' }));
 	} else if (/real reasoning from then|best reading of why/.test(prompt)) {

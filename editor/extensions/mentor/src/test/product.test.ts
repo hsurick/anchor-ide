@@ -5,6 +5,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { test } from 'node:test';
 import { claudeArgs, projectNotes } from '../claude';
+import { fixState, parsePlant } from '../bugPlant';
 import { CheckRecord, changeTour, checkStops, hunksForPrompt, parseDiff, redactDiff, reviewerNote, whyStop, wholeFileHunk, writerOf } from '../diff';
 import { FamEvent, areaScore, areasOf, chatNote, edgesOf, fileScore, importsOf, layout, recentChanges, resolveImport, suggestNext } from '../familiarity';
 import { commandWarning, planFiles, testCommandOf, toolFlags, withPython } from '../chatParse';
@@ -317,6 +318,25 @@ test('a suggested test command is read from the report, and one that does more t
 		neverBash: [toolFlags(false), toolFlags(true), toolFlags(true, ['a.py'])].every(f => f.indexOf('Bash') > f.indexOf('--disallowedTools')),
 		python: [withPython('pytest test_calc.py', '/p/.venv/bin/python'), withPython('python -m pytest -q', '/my app/.venv/bin/python'), withPython('pytest', 'python3'), withPython('npm test', '/p/.venv/bin/python'), withPython('pytester x', '/v/python')],
 	}, { found: 'npm test -- cart', none: undefined, plain: [undefined, undefined, undefined, undefined], flagged: Array(17).fill(true), notLast: undefined, inFence: undefined, hidden: undefined, neverBash: true, python: ['/p/.venv/bin/python -m pytest test_calc.py', "'/my app/.venv/bin/python' -m pytest -q", 'pytest', 'npm test', 'pytester x'] });
+});
+
+test('a planted bug is one real line change inside the function, and a fix is checked against the original', () => {
+	const body = ['def running_total(xs):', '    total = 0', '    for x in xs:', '        total = add(total, x)', '    return total'];
+	const plant = (o: object) => parsePlant(JSON.stringify({ symptom: 'returns 7, not 6', hints: ['start', 'zero'], why: 'starts at 1', ...o }), body);
+	assert.deepStrictEqual({
+		ok: plant({ line: 2, buggy: 'total = 1' }),
+		signature: plant({ line: 1, buggy: 'def running_total(ys):' }),
+		same: plant({ line: 2, buggy: '  total   =  0' }),
+		outside: plant({ line: 9, buggy: 'x' }),
+		twoLines: plant({ line: 2, buggy: 'total = 1\nprint(1)' }),
+		noSymptom: plant({ line: 2, buggy: 'total = 1', symptom: '' }),
+		rewrite: plant({ line: 2, buggy: 'total = ' + '1 + '.repeat(30) + '1' }),
+		fixState: [fixState('a\n  b = 0\n', 'a\nb = 0', 'a\nb = 1'), fixState('a\nb = 1', 'a\nb = 0', 'a\nb = 1'), fixState('a\nb = -0', 'a\nb = 0', 'a\nb = 1')],
+	}, {
+		ok: { line: 2, buggy: '    total = 1', symptom: 'returns 7, not 6', hints: ['start', 'zero'], why: 'starts at 1' },
+		signature: undefined, same: undefined, outside: undefined, twoLines: undefined, noSymptom: undefined, rewrite: undefined,
+		fixState: ['fixed', 'unchanged', 'different'],
+	});
 });
 
 test('Claude Code always starts locked down: no settings, no hooks, no MCP, no commands', () => {

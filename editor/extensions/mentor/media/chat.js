@@ -95,6 +95,7 @@
 				c.selection && ['Explain the selected lines', ask(`Explain lines ${c.selection[0]} to ${c.selection[1]} of ${c.file}.`)],
 				['Explain my last change', run('mentor.changeTour')],
 				file && ['Quiz me on this', ask(`Quiz me on ${c.file}: ask me one question at a time about what the code does, and wait for my answer.`)],
+				file && ['Bug hunt in this function', run('mentor.bugHunt')],
 				['Check my change before a pull request', run('mentor.check')],
 				['Show me the map', run('mentor.map')]];
 		return el('div', { class: 'empty' },
