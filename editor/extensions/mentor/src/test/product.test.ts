@@ -388,6 +388,6 @@ test('a diagram is read from a reply, checked, laid out, and stepped', () => {
 	const [req, rep] = twoWays.frames[1].edges.filter(e => e.label);
 	assert.ok(req.points[1][0] !== rep.points[1][0] && req.ly !== rep.ly, 'request and reply take different lanes');
 	const selfCall = layoutDiagram(parseDiagram(block({ kind: 'sequence', nodes: ['A'], steps: [{ text: 's', arrow: { from: 'A', to: 'A', label: 'validates the input' } }] }), 's')!);
-	assert.ok(selfCall.frames[0].edges[0].lx > 0 && selfCall.width >= selfCall.frames[0].edges[0].lx + 'validates the input'.length * 6);
+	assert.ok(selfCall.frames[0].edges[0].lx > 0 && selfCall.width >= selfCall.frames[0].edges[0].lx + selfCall.frames[0].edges[0].label!.length * 6);
 	assert.deepStrictEqual(planFiles(withoutDiagrams('**✦ Implementation checkpoint: x**\nChange `routes/auth.ts`.\n```diagram\n{"steps": [{"code": {"file": "lib/db.ts"}}]}\n```')), ['routes/auth.ts']);
 });
