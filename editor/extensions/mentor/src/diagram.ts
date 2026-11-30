@@ -113,7 +113,7 @@ export function diagramProblems(data: any): string[] {
 			problems.push(`Step ${i + 1} has no "text".`);
 		}
 		for (const id of [s?.arrow?.from, s?.arrow?.to, ...(Array.isArray(s?.focus) ? s.focus : []), ...(Array.isArray(s?.drop) ? s.drop : [])]) {
-			if (id !== undefined && !ids.has(id) && !(data.kind === 'memory' && s?.set && id in s.set)) {
+			if (id !== undefined && !ids.has(id) && !(data.kind === 'memory' && s?.set && typeof s.set === 'object' && Object.prototype.hasOwnProperty.call(s.set, String(id)))) {
 				problems.push(`Step ${i + 1} names "${String(id).slice(0, 40)}", which isn't a node id.`);
 			}
 		}
@@ -240,7 +240,7 @@ type EdgeState = 'base' | 'on' | 'new';
 type Point = [number, number];
 
 interface PlacedNode { id: string; x: number; y: number; w: number; h: number; lines: string[]; code?: { file: string; start: number; end: number } }
-interface PlacedEdge { points: Point[]; head: Point[]; label?: string; lx: number; ly: number; state: EdgeState; /** Label starts at lx instead of centring on it. */ side?: boolean }
+interface PlacedEdge { from: string; to: string; points: Point[]; head: Point[]; label?: string; lx: number; ly: number; state: EdgeState; /** Label starts at lx instead of centring on it. */ side?: boolean }
 interface Frame {
 	text: string;
 	code?: DiagramCode;
@@ -314,7 +314,7 @@ function head(from: Point, to: Point): Point[] {
  * An arrow between two boxes; `bend` moves it sideways, so arrows both ways between two boxes don't overlap.
  * One going straight up or down past other boxes (a reply going back up a flow) goes around them on the right.
  */
-function between(a: PlacedNode, b: PlacedNode, bend: number, others: PlacedNode[]): Omit<PlacedEdge, 'label' | 'state'> {
+function between(a: PlacedNode, b: PlacedNode, bend: number, others: PlacedNode[]): Omit<PlacedEdge, 'label' | 'state' | 'from' | 'to'> {
 	const ax = a.x + a.w / 2, ay = a.y + a.h / 2, bx = b.x + b.w / 2, by = b.y + b.h / 2;
 	const inTheWay = others.filter(n => n !== a && n !== b && n.x < Math.max(ax, bx) && n.x + n.w > Math.min(ax, bx) && n.y + n.h > Math.min(ay, by) && n.y < Math.max(ay, by));
 	if (Math.abs(ax - bx) < 1 && inTheWay.length) {
@@ -475,7 +475,7 @@ export function layoutDiagram(d: Diagram): DiagramView {
 				const self = a === b;
 				const points: Point[] = self ? [[x1, y - 6], [x1 + 26, y - 6], [x1 + 26, y + 8], [x1 + 4, y + 8]] : [[x1 + Math.sign(x2 - x1) * 3, y], [x2 - Math.sign(x2 - x1) * 3, y]];
 				// A self call's label goes to its right; the drawing grows to fit it
-				edges.push({ points, head: head(points[points.length - 2], points[points.length - 1]), label: arrow.label, lx: self ? x1 + 30 : (x1 + x2) / 2, ly: self ? y + 4 : y - 5, side: self || undefined, state: step === i ? 'new' : 'on' });
+				edges.push({ from: arrow.from, to: arrow.to, points, head: head(points[points.length - 2], points[points.length - 1]), label: arrow.label, lx: self ? x1 + 30 : (x1 + x2) / 2, ly: self ? y + 4 : y - 5, side: self || undefined, state: step === i ? 'new' : 'on' });
 			}
 		} else {
 			const drawn = [...d.edges.map(e => ({ arrow: e, state: 'base' as EdgeState })), ...arrows.map(a => ({ arrow: a.arrow, state: (a.step === i ? 'new' : 'on') as EdgeState }))];
@@ -488,7 +488,7 @@ export function layoutDiagram(d: Diagram): DiagramView {
 					continue;
 				}
 				const back = drawn.some(o => o.arrow.from === arrow.to && o.arrow.to === arrow.from);
-				edges.push({ ...between(placed.get(arrow.from)!, placed.get(arrow.to)!, back ? 5 : 0, all.filter(n => shown(n.id))), label: arrow.label, state });
+				edges.push({ ...between(placed.get(arrow.from)!, placed.get(arrow.to)!, back ? 5 : 0, all.filter(n => shown(n.id))), from: arrow.from, to: arrow.to, label: arrow.label, state });
 			}
 		}
 		return { text: s.text, code: s.code && { file: s.code.file, start: s.code.start, end: s.code.end }, move: s.arrow, nodes, edges };
@@ -529,14 +529,15 @@ export function diagramFromRun(steps: Step[], index: number, test: string, rel: 
 			}
 		}
 		// A call in between: what the callee handed back
-		const callee = j > i + 1 ? steps.slice(i + 1, j).find(c => c.event === 'return' && c.depth === before.depth + 1) : undefined;
+		const callees = j > i + 1 ? steps.slice(i + 1, j).filter(c => c.event === 'return' && c.depth === before.depth + 1).slice(0, 3) : [];
 		const changed = Object.entries(set).map(([n, v]) => `${n} becomes ${v}`);
-		const called = callee ? `${callee.func}(), which ${callee.raised ? `raises ${clip(callee.raised)}` : `returns ${clip(callee.locals.return ?? 'None')}`}` : '';
-		if (after.event === 'return' && after.locals.return !== undefined && !after.raised) {
+		const handsBack = (c: Step) => c.raised ? `raises ${clip(c.raised)}` : c.yielded ? `yields ${clip(c.locals.return ?? 'None')}` : c.awaiting ? 'pauses to wait' : `returns ${clip(c.locals.return ?? 'None')}`;
+		const called = callees.map(c => `${c.func}(), which ${handsBack(c)}`).join(', then ');
+		if (after.event === 'return' && after.locals.return !== undefined && !after.raised && !after.awaiting) {
 			set.return = clip(after.locals.return);
 			name('return');
 		}
-		const said = [called && `it calls ${called}`, ...changed, set.return !== undefined ? `${func}() returns ${set.return}` : '', after.raised ? `it raises ${clip(after.raised)}` : ''].filter(Boolean);
+		const said = [called && `it calls ${called}`, ...changed, set.return !== undefined ? `${func}() ${after.yielded ? 'yields' : 'returns'} ${set.return}` : '', after.raised ? `it raises ${clip(after.raised)}` : ''].filter(Boolean);
 		if (said.length) {
 			made.push({ text: `Line ${before.line}: ${said.join('; ')}.`, focus: Object.keys(set), set, drop: [], code: { file: rel(before.file), start: before.line, end: before.line } });
 		}
@@ -545,15 +546,26 @@ export function diagramFromRun(steps: Step[], index: number, test: string, rel: 
 		return undefined;
 	}
 	// A long loop: the first steps, then the last, saying how many were skipped
-	const kept = made.length > MAX_STEPS ? [...made.slice(0, MAX_STEPS - 2), { ...made[made.length - 1], text: `…${made.length - MAX_STEPS + 1} more steps like these, then ${made[made.length - 1].text.replace(/^Line \d+: /, '')}` }] : made;
+	// (the skipped steps' values carry into the last one, so the boxes end with what the run really ended with)
+	const room = MAX_STEPS - 1;
+	const kept = made.length > room ? [...made.slice(0, room - 1), {
+		...made[made.length - 1],
+		text: `…${made.length - room + 1} more steps like these, then ${made[made.length - 1].text.replace(/^Line \d+: /, '')}`,
+		set: Object.assign(Object.create(null), ...made.slice(room - 1).map(m => m.set)),
+	}] : made;
 	// Starting values (the arguments) on the first step, so nothing appears out of nowhere
 	const first = own[0].s;
-	const start: DiagramStep = { text: `${func}() starts${Object.keys(first.locals).length ? ` with ${Object.entries(first.locals).slice(0, 4).map(([n, v]) => `${n} = ${clip(v)}`).join(', ')}` : ''}.`, focus: [], set: Object.create(null), drop: [], code: { file: rel(first.file), start: first.def_line || first.line, end: first.def_line || first.line } };
+	// A generator picking up after a yield is a new frame of the same function: it carries on rather than starts
+	const resumed = steps.slice(0, own[0].i).some(p => p.yielded && p.func === func && p.file === first.file && p.def_line === first.def_line);
+	const start: DiagramStep = { text: `${func}() ${resumed ? 'carries on' : 'starts'}${Object.keys(first.locals).length ? ` with ${Object.entries(first.locals).slice(0, 4).map(([n, v]) => `${n} = ${clip(v)}`).join(', ')}` : ''}.`, focus: [], set: Object.create(null), drop: [], code: { file: rel(first.file), start: first.def_line || first.line, end: first.def_line || first.line } };
 	for (const [n, v] of Object.entries(first.locals)) {
 		start.set[n] = clip(v);
 		name(n);
 	}
 	const shownNames = names.slice(0, MAX_NODES);
+	if (!shownNames.length) {
+		return undefined;
+	}
 	const keep = (st: DiagramStep): DiagramStep => ({ ...st, focus: st.focus.filter(n => shownNames.includes(n)), set: Object.fromEntries(Object.entries(st.set).filter(([n]) => shownNames.includes(n))) });
 	return {
 		id, title: `${func}() in this run`, kind: 'memory', recorded: test,

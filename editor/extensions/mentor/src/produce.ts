@@ -352,7 +352,12 @@ export class Producers implements vscode.Disposable {
 				answer: s.states[i].answer ?? '', read: s.states[i].read,
 				neededTour: s.states[i].neededTour || undefined,
 				skipped: s.states[i].answer === undefined || undefined,
-				guesses: s.states[i].guesses,
+				guesses: (d => d && {
+					right: Object.values(d.moves).filter(m => m === 'right').length,
+					tried: Object.values(d.moves).filter(m => m !== 'seen').length,
+					seen: Object.values(d.moves).filter(m => m === 'seen').length,
+					beforeAnswer: d.beforeAnswer,
+				})(s.states[i].diagram),
 			})),
 		});
 		// Saved after every answer, so closing the window loses nothing

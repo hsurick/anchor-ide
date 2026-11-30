@@ -51,11 +51,19 @@ if (require.main === module) {
 			if (!line) {
 				continue;
 			}
+			let message: Request;
+			try {
+				message = JSON.parse(line);
+			} catch {
+				process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } }) + '\n');
+				continue;
+			}
 			let out: object | undefined;
 			try {
-				out = answer(JSON.parse(line));
-			} catch {
-				out = { jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } };
+				out = answer(message);
+			} catch (err) {
+				// Always answer a request, or Claude Code waits for it until its tool timeout
+				out = message.id === undefined ? undefined : { jsonrpc: '2.0', id: message.id, result: { isError: true, content: [{ type: 'text', text: `Not drawn: ${err instanceof Error ? err.message : err}. Check the shape and call show_diagram again.` }] } };
 			}
 			if (out) {
 				process.stdout.write(JSON.stringify(out) + '\n');

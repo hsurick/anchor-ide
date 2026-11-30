@@ -24,8 +24,8 @@ export interface StopState {
 	neededTour?: boolean;
 	/** The first answer has been counted towards familiarity. */
 	counted?: boolean;
-	/** Guesses made in this stop's diagram (a check opens it with Guess First on). */
-	guesses?: { right: number; tried: number };
+	/** This stop's diagram: when it was first opened, and the first outcome of each step that could be guessed. */
+	diagram?: { beforeAnswer: boolean; moves: Record<number, 'right' | 'wrong' | 'seen'> };
 	/** A tour of this part is being prepared. */
 	explaining?: boolean;
 	/** The explanation given when they asked for that tour. */
@@ -99,15 +99,23 @@ export class Walker implements vscode.Disposable {
 			vscode.commands.registerCommand('mentor.walk.goTo', (index: unknown) => typeof index === 'number' ? this.goTo(index) : undefined),
 			vscode.commands.registerCommand('mentor.walk.stop', () => this.stop()),
 			vscode.commands.registerCommand('mentor.walk.diagram', (index: unknown) => {
-				const diagram = typeof index === 'number' ? this.state?.walk.stops[index]?.diagram : undefined;
+				const s = this.state;
+				const diagram = s && typeof index === 'number' ? s.walk.stops[index]?.diagram : undefined;
+				if (!s || !diagram) {
+					return undefined;
+				}
+				// The reviewer note says whether it was seen before the answer
+				s.states[index as number].diagram ??= { beforeAnswer: s.states[index as number].answer === undefined, moves: {} };
 				// In a check the diagram is a test too: guess each arrow first, and the score goes in the reviewer note
-				return diagram ? vscode.commands.executeCommand('mentor.diagram.open', diagram, { predict: this.state?.walk.kind === 'check' }) : undefined;
+				return vscode.commands.executeCommand('mentor.diagram.open', diagram, { predict: s.walk.kind === 'check' });
 			}),
-			vscode.commands.registerCommand('mentor.walk.diagramScore', (id: unknown, right: unknown, tried: unknown) => {
+			vscode.commands.registerCommand('mentor.walk.diagramMove', (id: unknown, step: unknown, outcome: unknown) => {
 				const s = this.state;
 				const index = s && typeof id === 'string' ? s.walk.stops.findIndex(st => st.diagram?.id === id) : -1;
-				if (s && index >= 0 && Number.isInteger(right) && Number.isInteger(tried) && (tried as number) >= (right as number) && (right as number) >= 0) {
-					s.states[index].guesses = { right: right as number, tried: tried as number };
+				const seen = index >= 0 ? s!.states[index].diagram : undefined;
+				// Only the first outcome of a step counts: going back and guessing again changes nothing
+				if (seen && Number.isInteger(step) && (step as number) > 0 && (step as number) < s!.walk.stops[index].diagram!.steps.length && (outcome === 'right' || outcome === 'wrong' || outcome === 'seen') && !(step as number in seen.moves)) {
+					seen.moves[step as number] = outcome;
 				}
 			}),
 			vscode.commands.registerCommand('mentor.walk.answer', (index: unknown, text: unknown) => typeof index === 'number' && typeof text === 'string' ? this.answer(index, text) : undefined),

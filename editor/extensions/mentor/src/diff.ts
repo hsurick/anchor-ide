@@ -282,8 +282,8 @@ export interface CheckAnswer {
 	/** They asked for a tour of this part before answering. */
 	neededTour?: boolean;
 	skipped?: boolean;
-	/** They stepped through this question's diagram, guessing each arrow before it was drawn. */
-	guesses?: { right: number; tried: number };
+	/** This question's diagram: opened before answering, moves guessed right of those tried, and moves seen without a guess. */
+	guesses?: { right: number; tried: number; seen: number; beforeAnswer: boolean };
 }
 
 export interface CheckRecord {
@@ -305,6 +305,16 @@ export interface CheckRecord {
 
 const weakness = (a: CheckAnswer) => a.skipped ? 4 : a.read?.verdict === 'missed' ? 3 : a.neededTour ? 2 : a.read?.verdict === 'partly' ? 1 : 0;
 
+/** What the person did with a question's diagram, said plainly: seeing it first can help answer. */
+function diagramLine(g: NonNullable<CheckAnswer['guesses']>): string {
+	const parts = [
+		g.beforeAnswer ? 'Opened the diagram before answering.' : 'Opened the diagram after answering.',
+		g.tried ? `Guessed ${g.right} of ${g.tried} moves before seeing them.` : '',
+		g.seen ? `Saw ${g.seen} move${g.seen === 1 ? '' : 's'} without guessing.` : '',
+	];
+	return `${parts.filter(Boolean).join(' ')} (Checked by the editor, not AI.)`;
+}
+
 /** The Markdown a reviewer sees on the pull request: the person's own words, weak spots first. */
 export function reviewerNote(r: CheckRecord): string {
 	const answered = r.answers.filter(a => !a.skipped);
@@ -313,7 +323,7 @@ export function reviewerNote(r: CheckRecord): string {
 	const weakest = sorted[0] && weakness(sorted[0]) > 0 ? sorted[0] : undefined;
 	const quote = (s: string) => s.split('\n').map(l => `> ${l}`).join('\n');
 	const how = (a: CheckAnswer) => a.skipped ? '**Skipped**'
-		: `${a.neededTour ? '**Needed a tour, then answered.** ' : ''}${a.read ? `AI's read: **${VERDICT_LABEL[a.read.verdict]}**${a.read.why ? ` (${a.read.why})` : ''}` : 'No AI read (AI was off or failed)'}${a.guesses ? ` Guessed ${a.guesses.right} of ${a.guesses.tried} moves in the diagram before seeing them (checked by the editor, not AI).` : ''}`;
+		: `${a.neededTour ? '**Needed a tour, then answered.** ' : ''}${a.read ? `AI's read: **${VERDICT_LABEL[a.read.verdict]}**${a.read.why ? ` (${a.read.why})` : ''}` : 'No AI read (AI was off or failed)'}${a.guesses ? ` ${diagramLine(a.guesses)}` : ''}`;
 	return [
 		`### Understanding check: ${r.title}`,
 		'',

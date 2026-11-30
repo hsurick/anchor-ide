@@ -95,7 +95,9 @@ export class AskPanel implements vscode.WebviewViewProvider {
 	private pointLabel = ASK_LABEL;
 	/** The bigger view of a diagram, in a tab beside the code. */
 	private diagramPanel?: vscode.WebviewPanel;
-	private diagramShown?: { diagram: Diagram; step: number; predict?: boolean };
+	private diagramShown?: { diagram: Diagram; step: number; predict?: boolean; /** A recorded run's folder. */ root?: string };
+	/** The folder highlighted lines are in, when it isn't the chat's (a recorded run). */
+	private pointRoot?: string;
 	private diagramTool?: string;
 
 	constructor(private readonly context: vscode.ExtensionContext, private readonly ai: MentorAi, private readonly host: AskHost) {
@@ -436,7 +438,8 @@ export class AskPanel implements vscode.WebviewViewProvider {
 						if (tool.name === DIAGRAM_TOOL) {
 							const diagram = diagramFrom(tool.input, randomUUID());
 							answer.drawing = undefined;
-							if (diagram) {
+							// A few per answer: more is noise (or something in the project asking for it)
+							if (diagram && (answer.diagrams?.length ?? 0) < 4) {
 								answer.diagrams = [...answer.diagrams ?? [], snapDiagram(diagram, snapCode(projectLines(root)))];
 							}
 						}
@@ -494,6 +497,7 @@ export class AskPanel implements vscode.WebviewViewProvider {
 		answer.drawing = undefined;
 		this.pointers = answer.walk ? [] : codePointers(shown(answer.text));
 		this.pointLabel = ASK_LABEL;
+		this.pointRoot = undefined;
 		this.drawPointers();
 		this.save();
 		if (answer.diagrams?.length) {
@@ -507,7 +511,8 @@ export class AskPanel implements vscode.WebviewViewProvider {
 	}
 
 	private resolvePointer(p: Pointer): vscode.Uri | undefined {
-		const root = this.saved.root ?? this.ai.root();
+		// A recorded run's lines are in the recording's folder, which may not be the chat's
+		const root = this.pointRoot ?? this.saved.root ?? this.ai.root();
 		if (!root) {
 			return undefined;
 		}
@@ -552,7 +557,9 @@ export class AskPanel implements vscode.WebviewViewProvider {
 		}
 		await vscode.commands.executeCommand(`${AskPanel.viewId}.focus`);
 		const where = s.code ? ` [[${s.code.file}:${s.code.start}${s.code.end > s.code.start ? `-${s.code.end}` : ''}]]` : '';
-		await this.send(`Why does step ${step + 1} of the diagram "${diagram.title}" happen this way? The step says: "${s.text}"${where}`);
+		// Claude's own words come back quoted and short; this turn never writes files
+		const said = s.text.replace(/\s+/g, ' ').slice(0, 300);
+		await this.send(`Why does step ${step + 1} of the diagram "${diagram.title.slice(0, 60)}" happen this way? The step says: "${said}"${where}`);
 	}
 
 	/** Highlights the lines a diagram's step is about. Not while a walkthrough has the code. */
@@ -565,19 +572,26 @@ export class AskPanel implements vscode.WebviewViewProvider {
 			return;
 		}
 		this.pointers = [code];
+		this.pointRoot = this.diagramShown?.diagram.id === diagram.id ? this.diagramShown.root : undefined;
 		this.pointLabel = `◂ ${diagram.title}: step ${step + 1} of ${diagram.steps.length}`;
 		void this.reveal(code, true);
 	}
 
 	/** A diagram the editor built from a recorded run (not from Claude), shown in the bigger view. */
-	openRecorded(diagram: Diagram): void {
-		this.openDiagram(diagram, 0);
+	openRecorded(diagram: Diagram, root: string): void {
+		this.openDiagram(diagram, 0, false, root);
+	}
+
+	/** Closes the bigger diagram view: a prediction or a check is starting, and a diagram could give answers away. */
+	closeDiagram(): void {
+		this.diagramPanel?.dispose();
+		this.diagramShown = undefined;
 	}
 
 	/** Shows a diagram bigger, in a tab beside the code, at the step the chat card is on. */
-	private openDiagram(diagram: Diagram, step: number, predict = false): void {
+	private openDiagram(diagram: Diagram, step: number, predict = false, root?: string): void {
 		const media = vscode.Uri.joinPath(this.context.extensionUri, 'media');
-		this.diagramShown = { diagram, step, predict };
+		this.diagramShown = { diagram, step, predict, root };
 		const show = () => void this.diagramPanel?.webview.postMessage({ type: 'show', view: this.diagramShown && safeLayout(this.diagramShown.diagram), step: this.diagramShown?.step ?? 0, predict: this.diagramShown?.predict, canAsk: !this.host.locked() });
 		if (this.diagramPanel) {
 			this.diagramPanel.title = `Diagram: ${diagram.title}`;
@@ -595,7 +609,7 @@ export class AskPanel implements vscode.WebviewViewProvider {
 <link rel="stylesheet" href="${uri('chat.css')}">
 <link rel="stylesheet" href="${uri('diagram.css')}">
 </head><body data-page="diagram"><div id="root"></div><script nonce="${nonce}" src="${uri('diagram.js')}"></script></body></html>`;
-		panel.webview.onDidReceiveMessage((m: { type: string; id?: string; step?: number; file?: string; start?: number; end?: number; right?: number; tried?: number }) => {
+		panel.webview.onDidReceiveMessage((m: { type: string; id?: string; step?: number; file?: string; start?: number; end?: number; outcome?: string }) => {
 			const shown = this.diagramShown;
 			if (m.type === 'ready') {
 				show();
@@ -603,12 +617,13 @@ export class AskPanel implements vscode.WebviewViewProvider {
 				this.showStep(shown.diagram, m.step);
 				// The chat's card follows the bigger view
 				void this.view?.webview.postMessage({ type: 'diagramStep', id: shown.diagram.id, step: m.step });
-			} else if (m.type === 'score' && shown && m.id === shown.diagram.id) {
+			} else if (m.type === 'move' && shown && m.id === shown.diagram.id) {
 				// A check's walkthrough keeps the score for the reviewer note
-				void vscode.commands.executeCommand('mentor.walk.diagramScore', m.id, m.right, m.tried);
+				void vscode.commands.executeCommand('mentor.walk.diagramMove', m.id, m.step, m.outcome);
 			} else if (m.type === 'why' && shown && m.id === shown.diagram.id && typeof m.step === 'number') {
 				void this.askWhy(shown.diagram, m.step);
 			} else if (m.type === 'point' && m.file && m.start) {
+				this.pointRoot = shown?.root;
 				void this.reveal({ file: m.file, start: m.start, end: m.end ?? m.start }, true);
 			}
 		});

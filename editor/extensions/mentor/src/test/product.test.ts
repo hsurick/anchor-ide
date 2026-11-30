@@ -269,6 +269,8 @@ test('the show_diagram tool server answers MCP, checks diagrams, and says what t
 		init: { tools: {} }, notification: undefined, tools: [['show_diagram', ['title', 'nodes', 'steps']]],
 		ok: [undefined, true, true], bad: [true, true, true], unknown: -32601,
 	});
+	// A malformed "set" is answered with what to fix, not left hanging
+	assert.strictEqual(call({ kind: 'memory', nodes: ['a'], steps: [{ text: 'x', focus: ['zz'], set: 'oops' }] }).result.content[0].text.includes('"zz"'), true);
 	// And as a real process, over stdio, the way Claude Code runs it
 	const { execFileSync } = await import('child_process');
 	const out = execFileSync(process.execPath, [path.join(__dirname, '..', 'diagramServer.js')], { input: '{"jsonrpc":"2.0","id":1,"method":"tools/list"}\nnot json\n', encoding: 'utf8' }).trim().split('\n').map(l => JSON.parse(l));
@@ -446,6 +448,15 @@ test('a recorded call becomes a memory diagram with the values the run really ha
 			['Line 9: running_total() returns 3.', 9],
 		],
 	});
+	// A long loop keeps its final values; a call that only raises has nothing to draw; a generator yields and carries on
+	const loop = [at(5, 'f', 7, 1, { n: '30' }), ...Array.from({ length: 30 }, (_, k) => at(6, 'f', 7, 1, { n: '30', total: String(k * (k - 1) / 2), i: String(k) })), at(7, 'f', 7, 1, { n: '30', total: '435', i: '29', return: '435' }, 'return')];
+	const long = diagramFromRun(loop, 0, 't', f => f, 'L')!;
+	const lastSet = Object.assign({}, ...long.steps.map(st => st.set));
+	assert.deepStrictEqual([long.steps.length <= 12, lastSet.total, lastSet.i, lastSet.return, /more steps like these/.test(long.steps.at(-1)!.text)], [true, '435', '29', '435', true]);
+	assert.strictEqual(diagramFromRun([at(2, 'boom', 9, 1, {}), { ...at(2, 'boom', 9, 1, {}, 'return'), raised: 'ValueError: no' }], 0, 't', f => f, 'B'), undefined);
+	const gen = [at(2, 'gen', 4, 1, { n: '2' }), at(3, 'gen', 4, 1, { n: '2', i: '0' }), { ...at(3, 'gen', 4, 1, { n: '2', i: '0', return: '0' }, 'return'), yielded: true }, at(3, 'gen', 5, 1, { n: '2', i: '0' }), at(3, 'gen', 5, 1, { n: '2', i: '1' }), { ...at(3, 'gen', 5, 1, { n: '2', i: '1', return: '1' }, 'return'), yielded: true }];
+	assert.deepStrictEqual([diagramFromRun(gen, 0, 't', f => f, 'g')!.steps.at(-1)!.text, diagramFromRun(gen, 3, 't', f => f, 'h')!.steps[0].text], ['Line 3: gen() yields 0.', 'gen() carries on with n = 2, i = 0.']);
+
 	// Claude can't claim a diagram is recorded: only the editor sets that
 	assert.strictEqual(parseDiagram('```diagram\n' + JSON.stringify({ recorded: 'test_x', nodes: ['a'], steps: [{ text: 't' }] }) + '\n```', 'x')!.recorded, undefined);
 	assert.strictEqual(layoutDiagram(d).recorded, 'test_calc.py::test_it');

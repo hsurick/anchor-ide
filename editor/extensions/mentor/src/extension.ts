@@ -93,7 +93,8 @@ export function activate(context: vscode.ExtensionContext) {
 	});
 	let shownWalk = 0;
 	const familiarity = new FamiliarityMap(context, () => mentorAi.root(), () => askPanel.refresh());
-	const producers = new Producers(mentorAi, walker, () => !!session || starting > settled, () => askPanel.stop());
+	// A check stops Ask and closes any diagram: both could give the answers away
+	const producers = new Producers(mentorAi, walker, () => !!session || starting > settled, () => { askPanel.stop(); askPanel.closeDiagram(); });
 	// Ask is paused while predictions or an understanding check wait; files it changes in Build mode get a change tour and the replay offer
 	const askPanel = new AskPanel(context, mentorAi, {
 		locked: () => walker.checking() ? 'check' : session && unanswered(session) ? 'predict' : undefined,
@@ -478,6 +479,10 @@ export function activate(context: vscode.ExtensionContext) {
 			return; // another replay started meanwhile; AI settings are restored when that one stops
 		}
 		session = { recording, steps: recording.steps, index: 0, questions: new Map(questions.map(q => [q.index, q])), answers: new Map(), saved, narration: new Map(), visuals: { blocks: 0, arrows: 0, drawn: 0 }, furthest: 0 };
+		// Predictions to make: a diagram left open (a recorded call has the real values) mustn't give them away
+		if (questions.length) {
+			askPanel.closeDiagram();
+		}
 		await vscode.commands.executeCommand('setContext', 'mentor.replaying', true);
 		panel.reveal();
 		await show();
@@ -901,7 +906,7 @@ export function activate(context: vscode.ExtensionContext) {
 				void vscode.window.showInformationMessage('Mentor: this call doesn\'t change any variables, so there is nothing to draw. Step into a function that does.');
 				return;
 			}
-			askPanel.openRecorded(diagram);
+			askPanel.openRecorded(diagram, s.recording.root);
 		}),
 	);
 

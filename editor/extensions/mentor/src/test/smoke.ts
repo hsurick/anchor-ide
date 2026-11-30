@@ -310,7 +310,10 @@ export async function run(): Promise<void> {
 		product.askLockedDuringCheck = api.ask().locked;
 		// A question's diagram opens with Guess First on; the score goes in the reviewer note
 		await vscode.commands.executeCommand('mentor.walk.diagram', 0);
-		await vscode.commands.executeCommand('mentor.walk.diagramScore', walk().stops[0].diagram.id, 1, 2);
+		const checkDiagram = walk().stops[0].diagram.id;
+		await vscode.commands.executeCommand('mentor.walk.diagramMove', checkDiagram, 1, 'right');
+		await vscode.commands.executeCommand('mentor.walk.diagramMove', checkDiagram, 2, 'wrong');
+		await vscode.commands.executeCommand('mentor.walk.diagramMove', checkDiagram, 2, 'right'); // a second try at the same step doesn't count
 		await vscode.commands.executeCommand('mentor.walk.answer', 0, 'So only pens are free.');
 		await vscode.commands.executeCommand('mentor.walk.next');
 		await vscode.commands.executeCommand('mentor.walk.next'); // the second is left unanswered: skipped in the note
@@ -452,7 +455,7 @@ export async function run(): Promise<void> {
 					'**Skipped**',
 					'**2. Why is this check needed?** (`cart.py` line 26)',
 					'> So only pens are free.',
-					"AI's read: **Explained well** (Says the main point.) Guessed 1 of 2 moves in the diagram before seeing them (checked by the editor, not AI).",
+					"AI's read: **Explained well** (Says the main point.) Opened the diagram before answering. Guessed 1 of 2 moves before seeing them. (Checked by the editor, not AI.)",
 				],
 				chatWalkthrough: { kind: 'tour', title: 'Cart from chat', index: 0, stops: 2, waiting: false, drawn: true, source: undefined },
 				tourDiagram: { open: 'A price through the discount', codeStillActive: 'cart.py' },

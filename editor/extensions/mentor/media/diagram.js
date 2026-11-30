@@ -109,12 +109,15 @@
 		let guessing;
 		const score = { right: 0, tried: 0 };
 		const label = nid => (nodes.get(nid)?.n.lines || [nid]).join(' ');
-		const canGuess = i => {
+		/** A step worth guessing: an arrow between boxes already on screen, not drawn yet, with more than one box it could go to. */
+		const guessable = i => {
 			const move = view.frames[i]?.move;
-			const now = view.frames[step];
-			// Only a move between boxes already on screen, to somewhere else
-			return predict && move && move.from !== move.to && now.nodes[move.from]?.state !== 'hidden' && now.nodes[move.to]?.state !== 'hidden';
+			const before = view.frames[i - 1];
+			if (!move || !before || move.from === move.to) { return false; }
+			const visible = Object.entries(before.nodes).filter(([, s]) => s.state !== 'hidden' && s.state !== 'gone').map(([n]) => n);
+			return visible.includes(move.from) && visible.includes(move.to) && visible.length >= 3 && !before.edges.some(e => e.from === move.from && e.to === move.to);
 		};
+		const canGuess = i => predict && guessable(i);
 		function ask(i) {
 			guessing = i;
 			const move = view.frames[i].move;
@@ -133,7 +136,8 @@
 			box.classList.remove('guessing');
 			score.tried++;
 			if (nid === move.to) { score.right++; }
-			opts.onScore && opts.onScore(score.right, score.tried);
+			// The editor keeps the first outcome of each step; going back and guessing again doesn't change it
+			opts.onMove && opts.onMove(i, nid === move.to ? 'right' : 'wrong');
 			step = i;
 			show(true);
 			result.replaceChildren(nid === move.to ? `✓ Right: it goes to ${label(move.to)}.` : `Not quite: you picked ${label(nid)}; it goes to ${label(move.to)}.`);
@@ -175,7 +179,8 @@
 			}));
 			pic.setAttribute('aria-label', `${view.title}, step ${step + 1} of ${view.frames.length}: ${f.text}`);
 			counter.textContent = `Step ${step + 1} of ${view.frames.length}`;
-			words.replaceChildren(...inline(f.text, opts.onPoint), f.code ? ' ' : '', f.code ? pointer(f.code, opts.onPoint) : '');
+			// Recorded values are shown exactly as the run had them: no formatting, no pointers made from them
+			words.replaceChildren(...(view.recorded ? [f.text] : inline(f.text, opts.onPoint)), f.code ? ' ' : '', f.code ? pointer(f.code, opts.onPoint) : '');
 			result.replaceChildren(step + 1 === view.frames.length && score.tried ? `You guessed ${score.right} of ${score.tried} moves right.` : '');
 			result.className = 'dg-result';
 			// Not `disabled`: a disabled button drops the keyboard focus, and the arrow keys with it
@@ -198,12 +203,14 @@
 			}
 			if (i < 0 || i >= view.frames.length || i === step) { return; }
 			step = i;
+			// Shown without a guess: counted as seen, so a later guess at it doesn't score
+			if (guessable(i)) { opts.onMove && opts.onMove(i, 'seen'); }
 			show(true);
 			opts.onStep && opts.onStep(step);
 		}
 
 		/** Moves to a step without telling anyone: the other view of the same diagram moved. */
-		box.setStep = i => { if (i >= 0 && i < view.frames.length && i !== step) { guessing = undefined; box.classList.remove('guessing'); step = i; show(true); } };
+		box.setStep = i => { if (i >= 0 && i < view.frames.length && i !== step) { guessing = undefined; box.classList.remove('guessing'); step = i; show(true); if (guessable(i)) { opts.onMove && opts.onMove(i, 'seen'); } } };
 
 		box.addEventListener('keydown', e => {
 			if (e.target.tagName === 'TEXTAREA' || e.altKey || e.metaKey || e.ctrlKey) { return; }
@@ -241,7 +248,7 @@
 		let current;
 		const draw = () => root.replaceChildren(card(current.view, {
 			big: true, step: current.step, predict: current.predict,
-			onScore: (right, tried) => vscode.postMessage({ type: 'score', id: current.view.id, right, tried }),
+			onMove: (s, outcome) => vscode.postMessage({ type: 'move', id: current.view.id, step: s, outcome }),
 			onStep: s => { current.step = s; vscode.setState(current); vscode.postMessage({ type: 'step', id: current.view.id, step: s }); },
 			onPoint: p => vscode.postMessage({ type: 'point', ...p }),
 			// No "Why?" while Ask is paused (an understanding check is open)
