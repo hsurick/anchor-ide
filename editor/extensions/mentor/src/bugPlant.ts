@@ -67,8 +67,8 @@ export function fixState(now: string, fixed: string, broken: string): 'fixed' | 
 	return lines(now) === lines(fixed) ? 'fixed' : lines(now) === lines(broken) ? 'unchanged' : 'different';
 }
 
-/** A comment, wrapped to fit the editor: one line per about 90 characters. */
-export function wrapComment(note: string, text: string, width = 90): string[] {
+/** A comment, wrapped to fit the editor: one line per about 72 characters. */
+export function wrapComment(note: string, text: string, width = 72): string[] {
 	const lines: string[] = [];
 	let line = '';
 	for (const word of text.split(/\s+/).filter(Boolean)) {

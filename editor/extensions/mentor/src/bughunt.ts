@@ -143,10 +143,10 @@ export class BugHunt implements vscode.Disposable {
 		const hint = h.plant.hints[h.hints];
 		if (hint) {
 			h.hints++;
-			void vscode.window.showInformationMessage(`Not line ${at + 1 - h.header.length}. Hint: ${hint}`);
+			void vscode.window.showInformationMessage(`Not line ${at + 1}. Hint: ${hint}`);
 			return;
 		}
-		void vscode.window.showInformationMessage(`Not line ${at + 1 - h.header.length}. Keep tracing, or see the line.`, 'Show Me the Line')
+		void vscode.window.showInformationMessage(`Not line ${at + 1}. Keep tracing, or see the line.`, 'Show Me the Line')
 			.then(choice => choice ? this.reveal() : undefined);
 	}
 

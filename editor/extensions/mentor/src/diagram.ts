@@ -520,6 +520,16 @@ export function diagramFromRun(steps: Step[], index: number, test: string, rel: 
 	const made: DiagramStep[] = [];
 	const names: string[] = [];
 	const name = (n: string) => !names.includes(n) && names.push(n);
+	// Lists, dicts and objects live on the heap: a box of their own, with an arrow from each name that holds one.
+	// Two names with the same object point at the same box, so a change made through one shows through the other.
+	const refsOf = (s: Step) => s.refs ?? {};
+	const box = (ref: string) => `obj${ref.replace(/\W/g, '_')}`;
+	const heaps = new Map<string, string>(); // box id -> its type, in order of appearance
+	const heap = (ref: string) => { if (!heaps.has(box(ref))) { heaps.set(box(ref), ref.split('#')[0]); } return box(ref); };
+	// What the call starts with is drawn from the start; an object a name gets later is that step's new arrow
+	const edges: DiagramArrow[] = Object.entries(refsOf(own[0].s)).map(([n, ref]) => ({ from: n, to: heap(ref) }));
+	const shownValue = new Map<string, string>(Object.entries(refsOf(own[0].s)).map(([n, ref]) => [box(ref), own[0].s.locals[n]])); // box id -> the value it shows now
+	const sharers = (s: Step, ref: string, not: string) => Object.entries(refsOf(s)).filter(([n, r]) => r === ref && n !== not).map(([n]) => n);
 	// The arguments first, as the call starts with them
 	Object.keys(own[0].s.locals).forEach(name);
 	// Values are recorded before a line runs, so a line's effect shows in the next step of the same call
@@ -527,15 +537,49 @@ export function diagramFromRun(steps: Step[], index: number, test: string, rel: 
 		const { s: before, i } = own[k];
 		const { s: after, i: j } = own[k + 1];
 		const set: Record<string, string> = Object.create(null);
+		const focus: string[] = [];
+		const changed: string[] = [];
+		let arrow: DiagramArrow | undefined;
+		const was = refsOf(before), now = refsOf(after);
 		for (const [n, v] of Object.entries(after.locals)) {
-			if (n !== 'return' && before.locals[n] !== v) {
-				set[n] = clip(v);
-				name(n);
+			if (n === 'return') {
+				continue;
+			}
+			const ref = now[n];
+			if (!ref) {
+				if (before.locals[n] !== v || was[n]) {
+					set[n] = clip(v);
+					changed.push(`${n} becomes ${clip(v)}`);
+					name(n);
+				}
+				continue;
+			}
+			name(n);
+			const target = heap(ref);
+			const others = sharers(after, ref, n);
+			if (was[n] !== ref) {
+				// A name gets an object: a new one, or one another name already holds
+				focus.push(n, target);
+				changed.push(others.length ? `${n} now points at the same ${heaps.get(target)} as ${others.join(' and ')}` : `${n} points at a ${heaps.get(target)} ${clip(v)}`);
+				if (!arrow) {
+					arrow = { from: n, to: target };
+				} else if (!was[n]) {
+					// A second name getting an object in the same step: drawn as it appears
+					edges.push({ from: n, to: target });
+				}
+			}
+			if (shownValue.get(target) !== v) {
+				// The object itself changed: whoever holds it sees the change
+				if (shownValue.has(target) && was[n] === ref) {
+					changed.push(`the ${heaps.get(target)} ${[n, ...others].join(' and ')} point${others.length ? '' : 's'} at becomes ${clip(v)}`);
+					focus.push(target);
+				}
+				set[target] = clip(v);
+				shownValue.set(target, v);
 			}
 		}
 		// A call in between: what the callee handed back
 		const callees = j > i + 1 ? steps.slice(i + 1, j).filter(c => c.event === 'return' && c.depth === before.depth + 1).slice(0, 3) : [];
-		const changed = Object.entries(set).map(([n, v]) => `${n} becomes ${v}`);
 		const handsBack = (c: Step) => c.raised ? `raises ${clip(c.raised)}` : c.yielded ? `yields ${clip(c.locals.return ?? 'None')}` : c.awaiting ? 'pauses to wait' : `returns ${clip(c.locals.return ?? 'None')}`;
 		const called = callees.map(c => `${c.func}(), which ${handsBack(c)}`).join(', then ');
 		if (after.event === 'return' && after.locals.return !== undefined && !after.raised && !after.awaiting) {
@@ -544,7 +588,7 @@ export function diagramFromRun(steps: Step[], index: number, test: string, rel: 
 		}
 		const said = [called && `it calls ${called}`, ...changed, set.return !== undefined ? `${func}() ${after.yielded ? 'yields' : 'returns'} ${set.return}` : '', after.raised ? `it raises ${clip(after.raised)}` : ''].filter(Boolean);
 		if (said.length) {
-			made.push({ text: `Line ${before.line}: ${said.join('; ')}.`, focus: Object.keys(set), set, drop: [], code: { file: rel(before.file), start: before.line, end: before.line } });
+			made.push({ text: `Line ${before.line}: ${said.join('; ')}.`, focus: [...new Set([...Object.keys(set), ...focus])], set, drop: [], arrow, code: { file: rel(before.file), start: before.line, end: before.line } });
 		}
 	}
 	if (!made.length) {
@@ -557,6 +601,8 @@ export function diagramFromRun(steps: Step[], index: number, test: string, rel: 
 		...made[made.length - 1],
 		text: `…${made.length - room + 1} more steps like these, then ${made[made.length - 1].text.replace(/^Line \d+: /, '')}`,
 		set: Object.assign(Object.create(null), ...made.slice(room - 1).map(m => m.set)),
+		// A name that moved to another object in a skipped step still points at its latest one
+		arrow: made[made.length - 1].arrow ?? [...made.slice(room - 1)].reverse().find(m => m.arrow)?.arrow,
 	}] : made;
 	// Starting values (the arguments) on the first step, so nothing appears out of nowhere
 	const first = own[0].s;
@@ -564,17 +610,30 @@ export function diagramFromRun(steps: Step[], index: number, test: string, rel: 
 	const resumed = steps.slice(0, own[0].i).some(p => p.yielded && p.func === func && p.file === first.file && p.def_line === first.def_line);
 	const start: DiagramStep = { text: `${func}() ${resumed ? 'carries on' : 'starts'}${Object.keys(first.locals).length ? ` with ${Object.entries(first.locals).slice(0, 4).map(([n, v]) => `${n} = ${clip(v)}`).join(', ')}` : ''}.`, focus: [], set: Object.create(null), drop: [], code: { file: rel(first.file), start: first.def_line || first.line, end: first.def_line || first.line } };
 	for (const [n, v] of Object.entries(first.locals)) {
-		start.set[n] = clip(v);
+		const ref = refsOf(first)[n];
+		if (ref) {
+			start.set[heap(ref)] = clip(v);
+			start.focus.push(n);
+		} else {
+			start.set[n] = clip(v);
+		}
 		name(n);
 	}
-	const shownNames = names.slice(0, MAX_NODES);
-	if (!shownNames.length) {
+	// The variables, then the objects they point at; as many as fit
+	const shownNames = [...names, ...heaps.keys()].slice(0, MAX_NODES);
+	if (!names.length) {
 		return undefined;
 	}
-	const keep = (st: DiagramStep): DiagramStep => ({ ...st, focus: st.focus.filter(n => shownNames.includes(n)), set: Object.fromEntries(Object.entries(st.set).filter(([n]) => shownNames.includes(n))) });
+	const keep = (st: DiagramStep): DiagramStep => ({
+		...st,
+		focus: st.focus.filter(n => shownNames.includes(n)),
+		set: Object.fromEntries(Object.entries(st.set).filter(([n]) => shownNames.includes(n))),
+		arrow: st.arrow && shownNames.includes(st.arrow.from) && shownNames.includes(st.arrow.to) ? st.arrow : undefined,
+	});
 	return {
 		id, title: `${func}() in this run`, kind: 'memory', recorded: test,
-		nodes: shownNames.map(n => ({ id: n, label: n === 'return' ? 'returned' : n, lane: 'stack' as const })),
-		edges: [], steps: [start, ...kept].slice(0, MAX_STEPS).map(keep),
+		nodes: shownNames.map(n => heaps.has(n) ? { id: n, label: heaps.get(n)!, lane: 'heap' as const } : { id: n, label: n === 'return' ? 'returned' : n, lane: 'stack' as const }),
+		edges: edges.filter(e => shownNames.includes(e.from) && shownNames.includes(e.to)),
+		steps: [start, ...kept].slice(0, MAX_STEPS).map(keep),
 	};
 }

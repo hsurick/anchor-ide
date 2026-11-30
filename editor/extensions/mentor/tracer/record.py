@@ -49,6 +49,39 @@ def finished(frame):
         return True
 
 
+# Values with an identity worth drawing: two names can hold the same one, and changing it shows through both
+_PLAIN = (int, float, complex, str, bytes, bool, type(None), tuple, frozenset, range)
+
+
+def shared_kind(value):
+    """The type name of a value that lives on the heap as one shared object (a list, a dict, an instance), or None."""
+    if isinstance(value, _PLAIN) or callable(value) or isinstance(value, type) or type(value).__name__ == "module":
+        return None
+    return type(value).__name__
+
+
+def frame_refs(frame, ids, kept):
+    """For each name holding a shared object: "list#2". Same number, same object. `ids` numbers objects per run."""
+    refs = {}
+    me = frame.f_locals.get("self")
+    items = [(k, v) for k, v in frame.f_locals.items() if not k.startswith("@")]
+    attributes = getattr(me, "__dict__", None) if me is not None else None
+    if isinstance(attributes, dict):
+        items += [(f"self.{k}", v) for k, v in list(attributes.items())[:12]]
+    for name, value in items:
+        kind = shared_kind(value)
+        if kind is None:
+            continue
+        number = ids.get(id(value))
+        if number is None:
+            number = len(ids) + 1
+            ids[id(value)] = number
+            if len(kept) < 5000:
+                kept.append(value)  # kept alive so its id isn't reused by another object
+        refs[name] = f"{kind}#{number}"
+    return refs
+
+
 def frame_values(frame):
     # pytest's assertion rewriting adds "@py_assert" locals; hide them.
     values = {k: safe_repr(v) for k, v in frame.f_locals.items() if not k.startswith("@")}
@@ -68,6 +101,8 @@ class Recorder:
         self.frames = {}  # live frame -> (call id, depth, caller)
         self.calls = 0
         self._wanted = {}
+        self.ids = {}
+        self.kept = []
         self._paths = {}
 
     @property
@@ -105,6 +140,7 @@ class Recorder:
         if self.full or frame not in self.frames:
             return
         local_vars = frame_values(frame)
+        refs = frame_refs(frame, self.ids, self.kept)
         call_id, depth, caller = self.frames[frame]
         step = {
             "file": self.path(frame.f_code),
@@ -117,6 +153,8 @@ class Recorder:
             "def_line": frame.f_code.co_firstlineno,
             "caller": caller,
         }
+        if refs:
+            step["refs"] = refs
         if event == "return":
             if raised is not None:
                 step["raised"] = f"{type(raised).__name__}: {raised}"[:MAX_REPR]

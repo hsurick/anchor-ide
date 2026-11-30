@@ -227,3 +227,23 @@ def test_steps_are_saved_when_the_run_is_stopped(tmp_path):
     child.wait(timeout=10)
     steps = [json.loads(line) for line in out.read_text().splitlines()]
     assert len(steps) > 10 and any(s["func"] == "slow" for s in steps)
+
+
+def test_names_that_share_an_object_are_marked_the_same(tmp_path):
+    source = """
+def add_item(cart, item):
+    same = cart
+    same.append(item)
+    other = list(cart)
+    return len(cart)
+
+def test_cart():
+    assert add_item([1], 2) == 2
+"""
+    for i, env in enumerate(both_engines()):
+        steps = record(tmp_path / str(i), source, "test_cart", env)
+        last = [s for s in steps if s["func"] == "add_item"][-1]
+        refs = last["refs"]
+        assert refs["cart"] == refs["same"] and refs["cart"].startswith("list#"), env
+        assert refs["other"] != refs["cart"] and "item" not in refs, env
+        assert last["locals"]["cart"] == "[1, 2]", env

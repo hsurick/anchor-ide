@@ -492,6 +492,27 @@ test('a diagram is read from a reply, checked, laid out, and stepped', () => {
 	assert.deepStrictEqual(planFiles(withoutDiagrams('**✦ Implementation checkpoint: x**\nChange `routes/auth.ts`.\n```diagram\n{"steps": [{"code": {"file": "lib/db.ts"}}]}\n```')), ['routes/auth.ts']);
 });
 
+test('in a recorded call, lists and objects are heap boxes, and names sharing one point at the same box', () => {
+	const at = (line: number, locals: Record<string, string>, refs?: Record<string, string>, event: 'line' | 'return' = 'line') => ({ file: '/p/x.py', line, func: 'add_item', event, locals, refs, frame: 2, depth: 1, def_line: 1, caller: null });
+	const steps = [
+		at(2, { cart: '[1]', item: '2' }, { cart: 'list#1' }),
+		at(3, { cart: '[1]', item: '2', same: '[1]' }, { cart: 'list#1', same: 'list#1' }),
+		at(4, { cart: '[1, 2]', item: '2', same: '[1, 2]' }, { cart: 'list#1', same: 'list#1' }),
+		at(4, { cart: '[1, 2]', item: '2', same: '[1, 2]', return: '2' }, { cart: 'list#1', same: 'list#1' }, 'return'),
+	];
+	const d = diagramFromRun(steps, 0, 't', f => f, 'x')!;
+	assert.deepStrictEqual({
+		nodes: d.nodes.map(n => `${n.id}:${n.lane}`), edges: d.edges, texts: d.steps.map(st => st.text), arrows: d.steps.map(st => st.arrow ?? null),
+		frames: layoutDiagram(d).frames.map(f => f.edges.map(e => `${e.from}>${e.to}:${e.state}`)),
+	}, {
+		nodes: ['cart:stack', 'item:stack', 'same:stack', 'return:stack', 'objlist_1:heap'],
+		edges: [{ from: 'cart', to: 'objlist_1' }],
+		texts: ['add_item() starts with cart = [1], item = 2.', 'Line 2: same now points at the same list as cart.', 'Line 3: the list cart and same point at becomes [1, 2].', 'Line 4: add_item() returns 2.'],
+		arrows: [null, { from: 'same', to: 'objlist_1' }, null, null],
+		frames: [['cart>objlist_1:base'], ['cart>objlist_1:base', 'same>objlist_1:new'], ['cart>objlist_1:base', 'same>objlist_1:on'], ['cart>objlist_1:base', 'same>objlist_1:on']],
+	});
+});
+
 test('a recorded call becomes a memory diagram with the values the run really had, no AI', () => {
 	const at = (line: number, func: string, frame: number, depth: number, locals: Record<string, string>, event: 'line' | 'return' = 'line') =>
 		({ file: '/p/calc.py', line, func, event, locals, frame, depth, def_line: func === 'running_total' ? 5 : 1, caller: null });

@@ -20,6 +20,8 @@ export interface Step {
 	depth: number;
 	def_line: number;
 	caller: { file: string; line: number } | null;
+	/** Names holding a shared object (a list, a dict, an instance): "list#2". The same text is the same object. */
+	refs?: Record<string, string>;
 }
 
 /** Reads the recorder's output: one JSON step per line. */
