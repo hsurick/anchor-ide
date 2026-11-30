@@ -36,6 +36,8 @@ Everything from the overnight build stays: test replay with predict-before-revea
 - Real app with real Claude (Opus via the user's login), driven over CDP, on the TypeScript fixture: a tour, a trace, a change tour, a check answered and finished, a chat walkthrough, a Build session that wrote code and then toured it, the exercise, the map. Bugs found this way were fixed in the same commits: macOS `/tmp` links hid changes, a resumed Ask session kept acting in Ask mode after switching to Build, Claude said it couldn't edit instead of writing the checkpoint, and question stops lost their card.
 - Two reviews: Codex (security, races) found 7 issues; Fable (design, honesty, junior UX) found 15. All are fixed or answered in the commits named after them.
 
+**Packaged app:** `VSCode-darwin-arm64/Code Mentor.app`, built from `9443e255`, passes `tools/release-check.sh`: build, contents, the smoke test (with the fake Claude), first run, the real-UI check, and the first window on a fresh profile.
+
 ## Honest limits
 
 - Nobody but me has used it. The junior sessions (`junior-sessions.md`) are still the real test.

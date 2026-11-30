@@ -33,6 +33,16 @@
   2500
  ],
  [
+  "waitFor",
+  "!!document.querySelector('.codelens-decoration a') && !!document.querySelector('.monaco-breadcrumbs')",
+  30000,
+  "code lens ready"
+ ],
+ [
+  "wait",
+  1500
+ ],
+ [
   "clickText",
   ".codelens-decoration a",
   "Replay with Mentor"

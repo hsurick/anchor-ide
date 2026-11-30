@@ -1,11 +1,113 @@
 [
- ["wait", 6000],
- ["key", "p", "KeyP", 80, 4], ["wait", 800], ["type", "test_calc.py"], ["wait", 800], ["key", "Enter", "Enter", 13], ["wait", 2500],
- ["clickText", ".codelens-decoration a", "Replay with Mentor"], ["wait", 5000],
- ["key", "]", "BracketRight", 221, 1], ["wait", 1200],
- ["key", "]", "BracketRight", 221, 1], ["wait", 1500],
- ["log", "document.querySelector('.quick-input-title')?.textContent + ' / visible: ' + (getComputedStyle(document.querySelector('.quick-input-widget')).display !== 'none')", "on arrival at the question"],
- ["type", "1"], ["key", "Enter", "Enter", 13], ["wait", 2000],
- ["log", "[...document.querySelectorAll('.statusbar-item')].map(e => e.textContent).filter(t => t.includes('Step')).join(' | ')", "status after typing 1 and Enter"],
- ["log", "[...document.querySelectorAll('.tab')].map(e => e.getAttribute('aria-label') + (e.classList.contains('dirty') ? ' (edited!)' : ''))", "tabs"]
+ [
+  "wait",
+  6000
+ ],
+ [
+  "key",
+  "p",
+  "KeyP",
+  80,
+  4
+ ],
+ [
+  "wait",
+  800
+ ],
+ [
+  "type",
+  "test_calc.py"
+ ],
+ [
+  "wait",
+  800
+ ],
+ [
+  "key",
+  "Enter",
+  "Enter",
+  13
+ ],
+ [
+  "wait",
+  2500
+ ],
+ [
+  "shot",
+  "/tmp/cmui/before-click.png"
+ ],
+ [
+  "waitFor",
+  "!!document.querySelector('.codelens-decoration a') && !!document.querySelector('.monaco-breadcrumbs')",
+  30000,
+  "code lens ready"
+ ],
+ [
+  "wait",
+  1500
+ ],
+ [
+  "clickText",
+  ".codelens-decoration a",
+  "Replay with Mentor"
+ ],
+ [
+  "wait",
+  5000
+ ],
+ [
+  "key",
+  "]",
+  "BracketRight",
+  221,
+  1
+ ],
+ [
+  "wait",
+  1200
+ ],
+ [
+  "key",
+  "]",
+  "BracketRight",
+  221,
+  1
+ ],
+ [
+  "wait",
+  1500
+ ],
+ [
+  "log",
+  "document.querySelector('.quick-input-title')?.textContent + ' / visible: ' + (getComputedStyle(document.querySelector('.quick-input-widget')).display !== 'none')",
+  "on arrival at the question"
+ ],
+ [
+  "type",
+  "1"
+ ],
+ [
+  "key",
+  "Enter",
+  "Enter",
+  13
+ ],
+ [
+  "wait",
+  2000
+ ],
+ [
+  "log",
+  "[...document.querySelectorAll('.statusbar-item')].map(e => e.textContent).filter(t => t.includes('Step')).join(' | ')",
+  "status after typing 1 and Enter"
+ ],
+ [
+  "log",
+  "[...document.querySelectorAll('.tab')].map(e => e.getAttribute('aria-label') + (e.classList.contains('dirty') ? ' (edited!)' : ''))",
+  "tabs"
+ ],
+ [
+  "shot",
+  "/tmp/cmui/after.png"
+ ]
 ]
