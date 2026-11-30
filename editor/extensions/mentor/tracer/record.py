@@ -60,8 +60,9 @@ def shared_kind(value):
     return type(value).__name__
 
 
-def frame_refs(frame, ids, kept):
-    """For each name holding a shared object: "list#2". Same number, same object. `ids` numbers objects per run."""
+def frame_refs(frame, ids):
+    """For each name holding a shared object: "list#2". Same number, same object. `ids` numbers objects per run.
+    Nothing is kept alive (that would change what the program does): a new object may reuse a dead one's number."""
     refs = {}
     me = frame.f_locals.get("self")
     items = [(k, v) for k, v in frame.f_locals.items() if not k.startswith("@")]
@@ -72,12 +73,11 @@ def frame_refs(frame, ids, kept):
         kind = shared_kind(value)
         if kind is None:
             continue
-        number = ids.get(id(value))
+        key = (id(value), kind)
+        number = ids.get(key)
         if number is None:
             number = len(ids) + 1
-            ids[id(value)] = number
-            if len(kept) < 5000:
-                kept.append(value)  # kept alive so its id isn't reused by another object
+            ids[key] = number
         refs[name] = f"{kind}#{number}"
     return refs
 
@@ -102,7 +102,6 @@ class Recorder:
         self.calls = 0
         self._wanted = {}
         self.ids = {}
-        self.kept = []
         self._paths = {}
 
     @property
@@ -140,7 +139,7 @@ class Recorder:
         if self.full or frame not in self.frames:
             return
         local_vars = frame_values(frame)
-        refs = frame_refs(frame, self.ids, self.kept)
+        refs = frame_refs(frame, self.ids)
         call_id, depth, caller = self.frames[frame]
         step = {
             "file": self.path(frame.f_code),

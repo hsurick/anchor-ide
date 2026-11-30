@@ -331,10 +331,13 @@ test('a planted bug is one real line change inside the function, and a fix is ch
 		twoLines: plant({ line: 2, buggy: 'total = 1\nprint(1)' }),
 		noSymptom: plant({ line: 2, buggy: 'total = 1', symptom: '' }),
 		rewrite: plant({ line: 2, buggy: 'total = ' + '1 + '.repeat(30) + '1' }),
+		margin: plant({ line: 2, buggy: '  2|     total = 1' })?.buggy,
+		empty: plant({ line: 2, buggy: '   ' }),
+		commentOnly: plant({ line: 2, buggy: 'total = 0  # start' }),
 		fixState: [fixState('a\n  b = 0\n', 'a\nb = 0', 'a\nb = 1'), fixState('a\nb = 1', 'a\nb = 0', 'a\nb = 1'), fixState('a\nb = -0', 'a\nb = 0', 'a\nb = 1')],
 	}, {
 		ok: { line: 2, buggy: '    total = 1', symptom: 'returns 7, not 6', hints: ['start', 'zero'], why: 'starts at 1' },
-		signature: undefined, same: undefined, outside: undefined, twoLines: undefined, noSymptom: undefined, rewrite: undefined,
+		signature: undefined, same: undefined, outside: undefined, twoLines: undefined, noSymptom: undefined, rewrite: undefined, margin: '    total = 1', empty: undefined, commentOnly: undefined,
 		fixState: ['fixed', 'unchanged', 'different'],
 	});
 });
@@ -505,11 +508,33 @@ test('in a recorded call, lists and objects are heap boxes, and names sharing on
 		nodes: d.nodes.map(n => `${n.id}:${n.lane}`), edges: d.edges, texts: d.steps.map(st => st.text), arrows: d.steps.map(st => st.arrow ?? null),
 		frames: layoutDiagram(d).frames.map(f => f.edges.map(e => `${e.from}>${e.to}:${e.state}`)),
 	}, {
-		nodes: ['cart:stack', 'item:stack', 'same:stack', 'return:stack', 'objlist_1:heap'],
+		nodes: ['cart:stack', 'objlist_1:heap', 'item:stack', 'same:stack', 'return:stack'],
 		edges: [{ from: 'cart', to: 'objlist_1' }],
 		texts: ['add_item() starts with cart = [1], item = 2.', 'Line 2: same now points at the same list as cart.', 'Line 3: the list cart and same point at becomes [1, 2].', 'Line 4: add_item() returns 2.'],
 		arrows: [null, { from: 'same', to: 'objlist_1' }, null, null],
 		frames: [['cart>objlist_1:base'], ['cart>objlist_1:base', 'same>objlist_1:new'], ['cart>objlist_1:base', 'same>objlist_1:on'], ['cart>objlist_1:base', 'same>objlist_1:on']],
+	});
+});
+
+test('a recorded swap moves both arrows, a name given a plain value lets go, and a name whose box does not fit shows the value', () => {
+	const at = (line: number, locals: Record<string, string>, refs?: Record<string, string>) => ({ file: '/p/x.py', line, func: 'f', event: 'line' as const, locals, refs, frame: 2, depth: 1, def_line: 1, caller: null });
+	const swap = diagramFromRun([
+		at(2, { a: '[1]', b: '[2]' }, { a: 'list#1', b: 'list#2' }),
+		at(3, { a: '[2]', b: '[1]' }, { a: 'list#2', b: 'list#1' }),
+		at(4, { a: 'None', b: '[1]' }, { b: 'list#1' }),
+	], 0, 't', f => f, 's')!;
+	const many = diagramFromRun([
+		at(2, Object.fromEntries([...Array(11)].map((_, k) => [`v${k}`, String(k)]))),
+		at(3, { ...Object.fromEntries([...Array(11)].map((_, k) => [`v${k}`, String(k)])), xs: '[9]' }, { xs: 'list#1' }),
+	], 0, 't', f => f, 'm')!;
+	assert.deepStrictEqual({
+		swap: layoutDiagram(swap).frames.map(f => f.edges.map(e => `${e.from}>${e.to}:${e.state}`).sort()),
+		swapValue: layoutDiagram(swap).frames[2].nodes.a.value,
+		cut: [many.nodes.some(n => n.lane === 'heap'), many.steps[1].set.xs],
+	}, {
+		swap: [['a>objlist_1:base', 'b>objlist_2:base'], ['a>objlist_2:new', 'b>objlist_1:new'], ['b>objlist_1:on']],
+		swapValue: ['None'],
+		cut: [false, '[9]'],
 	});
 });
 

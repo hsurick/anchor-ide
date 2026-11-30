@@ -46,10 +46,11 @@ export function parsePlant(reply: string, body: string[]): Plant | undefined {
 	if (!Number.isInteger(line) || line < 2 || line > body.length || !original?.trim() || typeof data.buggy !== 'string' || /[\r\n]/.test(data.buggy)) {
 		return undefined;
 	}
-	// Same indentation as the line it replaces, and a change, not a rewrite
+	// Same indentation as the line it replaces, without a copied "12| " margin; a real change to the code, not a rewrite
 	const indent = /^\s*/.exec(original)![0];
-	const buggy = indent + data.buggy.trim();
-	if (squash(buggy) === squash(original) || buggy.length > original.length * 2 + 40) {
+	const buggy = indent + data.buggy.replace(/^\s*\d+\|\s?/, '').trim();
+	const code = (l: string) => squash(l.replace(/\s(#|\/\/).*$/, ''));
+	if (!buggy.trim() || code(buggy) === code(original) || buggy.length > original.length * 2 + 40) {
 		return undefined;
 	}
 	const text = (v: unknown, max: number) => typeof v === 'string' ? v.trim().slice(0, max) : '';

@@ -13,6 +13,8 @@ await new Promise(r => ws.onopen = r);
 let id = 0; const pending = new Map();
 ws.onmessage = e => { const m = JSON.parse(e.data); pending.get(m.id)?.(m); };
 const send = (method, params = {}) => new Promise(r => { pending.set(++id, r); ws.send(JSON.stringify({ id, method, params })); });
+// The window is in the background during checks: let the page behave as if it had focus
+await send('Emulation.setFocusEmulationEnabled', { enabled: true });
 const evaluate = async expr => (await send('Runtime.evaluate', { expression: expr, returnByValue: true, awaitPromise: true })).result?.result?.value;
 const click = async (x, y) => { for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 }); };
 /** Runs js in a webview: its own target, with its page in an inner frame of the same origin. `match` picks webviews by their URL ("!text": ones without it).

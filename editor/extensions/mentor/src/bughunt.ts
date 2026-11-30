@@ -28,6 +28,20 @@ interface Hunt {
 	revealed: boolean;
 }
 
+/** Where the planted line is now: where it was put if it's still there, else the nearest line with its text. */
+function bugLine(lines: string[], h: Hunt): number {
+	if (squash(lines[h.at] ?? '') === squash(h.plant.buggy)) {
+		return h.at;
+	}
+	let best = -1;
+	lines.forEach((l, i) => {
+		if (squash(l) === squash(h.plant.buggy) && Math.abs(i - h.at) <= 20 && (best < 0 || Math.abs(i - h.at) < Math.abs(best - h.at))) {
+			best = i;
+		}
+	});
+	return best;
+}
+
 export class BugHunt implements vscode.Disposable {
 	private hunt?: Hunt;
 	private readonly originals = new Map<string, string>();
@@ -130,7 +144,7 @@ export class BugHunt implements vscode.Disposable {
 		const at = editor.selection.active.line;
 		// Lines may have moved if they edited above the bug: find the planted line by its text near where it was
 		const now = editor.document.getText().split('\n');
-		const bug = now.findIndex((l, i) => Math.abs(i - h.at) <= 20 && squash(l) === squash(h.plant.buggy));
+		const bug = bugLine(now, h);
 		h.tries++;
 		if (at === (bug >= 0 ? bug : h.at)) {
 			h.found = true;
@@ -147,7 +161,7 @@ export class BugHunt implements vscode.Disposable {
 			return;
 		}
 		void vscode.window.showInformationMessage(`Not line ${at + 1}. Keep tracing, or see the line.`, 'Show Me the Line')
-			.then(choice => choice ? this.reveal() : undefined);
+			.then(choice => choice && this.hunt === h ? this.reveal() : undefined);
 	}
 
 	/** Gives up the hunt's line: it still counts as a try at debugging, with no credit for finding it. */
@@ -160,7 +174,7 @@ export class BugHunt implements vscode.Disposable {
 		h.found = true;
 		h.revealed = true;
 		const now = editor.document.getText().split('\n');
-		const bug = now.findIndex((l, i) => Math.abs(i - h.at) <= 20 && squash(l) === squash(h.plant.buggy));
+		const bug = bugLine(now, h);
 		const line = bug >= 0 ? bug : h.at;
 		editor.selection = new vscode.Selection(line, 0, line, now[line]?.length ?? 0);
 		editor.revealRange(editor.selection, vscode.TextEditorRevealType.InCenter);
@@ -172,18 +186,26 @@ export class BugHunt implements vscode.Disposable {
 	/** Compares the copy with the original: put back exactly, still broken, or changed some other way. */
 	async check(): Promise<void> {
 		const h = this.hunt;
-		if (!h) {
+		// A fix counts once the line is found (or shown): checking first would give the answer away
+		if (!h || !h.found) {
+			if (h) {
+				void vscode.window.showInformationMessage('Find the line first: put the cursor on it and click "This Line Is the Bug".');
+			}
 			return;
 		}
 		const doc = await vscode.workspace.openTextDocument(h.scratch);
-		const body = doc.getText().split('\n').slice(h.header.length).join('\n');
+		// From the function's first line, wherever it is now (the header may have been edited)
+		const lines = doc.getText().split('\n');
+		const top = lines.findIndex(l => squash(l) === squash(h.own[0]));
+		const body = lines.slice(top >= 0 ? top : h.header.length).join('\n');
 		const state = fixState(body, h.own.join('\n'), h.own.map((l, i) => i === h.plant.line - 1 ? h.plant.buggy : l).join('\n'));
 		if (state === 'unchanged') {
 			void vscode.window.showInformationMessage('The bug is still there: change the line you found, then check again.');
 			return;
 		}
 		// Found by reading counts most; with hints, some; shown the line, a little
-		logEvents(h.root, [{ file: h.file, kind: 'hunt', ok: h.revealed ? 0 : h.hints ? 0.5 : 1 }]);
+		// First try with no hints counts most; more tries or hints, some; shown the line, a little
+		logEvents(h.root, [{ file: h.file, kind: 'hunt', ok: h.revealed ? 0 : h.hints || h.tries > 1 ? 0.5 : 1 }]);
 		this.onDone();
 		if (state === 'fixed') {
 			void vscode.window.showInformationMessage(`Fixed: your line matches the original ${h.name}.${h.plant.why ? ` ${h.plant.why}` : ''}`);
