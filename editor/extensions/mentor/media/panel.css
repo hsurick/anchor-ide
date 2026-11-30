@@ -54,3 +54,4 @@ input.answer:focus { outline: 1px solid var(--vscode-focusBorder); outline-offse
 .option.chosen .muted { color: var(--vscode-testing-iconPassed); }
 .stops button.link { font-family: var(--vscode-font-family); white-space: normal; padding: 3px 0; line-height: 1.35; }
 .stops button.link .muted { display: block; font-family: var(--vscode-editor-font-family); font-size: .9em; padding-left: 1.1em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.narration code, .card code { font-family: var(--vscode-editor-font-family); font-size: .92em; background: var(--vscode-textCodeBlock-background); padding: 0 3px; border-radius: 3px; }

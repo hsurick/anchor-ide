@@ -17,6 +17,18 @@
 	}
 	const button = (label, command, title, primary, args) => el('button', { class: primary ? 'primary' : '', title: title || label, onclick: () => send('command', { command, args }) }, document.createTextNode(label));
 	const section = (title, body) => body ? [el('h2', { text: title }), body] : [];
+	/** Claude's text with `code` and **bold** drawn, still only as text nodes. */
+	function rich(text, props) {
+		const node = el('div', props);
+		let at = 0;
+		for (const m of String(text || '').matchAll(/`([^`\n]+)`|\*\*([^*\n]+)\*\*/g)) {
+			if (m.index > at) { node.appendChild(document.createTextNode(text.slice(at, m.index))); }
+			node.appendChild(el(m[1] ? 'code' : 'strong', { text: m[1] || m[2] }));
+			at = m.index + m[0].length;
+		}
+		if (at < String(text || '').length) { node.appendChild(document.createTextNode(text.slice(at))); }
+		return node;
+	}
 
 	function idle(data) {
 		root.replaceChildren(el('div', { class: 'idle' },
@@ -109,17 +121,17 @@
 				el('div', { class: 'controls' }, button('Go to the Answer Box', 'mentor.walk.focusAnswer', 'Put the cursor in the answer box', true))));
 		}
 		if (w.text && !w.reasoning) {
-			parts.push(...section('This stop', el('div', { class: 'narration', text: w.text })));
+			parts.push(...section('This stop', rich(w.text, { class: 'narration' })));
 		}
 		if (w.reasoning) {
 			const r = w.reasoning;
 			parts.push(el('div', { class: 'card' },
 				el('div', { class: 'card-head' }, el('span', { class: 'card-name', text: 'Reasoning card' }),
 					el('span', { class: w.source === 'agent' ? 'badge agent' : 'badge guess', title: w.source === 'agent' ? 'The Claude Code session that wrote this change was asked why, with its whole conversation from then' : 'Nobody recorded why this change was made: this is an AI reading the code', text: w.source === 'agent' ? 'From the session that wrote it' : 'AI\'s best guess' })),
-				el('h2', { text: 'Why' }), el('div', { text: r.why }),
+				el('h2', { text: 'Why' }), rich(r.why),
 				...(r.options ? [el('h2', { text: 'Options considered' }), ...r.options.map(o => el('div', { class: o.chosen ? 'option chosen' : 'option' }, el('span', { text: o.name }), el('span', { class: 'muted', text: o.chosen ? ' · chosen' : o.note ? ` · ${o.note}` : '' })))] : []),
-				...(r.practice ? [el('h2', { text: 'Good practice' }), el('div', { text: r.practice })] : []),
-				...(r.needed ? [el('h2', { text: 'Was it needed?' }), el('div', { text: r.needed })] : [])));
+				...(r.practice ? [el('h2', { text: 'Good practice' }), rich(r.practice)] : []),
+				...(r.needed ? [el('h2', { text: 'Was it needed?' }), rich(r.needed)] : [])));
 		}
 		const list = el('div', { class: 'stack stops' });
 		let group;
