@@ -33,6 +33,9 @@ export class FamiliarityMap implements vscode.FileDecorationProvider, vscode.Dis
 	private readonly subscriptions: vscode.Disposable[] = [];
 	private timer?: NodeJS.Timeout;
 
+	/** The last file open in an editor. */
+	private lastFile = vscode.window.activeTextEditor?.document.uri.scheme === 'file' ? vscode.window.activeTextEditor.document.uri : undefined;
+
 	constructor(private readonly context: vscode.ExtensionContext, private readonly root: () => string | undefined, private readonly onReady: () => void) {
 		const watcher = vscode.workspace.createFileSystemWatcher(CODE, false, true, false);
 		const forget = () => {
@@ -44,7 +47,15 @@ export class FamiliarityMap implements vscode.FileDecorationProvider, vscode.Dis
 			vscode.window.registerFileDecorationProvider(this),
 			vscode.commands.registerCommand('mentor.map', () => this.open()),
 			vscode.commands.registerCommand('mentor.map.refresh', () => this.refresh()),
-			vscode.window.onDidChangeActiveTextEditor(() => this.panel?.visible ? this.schedule() : undefined),
+			vscode.window.onDidChangeActiveTextEditor(editor => {
+				// The file you were in stays "you are here" while the map itself is the active tab
+				if (editor?.document.uri.scheme === 'file') {
+					this.lastFile = editor.document.uri;
+				}
+				if (this.panel?.visible) {
+					this.schedule();
+				}
+			}),
 			vscode.workspace.onDidChangeWorkspaceFolders(forget),
 		);
 	}
@@ -203,8 +214,8 @@ export class FamiliarityMap implements vscode.FileDecorationProvider, vscode.Dis
 		const events = this.eventsOf(root);
 		const now = Date.now();
 		const scores = new Map<string, AreaScore>(model.areas.map(a => [a.id, areaScore(a.files, events, now)]));
-		const active = vscode.window.activeTextEditor?.document.uri;
-		const here = active?.scheme === 'file' ? model.areaOf.get(path.relative(root, active.fsPath).split(path.sep).join('/'))?.id : undefined;
+		const active = vscode.window.activeTextEditor?.document.uri.scheme === 'file' ? vscode.window.activeTextEditor.document.uri : this.lastFile;
+		const here = active ? model.areaOf.get(path.relative(root, active.fsPath).split(path.sep).join('/'))?.id : undefined;
 		const next = suggestNext(model.areas, model.edges, scores, here);
 		const byFile = new Map<string, FamEvent[]>();
 		events.forEach(e => byFile.set(e.file, [...(byFile.get(e.file) ?? []), e]));

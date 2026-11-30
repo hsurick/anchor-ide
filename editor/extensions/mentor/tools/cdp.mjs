@@ -59,7 +59,9 @@ for (const [action, ...args] of script) {
 		console.log('webviewWaitFor', args[3] ?? '', ok ? 'ok' : 'TIMED OUT');
 	}
 	else if (action === 'palette') {
-		// Runs a command by its title through the command palette, as a person would (F1, type, Enter)
+		// Runs a command by its title through the command palette, as a person would (F1, type, Enter).
+		// A webview (Ask, the map) with the keyboard would swallow F1: give it back to the workbench first
+		await evaluate('document.activeElement && document.activeElement.tagName === "IFRAME" && document.activeElement.blur()');
 		for (const type of ['rawKeyDown', 'keyUp']) await send('Input.dispatchKeyEvent', { type, key: 'F1', code: 'F1', windowsVirtualKeyCode: 112, nativeVirtualKeyCode: 112 });
 		await new Promise(r => setTimeout(r, 700));
 		await send('Input.insertText', { text: args[0] });
