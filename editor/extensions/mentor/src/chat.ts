@@ -238,6 +238,12 @@ export class AskPanel implements vscode.WebviewViewProvider {
 		void this.view?.webview.postMessage({ type: 'focusInput', text });
 	}
 
+	/** Opens Ask with "I want to build" typed in, for the person to finish: nothing is sent yet. */
+	async startBuild(): Promise<void> {
+		await vscode.commands.executeCommand(`${AskPanel.viewId}.focus`);
+		void this.view?.webview.postMessage({ type: 'focusInput', text: 'I want to build ' });
+	}
+
 	/** Called when something Ask shows has changed: the replay's predictions, a check, the map's colors. */
 	refresh(): void {
 		this.schedulePost();

@@ -86,7 +86,8 @@ export async function continuePractice(context: vscode.ExtensionContext): Promis
 		return;
 	}
 	await context.workspaceState.update('mentor.practiceShown', true);
-	await vscode.window.showTextDocument(vscode.Uri.file(path.join(root, 'test_cart.py')), { preview: false });
-	const step = fs.existsSync(path.join(root, '.venv')) ? 'replay' : 'python';
+	// The practice project opens on its code, with the next step: asking about it
+	await vscode.window.showTextDocument(vscode.Uri.file(path.join(root, 'cart.py')), { preview: false });
+	const step = 'ask';
 	await vscode.commands.executeCommand('workbench.action.openWalkthrough', { category: 'codementor.mentor#start', step }, true);
 }

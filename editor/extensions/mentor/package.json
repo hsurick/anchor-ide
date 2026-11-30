@@ -135,6 +135,11 @@
         "enablement": "mentor.replaying"
       },
       {
+        "command": "mentor.ask.build",
+        "title": "Build Something With Claude",
+        "category": "Mentor"
+      },
+      {
         "command": "mentor.askAbout",
         "title": "Ask About This",
         "category": "Mentor",
@@ -521,7 +526,7 @@
       {
         "id": "start",
         "title": "Get Started with Code Mentor",
-        "description": "Replay tests line by line and predict what the code does.",
+        "description": "Ask about any code, build with Claude the VibeWise way, and show what you understand.",
         "steps": [
           {
             "id": "practice",
@@ -535,20 +540,42 @@
             ]
           },
           {
-            "id": "python",
-            "title": "Set up Python",
-            "description": "Recording needs pytest in the project's Python.\n[Set Up Python](command:mentor.setupPython)",
+            "id": "ask",
+            "title": "Ask about the code",
+            "description": "Open a file and press Cmd+L. Answers point at the real lines; ask for a walkthrough or a diagram.\n[Open Ask](command:mentor.ask.focus)",
             "media": {
-              "markdown": "media/walkthrough/python.md"
+              "markdown": "media/walkthrough/ask.md"
             },
             "completionEvents": [
-              "onCommand:mentor.setupPython"
+              "onView:mentor.ask"
+            ]
+          },
+          {
+            "id": "build",
+            "title": "Build something with Claude",
+            "description": "You decide the design; Claude writes only the files you approve, then walks you through them.\n[Build Something](command:mentor.ask.build)",
+            "media": {
+              "markdown": "media/walkthrough/build.md"
+            },
+            "completionEvents": [
+              "onCommand:mentor.ask.build"
+            ]
+          },
+          {
+            "id": "hunt",
+            "title": "Practise debugging",
+            "description": "Put the cursor in a function: Claude plants a bug in a copy, you find and fix it.\n[Start a Bug Hunt](command:mentor.bugHunt)",
+            "media": {
+              "markdown": "media/walkthrough/hunt.md"
+            },
+            "completionEvents": [
+              "onCommand:mentor.bugHunt"
             ]
           },
           {
             "id": "replay",
             "title": "Replay a test and predict",
-            "description": "Open a test file and click **Replay with Mentor** above a test.\n[Replay Test at Cursor](command:mentor.record)",
+            "description": "Python: watch a test run line by line with real values, and predict before you see them.\n[Set Up Python](command:mentor.setupPython) · [Replay Test at Cursor](command:mentor.record)",
             "media": {
               "markdown": "media/walkthrough/replay.md"
             },
@@ -557,36 +584,25 @@
             ]
           },
           {
-            "id": "panel",
-            "title": "Use the Mentor panel",
-            "description": "Values, changes, the functions running, and AI help that keeps the answers for you to find.\n[Show the Panel](command:mentor.panel.focus)",
+            "id": "map",
+            "title": "See what you know",
+            "description": "The codebase as a map, colored by how well you know each part.\n[Open the Map](command:mentor.map)",
             "media": {
-              "markdown": "media/walkthrough/panel.md"
+              "markdown": "media/walkthrough/map.md"
             },
             "completionEvents": [
-              "onView:mentor.panel"
+              "onCommand:mentor.map"
             ]
           },
           {
-            "id": "agent",
-            "title": "Check Claude Code's edits",
-            "description": "Get offered a replay whenever Claude Code edits a Python file.\n[Set Up the Hook](command:mentor.setupAgentHook)",
-            "media": {
-              "markdown": "media/walkthrough/agent.md"
-            },
-            "completionEvents": [
-              "onCommand:mentor.setupAgentHook"
-            ]
-          },
-          {
-            "id": "share",
+            "id": "check",
             "title": "Show what you understood",
-            "description": "Turn a session into a pull request summary.\n[Copy a Summary](command:mentor.copySummary)",
+            "description": "Before a pull request: a few questions about your change, and a note for your reviewer.\n[Check My Understanding](command:mentor.check)",
             "media": {
-              "markdown": "media/walkthrough/share.md"
+              "markdown": "media/walkthrough/check.md"
             },
             "completionEvents": [
-              "onCommand:mentor.copySummary"
+              "onCommand:mentor.check"
             ]
           }
         ]

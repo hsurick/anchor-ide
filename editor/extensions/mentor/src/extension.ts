@@ -877,6 +877,7 @@ export function activate(context: vscode.ExtensionContext) {
 		vscode.window.registerWebviewViewProvider(MentorPanel.viewId, panel),
 		vscode.window.registerWebviewViewProvider(AskPanel.viewId, askPanel, { webviewOptions: { retainContextWhenHidden: true } }),
 		vscode.commands.registerCommand('mentor.askAbout', () => askPanel.askAbout()),
+		vscode.commands.registerCommand('mentor.ask.build', () => askPanel.startBuild()),
 		vscode.commands.registerCommand('mentor.ask.open', () => vscode.commands.executeCommand(`${AskPanel.viewId}.focus`)),
 		vscode.workspace.onDidChangeWorkspaceFolders(() => session ? undefined : updatePanel()),
 		watchAgentEdits(files => void offerAfterAgentEdit(files)),

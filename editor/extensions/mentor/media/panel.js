@@ -32,9 +32,7 @@
 
 	function idle(data) {
 		root.replaceChildren(el('div', { class: 'idle' },
-			el('p', { text: 'Replay a test to see what your code really does, line by line, and predict values before they are revealed.' }),
-			el('p', { class: 'muted', text: 'Open a test file and click "Replay with Mentor" above a test, or:' }),
-			el('div', { class: 'controls' }, button('Replay Test at Cursor', 'mentor.record', undefined, true), button('Tests for This File', 'mentor.sessionForFile')),
+			el('p', { text: 'Understand the code you work in, much of it written by AI: ask in the chat on the right (Cmd+L), or start here.' }),
 			...section('Understand the code', el('div', { class: 'controls' },
 				button('Walk Me Through…', 'mentor.walkthrough', 'A guided walkthrough of the code, one stop at a time'),
 				button('Tour My Changes', 'mentor.changeTour', 'Your uncommitted changes (or the last commit), sorted by intent, with the reasoning for each'),
@@ -42,6 +40,9 @@
 				button('Open the Map', 'mentor.map', 'The codebase as a map, colored by how well you know it'))),
 			...section('Before a pull request', el('div', { class: 'controls' },
 				button('Check My Understanding', 'mentor.check', '3 to 5 questions about your own change, and a note for your reviewer'))),
+			...section('Replay a test (Python)', el('div', {},
+				el('p', { class: 'muted', text: 'See what a test really does, line by line, and predict values before they are revealed. Or click "Replay with Mentor" above a test.' }),
+				el('div', { class: 'controls' }, button('Replay Test at Cursor', 'mentor.record'), button('Tests for This File', 'mentor.sessionForFile')))),
 			...(data && data.summary ? section('Your sessions in this folder', el('div', {},
 				el('div', { text: data.summary }),
 				el('div', { class: 'recent stack' }, ...data.recent.map(r => el('button', {
