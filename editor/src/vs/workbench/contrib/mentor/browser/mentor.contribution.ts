@@ -324,8 +324,11 @@ function apply(editor: ICodeEditor, visuals: IMentorVisuals, commands: ICommandS
 	const run = (action: IMentorAction, value?: string) => {
 		void commands.executeCommand(action.command, ...(action.args ?? []), ...(value !== undefined ? [value] : [])).then(undefined, () => undefined);
 	};
-	// One layer over the code for everything that can be clicked: callout, card, bar
+	// One layer over the code for everything that can be clicked: callout, card, bar.
+	// In the page from the start, so everything in it can be measured; taken out again if it stays empty.
 	const layer = el(doc, 'div', 'mentor-layer');
+	container.appendChild(layer);
+	store.add({ dispose: () => layer.remove() });
 	let extras = 0;
 	const info = editor.getLayoutInfo();
 	const rightEdge = info.width - info.minimap.minimapWidth - info.verticalScrollbarWidth;
@@ -362,10 +365,6 @@ function apply(editor: ICodeEditor, visuals: IMentorVisuals, commands: ICommandS
 		placed.push({ node: built.node, afterLine: clampLine(visuals.card.afterLine) });
 		extras++;
 	}
-	if (layer.childElementCount) {
-		container.appendChild(layer);
-		store.add({ dispose: () => layer.remove() });
-	}
 	// A callout taller than the lines beside it would cover the code below (or the question card): put it under them
 	if (calloutBeside) {
 		const room = (clampLine(visuals.callout!.endLine) - calloutBeside.line + 1 + (visuals.card ? 0 : 2)) * lineHeight;
@@ -391,7 +390,7 @@ function apply(editor: ICodeEditor, visuals: IMentorVisuals, commands: ICommandS
 		layer.appendChild(bar);
 		extras++;
 	}
-	if (layer.isConnected) {
+	if (layer.childElementCount) {
 		// The wheel over a card scrolls the code, as it would anywhere else in the editor
 		layer.addEventListener('wheel', e => {
 			const target = e.target as HTMLElement;
@@ -487,9 +486,7 @@ function apply(editor: ICodeEditor, visuals: IMentorVisuals, commands: ICommandS
 			farChip.type = 'button';
 			farChip.style.right = `${info.width - rightEdge + 16}px`;
 			farChip.addEventListener('click', () => run(far));
-			const chipLayer = layer.isConnected ? layer : container.appendChild(el(doc, 'div', 'mentor-layer'));
-			chipLayer.appendChild(farChip);
-			store.add({ dispose: () => { farChip?.remove(); if (chipLayer !== layer) { chipLayer.remove(); } } });
+			layer.appendChild(farChip);
 		}
 		container.appendChild(svg);
 		arrowsDrawn = drawn.length + (far ? 1 : 0);
@@ -544,6 +541,9 @@ function apply(editor: ICodeEditor, visuals: IMentorVisuals, commands: ICommandS
 	}));
 	store.add(editor.onDidChangeModel(() => clear(editor)));
 	store.add(editor.onDidDispose(() => clear(editor)));
+	if (!layer.childElementCount) {
+		layer.remove();
+	}
 	return zoneIds.length - placed.length + arrowsDrawn + extras;
 }
 

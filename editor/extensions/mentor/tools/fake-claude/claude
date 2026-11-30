@@ -35,6 +35,10 @@ process.stdin.on('end', () => {
 		],
 		exercise: { file: 'cart.py', line: 20 },
 	};
+	// FAKE_CLAUDE_CROSS adds a stop in another file, to see a tour cross files
+	if (process.env.FAKE_CLAUDE_CROSS) {
+		cartWalk.stops.splice(1, 0, { file: 'calc.py', start: 1, end: 3, anchor: fs.readFileSync('calc.py', 'utf8').split('\n')[0], title: 'Another file', text: 'A stop in another file, with a longer explanation that runs over several lines so the callout is taller than the lines beside it, to see where it goes.' });
+	}
 	let text;
 	if (/Make a guided walkthrough/.test(prompt)) {
 		tool('Read', { file_path: path.resolve('cart.py') });
