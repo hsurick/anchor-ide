@@ -216,6 +216,8 @@ export class Walker implements vscode.Disposable {
 		await this.beforeStart();
 		this.state = { id: this.nextId++, root, walk, index: 0, states: walk.stops.map(() => ({ visited: false, revealed: false })), handlers, startedAt: Date.now() };
 		await vscode.commands.executeCommand('setContext', 'mentor.walking', true);
+		// Ticks Get Started's step only once a check has really started
+		await vscode.commands.executeCommand('setContext', 'mentor.checking', walk.kind === 'check');
 		await this.show();
 		return true;
 	}
@@ -567,6 +569,7 @@ export class Walker implements vscode.Disposable {
 		}
 		await vscode.commands.executeCommand('_mentor.clearVisuals').then(undefined, () => undefined);
 		await vscode.commands.executeCommand('setContext', 'mentor.walking', false);
+		await vscode.commands.executeCommand('setContext', 'mentor.checking', false);
 		this.onChange();
 		return s;
 	}

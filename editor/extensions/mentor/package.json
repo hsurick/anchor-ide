@@ -660,7 +660,7 @@
               "markdown": "media/walkthrough/hunt.md"
             },
             "completionEvents": [
-              "onCommand:mentor.bugHunt"
+              "onContext:mentor.bugHunting"
             ]
           },
           {
@@ -671,7 +671,7 @@
               "markdown": "media/walkthrough/replay.md"
             },
             "completionEvents": [
-              "onCommand:mentor.record"
+              "onContext:mentor.replaying"
             ]
           },
           {
@@ -693,7 +693,7 @@
               "markdown": "media/walkthrough/check.md"
             },
             "completionEvents": [
-              "onCommand:mentor.check"
+              "onContext:mentor.checking"
             ]
           }
         ]
