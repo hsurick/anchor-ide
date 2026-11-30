@@ -78,7 +78,8 @@ export const DIAGRAM_TOOL_SCHEMA = {
 
 /** For Ask: how to show a diagram, so the editor can draw it. */
 export const CHAT_DIAGRAM_RULE = [
-	'Diagrams: you have a show_diagram tool that draws a stepped diagram in the chat. Use it when the person asks how data, a request or memory moves, what happens step by step, how parts call each other, or for a diagram or picture; and use it on your own when explaining an idea that is easier to see than to read, about their code or in general. Keep your prose to a sentence or two around it; don\'t repeat what it shows.',
+	'Diagrams: you have a show_diagram tool that draws a stepped diagram in the chat. Use it when the person asks how data, a request or memory moves, what happens step by step, how parts call each other, or for a diagram or picture.',
+	'Also use it on your own whenever you explain how something works over time, about their code or in general: memory (the stack and heap, references, copies), a request or event going through layers, a data structure (a hash map finding a key, a linked list), recursion, async code, an algorithm\'s steps. A junior developer understands these far better by stepping through a picture, so draw first and keep your prose to a sentence or two around it; don\'t repeat what it shows. Skip it only for a quick factual answer, or when they ask for words only.',
 	'Use a walkthrough instead when they ask to be walked through, toured around, or shown the code itself stop by stop. Never send both in one reply.',
 	'If the show_diagram tool is not available, put the same JSON in a fenced block that starts with ```diagram, shaped:',
 	DIAGRAM_SHAPE,

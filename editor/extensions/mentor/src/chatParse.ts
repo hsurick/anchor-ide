@@ -16,7 +16,7 @@ export type Checkpoint = 'build' | 'design' | 'implementation';
 
 /** One thing worth showing from a line of `claude -p --output-format stream-json --include-partial-messages`. */
 export type StreamEvent =
-	| { kind: 'session'; sessionId: string }
+	| { kind: 'session'; sessionId: string; /** Whether our show_diagram server started, when it was asked for. */ diagramTool?: string }
 	| { kind: 'text'; text: string }
 	/** A tool call has begun (its input still arriving): "Drawing a diagram…" can show while Claude writes it. */
 	| { kind: 'toolStart'; name: string }
@@ -31,7 +31,8 @@ export function parseStreamLine(line: string): StreamEvent | undefined {
 		return undefined;
 	}
 	if (data?.type === 'system' && data.subtype === 'init' && typeof data.session_id === 'string') {
-		return { kind: 'session', sessionId: data.session_id };
+		const mentor = Array.isArray(data.mcp_servers) ? data.mcp_servers.find((s: any) => s?.name === 'mentor') : undefined;
+		return { kind: 'session', sessionId: data.session_id, diagramTool: mentor ? String(mentor.status) : undefined };
 	}
 	if (data?.type === 'stream_event' && data.event?.type === 'content_block_delta' && data.event.delta?.type === 'text_delta') {
 		return { kind: 'text', text: String(data.event.delta.text ?? '') };
@@ -66,6 +67,7 @@ export function toolLabel(name: string, input: Record<string, unknown>, root: st
 		case 'Edit': case 'MultiEdit': return `Editing ${file ?? 'a file'}`;
 		case 'Write': return `Writing ${file ?? 'a file'}`;
 		case 'TodoWrite': return 'Planning';
+		case 'ToolSearch': return 'Getting a tool ready';
 		case DIAGRAM_TOOL: return `Drawing a diagram${typeof input.title === 'string' ? `: ${input.title.slice(0, 60)}` : ''}`;
 		case 'Task': case 'Agent': return 'Looking into it';
 		default: return `Using ${name}`;

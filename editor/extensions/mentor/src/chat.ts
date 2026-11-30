@@ -96,6 +96,7 @@ export class AskPanel implements vscode.WebviewViewProvider {
 	/** The bigger view of a diagram, in a tab beside the code. */
 	private diagramPanel?: vscode.WebviewPanel;
 	private diagramShown?: { diagram: Diagram; step: number };
+	private diagramTool?: string;
 
 	constructor(private readonly context: vscode.ExtensionContext, private readonly ai: MentorAi, private readonly host: AskHost) {
 		this.saved = context.workspaceState.get<Saved>(SAVE_KEY) ?? { messages: [], mode: 'ask' };
@@ -265,6 +266,7 @@ export class AskPanel implements vscode.WebviewViewProvider {
 		return {
 			type: 'state',
 			diagramOpen: this.diagramPanel ? this.diagramShown?.diagram.title : undefined,
+			diagramTool: this.diagramTool,
 			messages: this.saved.messages.map((m, i) => ({
 				role: m.role, steps: m.steps, files: m.files, error: m.error, notice: m.notice,
 				// A walkthrough's JSON is for the editor, not for reading
@@ -408,6 +410,8 @@ export class AskPanel implements vscode.WebviewViewProvider {
 				if (event.kind === 'session') {
 					// Saved only once Claude Code has started the session, so a failed first try starts fresh next time
 					this.saved.sessionId = event.sessionId;
+					// Kept for checks: "connected" when the show_diagram tool is there; otherwise the ```diagram block is the way
+					this.diagramTool = event.diagramTool;
 				} else if (event.kind === 'text') {
 					// Text that resumes after Claude used a tool starts a new paragraph
 					if (afterTool && answer.text.trim() && !/\n\s*$/.test(answer.text)) {
