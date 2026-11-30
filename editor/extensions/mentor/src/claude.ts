@@ -123,6 +123,14 @@ export function projectNotes(cwd: string): string {
 	].join('\n\n') : '';
 }
 
+/** Claude Code couldn't be started: most often it isn't installed, or not where the editor looks. */
+function notStarted(err: unknown): string {
+	const missing = (err as NodeJS.ErrnoException)?.code === 'ENOENT';
+	return missing
+		? 'Claude Code isn\'t installed, or the editor can\'t find it. Install it (see claude.ai/code), run "claude" once in a terminal to log in, then restart Code Mentor.'
+		: `Could not start Claude Code ("claude"): ${err instanceof Error ? err.message : err}. Run "claude" in a terminal to check it works, then try again.`;
+}
+
 /** What went wrong, in words a person can act on, instead of Claude Code's raw output. */
 export function friendlyError(raw: string): string {
 	if (/\blimit\b|\brate.?limit|quota|usage/i.test(raw)) {
@@ -157,7 +165,7 @@ export function runClaude(run: ClaudeRun): Promise<ClaudeResult> {
 			const system = [run.system, notes].filter(Boolean).join('\n\n') || undefined;
 			child = spawn(command, claudeArgs({ ...run, system }), { cwd: run.cwd, env: process.env });
 		} catch (err) {
-			resolve({ text: '', denied: [], error: `Could not start Claude Code ("claude"). Is it installed and logged in? (${err instanceof Error ? err.message : err})` });
+			resolve({ text: '', denied: [], error: notStarted(err) });
 			return;
 		}
 		run.onStart?.(child);
@@ -198,7 +206,7 @@ export function runClaude(run: ClaudeRun): Promise<ClaudeResult> {
 		child.stderr!.on('data', chunk => stderr += chunk);
 		child.on('error', err => {
 			clearTimeout(timer);
-			resolve({ text, sessionId, denied: [], error: `Could not start Claude Code ("claude"). Is it installed and logged in? (${err.message})` });
+			resolve({ text, sessionId, denied: [], error: notStarted(err) });
 		});
 		child.on('close', code => {
 			clearTimeout(timer);
