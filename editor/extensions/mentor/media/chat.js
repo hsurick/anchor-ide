@@ -23,14 +23,19 @@
 		const lines = text.replace(/\r/g, '').split('\n');
 		for (let i = 0; i < lines.length;) {
 			const line = lines[i];
-			if (/^```/.test(line)) {
+			const fence = /^(\s*)(```|~~~)/.exec(line);
+			if (fence) {
+				// A fence may be indented under a list item: its lines lose that indent, and it ends at the same fence
+				const [, indent, mark] = fence;
 				const code = [];
-				for (i++; i < lines.length && !/^```/.test(lines[i]); i++) { code.push(lines[i]); }
+				for (i++; i < lines.length && !lines[i].trimStart().startsWith(mark); i++) { code.push(lines[i].startsWith(indent) ? lines[i].slice(indent.length) : lines[i].trimStart()); }
 				i++;
 				blocks.push(el('pre', {}, el('code', { text: code.join('\n') })));
 			} else if (/^\s*([-*]|\d+\.)\s+/.test(line)) {
 				const ordered = /^\s*\d+\./.test(line);
 				const list = el(ordered ? 'ol' : 'ul');
+				// A numbered list split by a code block goes on from its own number, not from 1
+				if (ordered && parseInt(line.trim(), 10) > 1) { list.start = parseInt(line.trim(), 10); }
 				for (; i < lines.length && /^\s*([-*]|\d+\.)\s+/.test(lines[i]); i++) { list.appendChild(el('li', {}, inline(lines[i].replace(/^\s*([-*]|\d+\.)\s+/, '')))); }
 				blocks.push(list);
 			} else if (/^\s*\|.*\|\s*$/.test(line)) {
@@ -51,7 +56,7 @@
 				i++;
 			} else {
 				const para = [];
-				for (; i < lines.length && lines[i].trim() && !/^(```|\s*([-*]|\d+\.)\s+|\s*\||#{1,4}\s|\s*---\s*$)/.test(lines[i]); i++) { para.push(lines[i]); }
+				for (; i < lines.length && lines[i].trim() && !/^(\s*(```|~~~)|\s*([-*]|\d+\.)\s+|\s*\||#{1,4}\s|\s*---\s*$)/.test(lines[i]); i++) { para.push(lines[i]); }
 				const p = el('p', { class: /✦/.test(para[0]) ? 'checkpoint-title' : '' });
 				para.forEach((l, n) => { if (n) { p.appendChild(el('br')); } p.append(...inline(l)); });
 				blocks.push(p);

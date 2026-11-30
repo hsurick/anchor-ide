@@ -547,6 +547,8 @@ export class AskPanel implements vscode.WebviewViewProvider {
 			switched = `(Earlier in this chat:\n${recent})\n\n`;
 		}
 		const resume = this.saved.sessionId;
+		// A new session hears where the tests are, so a plan doesn't say there are none (Claude often doesn't look)
+		const tests = resume || context ? '' : await this.testFilesNote();
 		this.stopped = false;
 		this.starting = true; // until the process exists
 		const edited = new Map<string, string>(); // absolute file -> the text written
@@ -555,7 +557,7 @@ export class AskPanel implements vscode.WebviewViewProvider {
 		this.writing = write;
 		const result = await runClaude({
 			cwd: root,
-			prompt: switched + contextNote(ctx) + text + (context ? `\n\n${context}` : ''),
+			prompt: switched + contextNote(ctx) + text + (context || tests ? `\n\n${context || tests}` : ''),
 			system: systemPrompt({ level: this.level(), askFirst: this.askFirst(), familiarity: chatNote(fam?.area, fam?.level) }),
 			model: this.ai.model(),
 			resume, sessionId: resume ? undefined : randomUUID(),
