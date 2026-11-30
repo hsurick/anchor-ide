@@ -192,6 +192,8 @@ export async function run(): Promise<void> {
 		fs.mkdirSync(path.join(extension.extensionPath, 'sample', '__pycache__'), { recursive: true }); // must not be copied
 		const copied = await vscode.commands.executeCommand<string>('mentor.openSample', false);
 		result.practiceProject = fs.readdirSync(copied).sort();
+		// A git repository with one change to practise on (Explain my last change, the check)
+		result.practiceChange = require('child_process').execFileSync('git', ['status', '--porcelain'], { cwd: copied, encoding: 'utf8' }).split('\n').map((l: string) => l.trim()).filter(Boolean).sort();
 	} finally {
 		process.env.HOME = realHome;
 		fs.rmSync(fakeHome, { recursive: true, force: true });
@@ -473,7 +475,8 @@ export async function run(): Promise<void> {
 		verdictShownInsideTheCall: true,
 		twoStarts: 'test_add',
 		monorepo: { recorded: 18 },
-		practiceProject: ['.mentor', 'calc.py', 'cart.py', 'test_calc.py', 'test_cart.py'], // .mentor marks it, to continue the walkthrough there
+		practiceProject: ['.git', '.mentor', 'calc.py', 'cart.py', 'test_calc.py', 'test_cart.py'], // .mentor marks it, to continue the walkthrough there
+		practiceChange: ['M cart.py', 'M test_cart.py'],
 		secondAttempt: { repeats: 0, jumpStoppedAtNextQuestion: true },
 		failureWaits: { errors: ['The reason shows once you have made your predictions: it can give answers away.'], timeline: undefined, total: 1 },
 		cart: { before: '10:cart_total:16', origin: '6:cart_total:15', unrun: [6] },

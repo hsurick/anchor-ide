@@ -6,19 +6,21 @@ import * as vscode from 'vscode';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { execFile } from 'child_process';
+import { execFile, execFileSync } from 'child_process';
 import { trusted } from './recorder';
 
 /** Copies the bundled sample to ~/Code Mentor Practice (unless it is there already) and opens it. `open: false` only copies (for tests). */
 export async function openSample(context: vscode.ExtensionContext, open = true): Promise<string> {
 	// MENTOR_PRACTICE_DIR: for tests, so a real click on the walkthrough doesn't write into the home folder
 	const target = process.env.MENTOR_PRACTICE_DIR ?? path.join(os.homedir(), 'Code Mentor Practice');
-	if (!fs.existsSync(target)) {
+	const fresh = !fs.existsSync(target);
+	if (fresh) {
 		fs.cpSync(context.asAbsolutePath('sample'), target, {
 			recursive: true,
 			filter: source => !/(__pycache__|\.mentor|\.venv|\.pytest_cache)$/.test(source),
 		});
 	}
+	practiceRepo(target, fresh);
 	// A marker, so the window that opens on it knows to show the next step (also for a copy made by an earlier version)
 	if (!fs.existsSync(path.join(target, '.mentor', 'practice'))) {
 		fs.mkdirSync(path.join(target, '.mentor'), { recursive: true });
@@ -31,6 +33,30 @@ export async function openSample(context: vscode.ExtensionContext, open = true):
 		await vscode.commands.executeCommand('vscode.openFolder', vscode.Uri.file(target), { forceNewWindow: !!vscode.workspace.workspaceFolders?.length });
 	}
 	return target;
+}
+
+/**
+ * The practice project as a git repository with one change not yet committed, so "Explain my last change" and the
+ * understanding check have something to work on. Without git it stays a plain folder.
+ */
+function practiceRepo(target: string, fresh: boolean): void {
+	if (fs.existsSync(path.join(target, '.git'))) {
+		return;
+	}
+	const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=Code Mentor', '-c', 'user.email=practice@code-mentor.invalid', ...args], { cwd: target, stdio: 'ignore', timeout: 10_000 });
+	try {
+		git('init', '-q');
+		git('add', '-A');
+		git('commit', '-q', '-m', 'The shopping cart, as an AI agent wrote it');
+	} catch {
+		return; // no git: the rest of Code Mentor still works
+	}
+	if (!fresh) {
+		return;
+	}
+	// The change to practise on: free shipping from 50, with its test
+	fs.appendFileSync(path.join(target, 'cart.py'), '\n\ndef shipping(total):\n    """Shipping is free from 50; below that it costs 4.99."""\n    if total >= 50:\n        return 0\n    return 4.99\n');
+	fs.appendFileSync(path.join(target, 'test_cart.py'), '\n\ndef test_shipping_is_free_from_fifty():\n    from cart import shipping\n    assert shipping(50) == 0\n    assert shipping(49.99) == 4.99\n');
 }
 
 /** Makes .venv with pytest in the project, shows what happened in an output channel, and makes Mentor use it. */
