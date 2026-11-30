@@ -483,8 +483,10 @@ export function layoutDiagram(d: Diagram): DiagramView {
 				if (!shown(arrow.from) || !shown(arrow.to) || arrow.from === arrow.to) {
 					continue;
 				}
-				// A step's arrow drawn over a fixed connection replaces it; in memory a variable's new reference replaces its fixed one
-				if (state === 'base' && arrows.some(a => a.arrow.from === arrow.from && (a.arrow.to === arrow.to || (d.kind === 'memory' && laneOf(arrow.from) === 'stack')))) {
+				// A step's arrow drawn over a fixed connection replaces it; in memory a variable's new reference replaces its fixed one.
+				// One a later step draws waits for that step, so the step shows something new (and Guess First has something to guess)
+				if (state === 'base' && (arrows.some(a => a.arrow.from === arrow.from && (a.arrow.to === arrow.to || (d.kind === 'memory' && laneOf(arrow.from) === 'stack')))
+					|| d.steps.some((later, j) => j > i && later.arrow?.from === arrow.from && later.arrow.to === arrow.to))) {
 					continue;
 				}
 				const back = drawn.some(o => o.arrow.from === arrow.to && o.arrow.to === arrow.from);

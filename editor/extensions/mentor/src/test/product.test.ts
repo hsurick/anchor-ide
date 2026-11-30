@@ -343,6 +343,12 @@ test('an approval covers only the files its plan names; secret files and values 
 	});
 });
 
+test('a fixed arrow that a later step draws waits for that step, so Guess First has something to guess', () => {
+	const d = parseDiagram('```diagram\n' + JSON.stringify({ title: 't', kind: 'flow', nodes: ['a', 'b', 'c'], edges: [{ from: 'a', to: 'b' }, { from: 'b', to: 'c' }, { from: 'a', to: 'c' }], steps: [{ text: 'start', focus: ['a'] }, { text: 'one', arrow: { from: 'a', to: 'b' } }, { text: 'two', arrow: { from: 'b', to: 'c' } }] }) + '\n```', 'g')!;
+	const edges = layoutDiagram(d).frames.map(f => f.edges.map(e => `${e.from}>${e.to}:${e.state}`).sort());
+	assert.deepStrictEqual(edges, [['a>c:base'], ['a>b:new', 'a>c:base'], ['a>b:on', 'a>c:base', 'b>c:new']]);
+});
+
 test('a diagram is read from a reply, checked, laid out, and stepped', () => {
 	const reply = 'Here is how it moves.\n```diagram\n' + JSON.stringify({
 		title: 'A login request',

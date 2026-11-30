@@ -15,14 +15,19 @@ ws.onmessage = e => { const m = JSON.parse(e.data); pending.get(m.id)?.(m); };
 const send = (method, params = {}) => new Promise(r => { pending.set(++id, r); ws.send(JSON.stringify({ id, method, params })); });
 const evaluate = async expr => (await send('Runtime.evaluate', { expression: expr, returnByValue: true, awaitPromise: true })).result?.result?.value;
 const click = async (x, y) => { for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 }); };
-/** Runs js in a webview: its own target, with its page in an inner frame of the same origin. `match` picks the webview by its URL ("!text": one without it). */
+/** Runs js in a webview: its own target, with its page in an inner frame of the same origin. `match` picks webviews by their URL ("!text": ones without it).
+ *  Several can match (the Guide and Ask views share a URL): the first truthy answer wins, else the last answer. */
 async function inWebview(js, match) {
-	const frame = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find(t => t.type === 'iframe' && t.url.startsWith('vscode-webview://') && (!match || (match.startsWith('!') ? !t.url.includes(match.slice(1)) : t.url.includes(match))));
-	if (!frame) { return 'not found'; }
-	const fws = new WebSocket(frame.webSocketDebuggerUrl);
-	await new Promise(r => fws.onopen = r);
-	const v = await new Promise(r => { fws.onmessage = e => r(JSON.parse(e.data).result?.result?.value); fws.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression: `(() => { const doc = document.querySelector('iframe')?.contentDocument ?? document; return (${js}); })()`, returnByValue: true } })); });
-	fws.close();
+	const frames = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).filter(t => t.type === 'iframe' && t.url.startsWith('vscode-webview://') && (!match || (match.startsWith('!') ? !t.url.includes(match.slice(1)) : t.url.includes(match))));
+	if (!frames.length) { return 'not found'; }
+	let v;
+	for (const frame of frames) {
+		const fws = new WebSocket(frame.webSocketDebuggerUrl);
+		await new Promise(r => fws.onopen = r);
+		v = await new Promise(r => { fws.onmessage = e => r(JSON.parse(e.data).result?.result?.value); fws.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression: `(() => { const doc = document.querySelector('iframe')?.contentDocument ?? document; return (${js}); })()`, returnByValue: true } })); });
+		fws.close();
+		if (v) { break; }
+	}
 	return v;
 }
 

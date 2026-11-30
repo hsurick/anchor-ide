@@ -200,9 +200,13 @@
 					: el('button', { class: 'primary', disabled: disabled || undefined, onclick: () => { if (draft.trim()) { send('send', { text: draft }); draft = ''; save(); } } }, 'Send')));
 	}
 
+	// Following the newest message unless the person scrolled up. Kept here, not measured, while the view is hidden (it has no height then)
+	let pinned = true;
+	new ResizeObserver(() => { const m = document.querySelector('.messages'); if (m && pinned) { m.scrollTop = m.scrollHeight; } }).observe(document.body);
+
 	function render(s) {
 		const list = document.querySelector('.messages');
-		const atBottom = !list || list.scrollHeight - list.scrollTop - list.clientHeight < 40;
+		const atBottom = list && list.clientHeight ? list.scrollHeight - list.scrollTop - list.clientHeight < 40 : pinned;
 		const focused = document.activeElement && document.activeElement.tagName === 'TEXTAREA';
 		// A button that redraws the page (a diagram's Next) keeps the keyboard focus
 		const key = document.activeElement && document.activeElement.getAttribute('data-key');
@@ -213,6 +217,8 @@
 			s.checkpoint ? checkpointCard(s.checkpoint) : undefined);
 		root.replaceChildren(el('div', { class: 'ask' }, header(s), messages, composer(s)));
 		if (atBottom) { messages.scrollTop = messages.scrollHeight; } else if (list) { messages.scrollTop = list.scrollTop; }
+		pinned = atBottom;
+		messages.addEventListener('scroll', () => { if (messages.clientHeight) { pinned = messages.scrollHeight - messages.scrollTop - messages.clientHeight < 40; } });
 		for (const [pic, left] of scrolls) { if (pic && left) { pic.scrollLeft = left; } }
 		if (focused) { const box = document.querySelector('textarea'); if (!box.disabled) { box.focus(); box.setSelectionRange(box.value.length, box.value.length); } }
 		else if (key) { const again = [...document.querySelectorAll('[data-key]')].find(b => b.getAttribute('data-key') === key); if (again) { again.focus(); } }

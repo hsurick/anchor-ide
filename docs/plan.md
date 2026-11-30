@@ -93,7 +93,7 @@ The spec is the [Product doc](https://claude.ai/artifact/YUE3DJLQcc6cnq9yYa2z1K)
 | 6.21 | **show_diagram tool** for Ask (our own MCP server), diagrams for general ideas, several per answer | Unit test of the server over stdio; real Claude drew flow, stack/heap and hash-map diagrams and skipped one for a factual question | done |
 | 6.22 | Diagram cards: boxes open their code, **Why?** on a step, **Guess First** | Real app with fake Claude: guess, result, Why? question | done |
 | 6.23 | **Draw This Call** from a recorded run (no AI); diagrams in change tours and the check, with the guess score in the reviewer note | Unit test from a recording; smoke test; real app on the sample | done |
-| 6.24 | Ask, Learn and Build follow the project's **CLAUDE.md** files (read by the editor, added as text; the project's settings, hooks, skills and MCP servers stay off) | Unit test (symlink out skipped); real Claude in `editor/` quoted its CLAUDE.md, which it couldn't before | done |
+| 6.24 | Ask and Build follow the project's **CLAUDE.md** files (read by the editor, added as text; the project's settings, hooks, skills and MCP servers stay off) | Unit test (symlink out skipped); real Claude in `editor/` quoted its CLAUDE.md, which it couldn't before | done |
 
 ## Later
 

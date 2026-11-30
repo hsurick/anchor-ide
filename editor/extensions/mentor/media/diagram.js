@@ -23,16 +23,16 @@
 		return node;
 	}
 
-	/** Bold, italic, inline code and [[file:12-15]] pointers within one line. `onPoint` opens a pointer. */
+	/** Bold, italic, inline code and [[file:12-15]] pointers (or [[file]], which opens it at the top) within one line. `onPoint` opens a pointer. */
 	function inline(text, onPoint) {
 		const out = [];
-		const re = /\[\[([^\]\n:]+):(\d+)(?:-(\d+))?\]\]|`([^`]+)`|\*\*([^*]+)\*\*|\*([^*\s][^*]*)\*/g;
+		const re = /\[\[([^\]\n:]+)(?::(\d+)(?:-(\d+))?)?\]\]|`([^`]+)`|\*\*([^*]+)\*\*|\*([^*\s][^*]*)\*/g;
 		let at = 0;
 		for (const m of text.matchAll(re)) {
 			if (m.index > at) { out.push(text.slice(at, m.index)); }
 			if (m[1]) {
-				const file = m[1].trim(), start = Number(m[2]), end = Number(m[3] || m[2]);
-				out.push(pointer({ file, start, end }, onPoint));
+				const file = m[1].trim(), start = Number(m[2] || 1), end = Number(m[3] || m[2] || 1);
+				out.push(pointer({ file, start, end, whole: !m[2] }, onPoint));
 			} else if (m[4]) { out.push(el('code', { text: m[4] })); }
 			else if (m[5]) { out.push(el('strong', { text: m[5] })); }
 			else if (m[6]) { out.push(el('em', { text: m[6] })); }
@@ -43,8 +43,12 @@
 	}
 
 	function pointer(p, onPoint) {
+		const name = p.file.split('/').pop();
+		if (p.whole) {
+			return el('button', { class: 'pointer', title: `Open ${p.file}`, onclick: () => onPoint({ file: p.file, start: 1, end: 1 }) }, name);
+		}
 		const range = `${p.start}${p.end > p.start ? `-${p.end}` : ''}`;
-		return el('button', { class: 'pointer', title: `Show ${p.file}, line ${p.start}${p.end > p.start ? ` to ${p.end}` : ''}`, onclick: () => onPoint(p) }, `${p.file.split('/').pop()}:${range}`);
+		return el('button', { class: 'pointer', title: `Show ${p.file}, line ${p.start}${p.end > p.start ? ` to ${p.end}` : ''}`, onclick: () => onPoint(p) }, `${name}:${range}`);
 	}
 
 	/**
