@@ -196,7 +196,8 @@
 		if (s.totalKnown) { // these show the run ahead, so they wait until the predictions are made
 			parts.push(el('div', { class: 'controls' },
 				button(s.unrun ? 'Show All Lines' : 'Dim Unrun Lines', 'mentor.toggleUnrun', s.unrun ? 'Stop fading the lines this test never ran' : 'Fade the lines this test never ran'),
-				button('Record Again', 'mentor.recordAgain', 'Record the test again after an edit and compare')));
+				button('Record Again', 'mentor.recordAgain', 'Record the test again after an edit and compare'),
+				button('Draw This Call', 'mentor.replay.diagram', 'This function call as a stepped diagram, with the values the run really had')));
 		}
 		if (s.narration) {
 			parts.push(...section('What is happening', el('div', { class: 'narration', text: s.narration })));

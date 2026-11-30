@@ -4,12 +4,14 @@
  *--------------------------------------------------------------------------------------------*/
 
 import * as vscode from 'vscode';
+import { randomUUID } from 'crypto';
 import * as path from 'path';
 import * as fs from 'fs';
 import { RECORD_TIMEOUT_MS, recordTest, Recording } from './recorder';
 import { EXCLUDE, setupAgentHook, testsFor, watchAgentEdits } from './agent';
 import { copySummary, postSummary } from './share';
 import { continuePractice, openSample, setupPython } from './setup';
+import { diagramFromRun } from './diagram';
 import { AskPanel } from './chat';
 import { FamiliarityMap } from './map';
 import { MentorAi } from './mentorAi';
@@ -883,6 +885,24 @@ export function activate(context: vscode.ExtensionContext) {
 		vscode.commands.registerCommand('mentor.over', over),
 		vscode.commands.registerCommand('mentor.out', out),
 		vscode.commands.registerCommand('mentor.stop', stop),
+		// The call the replay is in, as a memory diagram with the values the run really had; not before the predictions, it would give them away
+		vscode.commands.registerCommand('mentor.replay.diagram', () => {
+			const s = session;
+			if (!s) {
+				void vscode.window.showInformationMessage('Mentor: replay a test first. The diagram shows one call from the run.');
+				return;
+			}
+			if (unanswered(s)) {
+				void vscode.window.showInformationMessage('Mentor: make your predictions first. The diagram shows the real values, so it would give them away.');
+				return;
+			}
+			const diagram = diagramFromRun(s.steps, s.index, s.recording.selector, file => path.relative(s.recording.root, file).split(path.sep).join('/'), randomUUID());
+			if (!diagram) {
+				void vscode.window.showInformationMessage('Mentor: this call doesn\'t change any variables, so there is nothing to draw. Step into a function that does.');
+				return;
+			}
+			askPanel.openRecorded(diagram);
+		}),
 	);
 
 	void restoreAi(); // a previous window may have closed mid-check

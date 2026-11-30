@@ -4,6 +4,8 @@
  *  layout is worked out here too, so the chat card and the bigger view draw the same thing. No vscode here.
  *--------------------------------------------------------------------------------------------*/
 
+import type { Step } from './trace';
+
 export type DiagramKind = 'flow' | 'memory' | 'sequence';
 
 interface DiagramNode { id: string; label: string; lane?: 'stack' | 'heap'; /** Where this box lives in the code: clicking the box opens it. */ code?: DiagramCode }
@@ -495,4 +497,67 @@ export function layoutDiagram(d: Diagram): DiagramView {
 	const reach = frames.flatMap(f => f.edges.flatMap(e => [...e.points.map(p => p[0]), e.label ? e.lx + e.label.length * (e.side ? 6 : 3) : 0]));
 	width = Math.max(width, ...reach.map(x => x + 4));
 	return { id: d.id, title: d.title, kind: d.kind, recorded: d.recorded, width: Math.round(width), height: Math.round(height), lanes, nodes: sized, frames };
+}
+
+/**
+ * A memory diagram of one call in a recorded test run, built from the recording alone (no AI): each step is a line
+ * that changed a variable, with the values it really had. Loops are cut short so it stays a dozen steps.
+ * `rel` turns a recorded file path into one relative to the project.
+ */
+export function diagramFromRun(steps: Step[], index: number, test: string, rel: (file: string) => string, id: string): Diagram | undefined {
+	const frame = steps[index]?.frame;
+	const own = steps.map((s, i) => ({ s, i })).filter(({ s }) => s.frame === frame);
+	if (own.length < 2) {
+		return undefined;
+	}
+	const func = own[0].s.func;
+	const clip = (v: string) => v.length > 60 ? v.slice(0, 59) + '…' : v;
+	const made: DiagramStep[] = [];
+	const names: string[] = [];
+	const name = (n: string) => !names.includes(n) && names.push(n);
+	// The arguments first, as the call starts with them
+	Object.keys(own[0].s.locals).forEach(name);
+	// Values are recorded before a line runs, so a line's effect shows in the next step of the same call
+	for (let k = 0; k + 1 < own.length; k++) {
+		const { s: before, i } = own[k];
+		const { s: after, i: j } = own[k + 1];
+		const set: Record<string, string> = Object.create(null);
+		for (const [n, v] of Object.entries(after.locals)) {
+			if (n !== 'return' && before.locals[n] !== v) {
+				set[n] = clip(v);
+				name(n);
+			}
+		}
+		// A call in between: what the callee handed back
+		const callee = j > i + 1 ? steps.slice(i + 1, j).find(c => c.event === 'return' && c.depth === before.depth + 1) : undefined;
+		const changed = Object.entries(set).map(([n, v]) => `${n} becomes ${v}`);
+		const called = callee ? `${callee.func}(), which ${callee.raised ? `raises ${clip(callee.raised)}` : `returns ${clip(callee.locals.return ?? 'None')}`}` : '';
+		if (after.event === 'return' && after.locals.return !== undefined && !after.raised) {
+			set.return = clip(after.locals.return);
+			name('return');
+		}
+		const said = [called && `it calls ${called}`, ...changed, set.return !== undefined ? `${func}() returns ${set.return}` : '', after.raised ? `it raises ${clip(after.raised)}` : ''].filter(Boolean);
+		if (said.length) {
+			made.push({ text: `Line ${before.line}: ${said.join('; ')}.`, focus: Object.keys(set), set, drop: [], code: { file: rel(before.file), start: before.line, end: before.line } });
+		}
+	}
+	if (!made.length) {
+		return undefined;
+	}
+	// A long loop: the first steps, then the last, saying how many were skipped
+	const kept = made.length > MAX_STEPS ? [...made.slice(0, MAX_STEPS - 2), { ...made[made.length - 1], text: `…${made.length - MAX_STEPS + 1} more steps like these, then ${made[made.length - 1].text.replace(/^Line \d+: /, '')}` }] : made;
+	// Starting values (the arguments) on the first step, so nothing appears out of nowhere
+	const first = own[0].s;
+	const start: DiagramStep = { text: `${func}() starts${Object.keys(first.locals).length ? ` with ${Object.entries(first.locals).slice(0, 4).map(([n, v]) => `${n} = ${clip(v)}`).join(', ')}` : ''}.`, focus: [], set: Object.create(null), drop: [], code: { file: rel(first.file), start: first.def_line || first.line, end: first.def_line || first.line } };
+	for (const [n, v] of Object.entries(first.locals)) {
+		start.set[n] = clip(v);
+		name(n);
+	}
+	const shownNames = names.slice(0, MAX_NODES);
+	const keep = (st: DiagramStep): DiagramStep => ({ ...st, focus: st.focus.filter(n => shownNames.includes(n)), set: Object.fromEntries(Object.entries(st.set).filter(([n]) => shownNames.includes(n))) });
+	return {
+		id, title: `${func}() in this run`, kind: 'memory', recorded: test,
+		nodes: shownNames.map(n => ({ id: n, label: n === 'return' ? 'returned' : n, lane: 'stack' as const })),
+		edges: [], steps: [start, ...kept].slice(0, MAX_STEPS).map(keep),
+	};
 }

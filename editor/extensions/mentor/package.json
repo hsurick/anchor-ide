@@ -212,6 +212,11 @@
         "enablement": "mentor.walking"
       },
       {
+        "command": "mentor.replay.diagram",
+        "title": "Draw This Call as a Diagram",
+        "category": "Mentor"
+      },
+      {
         "command": "mentor.walk.stop",
         "title": "End the Walkthrough",
         "category": "Mentor",

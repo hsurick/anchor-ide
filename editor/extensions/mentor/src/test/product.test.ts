@@ -8,7 +8,7 @@ import { claudeArgs } from '../claude';
 import { CheckRecord, changeTour, checkStops, hunksForPrompt, parseDiff, redactDiff, reviewerNote, whyStop, wholeFileHunk, writerOf } from '../diff';
 import { FamEvent, areaScore, areasOf, chatNote, edgesOf, fileScore, importsOf, layout, recentChanges, resolveImport, suggestNext } from '../familiarity';
 import { planFiles } from '../chatParse';
-import { layoutDiagram, parseDiagram, snapDiagram, withoutDiagrams, wrap } from '../diagram';
+import { diagramFromRun, layoutDiagram, parseDiagram, snapDiagram, withoutDiagrams, wrap } from '../diagram';
 import { functionRange, jsonIn, occurrences, parseRead, parseWalkthrough, snapCode, snapStops, trail, withoutWalkthrough } from '../walk';
 
 const shop = path.join(__dirname, '..', '..', 'tools', 'fixtures', 'shop');
@@ -415,4 +415,38 @@ test('a diagram is read from a reply, checked, laid out, and stepped', () => {
 	const selfCall = layoutDiagram(parseDiagram(block({ kind: 'sequence', nodes: ['A'], steps: [{ text: 's', arrow: { from: 'A', to: 'A', label: 'validates the input' } }] }), 's')!);
 	assert.ok(selfCall.frames[0].edges[0].lx > 0 && selfCall.width >= selfCall.frames[0].edges[0].lx + selfCall.frames[0].edges[0].label!.length * 6);
 	assert.deepStrictEqual(planFiles(withoutDiagrams('**✦ Implementation checkpoint: x**\nChange `routes/auth.ts`.\n```diagram\n{"steps": [{"code": {"file": "lib/db.ts"}}]}\n```')), ['routes/auth.ts']);
+});
+
+test('a recorded call becomes a memory diagram with the values the run really had, no AI', () => {
+	const at = (line: number, func: string, frame: number, depth: number, locals: Record<string, string>, event: 'line' | 'return' = 'line') =>
+		({ file: '/p/calc.py', line, func, event, locals, frame, depth, def_line: func === 'running_total' ? 5 : 1, caller: null });
+	const steps = [
+		at(2, 'test_it', 1, 0, {}),
+		at(6, 'running_total', 2, 1, { xs: '[1, 2]' }),
+		at(7, 'running_total', 2, 1, { xs: '[1, 2]', total: '0' }),
+		at(8, 'running_total', 2, 1, { xs: '[1, 2]', total: '0', x: '1' }),
+		at(12, 'add', 3, 2, { a: '0', b: '1' }),
+		at(12, 'add', 3, 2, { a: '0', b: '1', return: '1' }, 'return'),
+		at(7, 'running_total', 2, 1, { xs: '[1, 2]', total: '1', x: '1' }),
+		at(8, 'running_total', 2, 1, { xs: '[1, 2]', total: '1', x: '2' }),
+		at(9, 'running_total', 2, 1, { xs: '[1, 2]', total: '3', x: '2' }),
+		at(9, 'running_total', 2, 1, { xs: '[1, 2]', total: '3', x: '2', return: '3' }, 'return'),
+		at(3, 'test_it', 1, 0, {}),
+	];
+	const d = diagramFromRun(steps, 3, 'test_calc.py::test_it', f => f.replace('/p/', ''), 'r')!;
+	assert.deepStrictEqual({ title: d.title, recorded: d.recorded, nodes: d.nodes.map(n => n.id), steps: d.steps.map(s => [s.text, s.code?.start]) }, {
+		title: 'running_total() in this run', recorded: 'test_calc.py::test_it', nodes: ['xs', 'total', 'x', 'return'],
+		steps: [
+			['running_total() starts with xs = [1, 2].', 5],
+			['Line 6: total becomes 0.', 6],
+			['Line 7: x becomes 1.', 7],
+			['Line 8: it calls add(), which returns 1; total becomes 1.', 8],
+			['Line 7: x becomes 2.', 7],
+			['Line 8: total becomes 3.', 8],
+			['Line 9: running_total() returns 3.', 9],
+		],
+	});
+	// Claude can't claim a diagram is recorded: only the editor sets that
+	assert.strictEqual(parseDiagram('```diagram\n' + JSON.stringify({ recorded: 'test_x', nodes: ['a'], steps: [{ text: 't' }] }) + '\n```', 'x')!.recorded, undefined);
+	assert.strictEqual(layoutDiagram(d).recorded, 'test_calc.py::test_it');
 });

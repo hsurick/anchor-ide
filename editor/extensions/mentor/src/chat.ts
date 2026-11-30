@@ -569,6 +569,11 @@ export class AskPanel implements vscode.WebviewViewProvider {
 		void this.reveal(code, true);
 	}
 
+	/** A diagram the editor built from a recorded run (not from Claude), shown in the bigger view. */
+	openRecorded(diagram: Diagram): void {
+		this.openDiagram(diagram, 0);
+	}
+
 	/** Shows a diagram bigger, in a tab beside the code, at the step the chat card is on. */
 	private openDiagram(diagram: Diagram, step: number): void {
 		const media = vscode.Uri.joinPath(this.context.extensionUri, 'media');
