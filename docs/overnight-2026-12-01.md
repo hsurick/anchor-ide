@@ -23,4 +23,4 @@ What was built while Rick slept, on `overnight-1130` (not pushed, not merged). E
 
 - `test.sh`: recorder tests, 50 unit tests, the smoke test (fake Claude), all green at each commit.
 - Real app with real Claude: Ask with the project's CLAUDE.md, a full Build (checkpoints, approval, writes only to the plan's file), a change tour with an AI-read answer, the understanding check and reviewer note, Stop and resume, Why?, a test run (failed with "command not found", then passed with the project's Python), two bug hunts (TypeScript and Python), Draw This Call with heap boxes, a flow diagram in the bigger view.
-- Packaged app: rebuilt and release-checked (see plan.md row 6.19 for the build it was made from).
+- Packaged app: rebuilt from 95ea4740 and release-checked, 7 of 7 green (`../VSCode-darwin-arm64/Code Mentor.app`).
