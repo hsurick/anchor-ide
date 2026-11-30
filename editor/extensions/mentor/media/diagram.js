@@ -1,0 +1,160 @@
+// Stepped diagrams: draws the layout the add-on worked out (src/diagram.ts) as SVG, with Back and Next.
+// Used by the Ask chat (a card in the conversation) and by the bigger view in a tab beside the code.
+// Everything from Claude is set with textContent or as numbers: never as HTML or as markup.
+(function () {
+	const NS = 'http://www.w3.org/2000/svg';
+	const KIND = { flow: 'Flow', memory: 'Memory', sequence: 'Calls' };
+
+	function el(tag, props, ...children) {
+		const node = document.createElement(tag);
+		for (const [k, v] of Object.entries(props || {})) {
+			if (k === 'text') { node.textContent = v; }
+			else if (k.startsWith('on')) { node.addEventListener(k.slice(2), v); }
+			else if (v !== undefined && v !== false) { node.setAttribute(k, v === true ? '' : v); }
+		}
+		for (const child of children.flat()) { if (child) { node.appendChild(typeof child === 'string' ? document.createTextNode(child) : child); } }
+		return node;
+	}
+
+	function svg(tag, attrs, text) {
+		const node = document.createElementNS(NS, tag);
+		for (const [k, v] of Object.entries(attrs || {})) { if (v !== undefined) { node.setAttribute(k, v); } }
+		if (text !== undefined) { node.textContent = text; }
+		return node;
+	}
+
+	/** Bold, italic, inline code and [[file:12-15]] pointers within one line. `onPoint` opens a pointer. */
+	function inline(text, onPoint) {
+		const out = [];
+		const re = /\[\[([^\]\n:]+):(\d+)(?:-(\d+))?\]\]|`([^`]+)`|\*\*([^*]+)\*\*|\*([^*\s][^*]*)\*/g;
+		let at = 0;
+		for (const m of text.matchAll(re)) {
+			if (m.index > at) { out.push(text.slice(at, m.index)); }
+			if (m[1]) {
+				const file = m[1].trim(), start = Number(m[2]), end = Number(m[3] || m[2]);
+				out.push(pointer({ file, start, end }, onPoint));
+			} else if (m[4]) { out.push(el('code', { text: m[4] })); }
+			else if (m[5]) { out.push(el('strong', { text: m[5] })); }
+			else if (m[6]) { out.push(el('em', { text: m[6] })); }
+			at = m.index + m[0].length;
+		}
+		if (at < text.length) { out.push(text.slice(at)); }
+		return out;
+	}
+
+	function pointer(p, onPoint) {
+		const range = `${p.start}${p.end > p.start ? `-${p.end}` : ''}`;
+		return el('button', { class: 'pointer', title: `Show ${p.file}, line ${p.start}${p.end > p.start ? ` to ${p.end}` : ''}`, onclick: () => onPoint(p) }, `${p.file.split('/').pop()}:${range}`);
+	}
+
+	/**
+	 * A diagram card. `opts`: step (where to start), onStep(i) (the person moved to step i), onPoint(p) (open code),
+	 * onOpen() (show the bigger view; no button without it), big (drawn in its own tab).
+	 */
+	function card(view, opts) {
+		let step = Math.min(Math.max(0, opts.step || 0), view.frames.length - 1);
+		const id = view.id;
+		const box = el('div', { class: `diagram-card${opts.big ? ' big' : ''}`, role: 'group', 'aria-label': `Diagram: ${view.title}` });
+
+		// ---- the drawing: boxes made once, then each step changes their state ----
+		const pic = svg('svg', { viewBox: `0 0 ${view.width} ${view.height}`, class: 'diagram-svg', role: 'img' });
+		for (const lane of view.lanes) {
+			if (lane.label) {
+				pic.appendChild(svg('text', { x: lane.x + lane.w / 2, y: lane.y + 10, class: 'dg-lane', 'text-anchor': 'middle' }, lane.label));
+			} else {
+				pic.appendChild(svg('line', { x1: lane.x, y1: lane.y, x2: lane.x, y2: lane.y + lane.h, class: 'dg-life' }));
+			}
+		}
+		const edgeLayer = svg('g', { class: 'dg-edges' });
+		const nodes = {};
+		const nodeLayer = svg('g');
+		for (const n of view.nodes) {
+			const g = svg('g', { class: 'dg-node' });
+			g.appendChild(svg('rect', { x: n.x, y: n.y, width: n.w, height: n.h, rx: 5 }));
+			n.lines.forEach((line, i) => g.appendChild(svg('text', { x: n.x + n.w / 2, y: n.y + 15 + i * 14, 'text-anchor': 'middle', class: 'dg-label' }, line)));
+			const value = svg('g', { class: 'dg-value' });
+			g.appendChild(value);
+			nodeLayer.appendChild(g);
+			nodes[n.id] = { g, value, n };
+		}
+		// Sequence arrows go over the lifelines but under nothing; flow arrows go under the boxes
+		pic.appendChild(edgeLayer);
+		pic.appendChild(nodeLayer);
+
+		const counter = el('span', { class: 'dg-count' });
+		const words = el('div', { class: 'dg-words' });
+		const text = el('div', { class: 'dg-text', 'aria-live': 'polite' }, counter, words);
+		const back = el('button', { 'data-key': `${id}:back`, 'aria-label': 'Previous step', onclick: () => go(step - 1) }, '‹ Back');
+		const next = el('button', { class: 'primary', 'data-key': `${id}:next`, 'aria-label': 'Next step', onclick: () => go(step + 1 < view.frames.length ? step + 1 : 0) }, 'Next ›');
+		const dots = el('div', { class: 'dg-dots' }, view.frames.map((_, i) => el('button', { class: 'dg-dot', 'data-key': `${id}:dot${i}`, 'aria-label': `Step ${i + 1}`, title: `Step ${i + 1}`, onclick: () => go(i) })));
+
+		function show(animate) {
+			const f = view.frames[step];
+			for (const [nid, s] of Object.entries(f.nodes)) {
+				const node = nodes[nid];
+				if (!node) { continue; }
+				node.g.setAttribute('class', `dg-node ${s.state}${animate ? '' : ' still'}`);
+				node.value.replaceChildren(...(s.value || []).map((line, i) => svg('text', { x: node.n.x + node.n.w / 2, y: node.n.y + 15 + (node.n.lines.length + i) * 14, 'text-anchor': 'middle', class: 'dg-val' }, line)));
+			}
+			edgeLayer.replaceChildren(...f.edges.map(e => {
+				const g = svg('g', { class: `dg-edge ${e.state}${animate ? '' : ' still'}` });
+				g.appendChild(svg('polyline', { points: e.points.map(p => p.join(',')).join(' '), pathLength: 1 }));
+				g.appendChild(svg('polygon', { points: e.head.map(p => p.join(',')).join(' ') }));
+				if (e.label) { g.appendChild(svg('text', { x: e.lx, y: e.ly, 'text-anchor': 'middle', class: 'dg-elabel' }, e.label)); }
+				return g;
+			}));
+			pic.setAttribute('aria-label', `${view.title}, step ${step + 1} of ${view.frames.length}: ${f.text}`);
+			counter.textContent = `Step ${step + 1} of ${view.frames.length}`;
+			words.replaceChildren(...inline(f.text, opts.onPoint), f.code ? ' ' : '', f.code ? pointer(f.code, opts.onPoint) : '');
+			back.disabled = step === 0;
+			next.textContent = step + 1 < view.frames.length ? 'Next ›' : 'Start Over';
+			next.setAttribute('aria-label', step + 1 < view.frames.length ? 'Next step' : 'Start over from step 1');
+			[...dots.children].forEach((d, i) => { d.classList.toggle('on', i === step); d.classList.toggle('done', i < step); d.setAttribute('aria-current', i === step ? 'step' : 'false'); });
+		}
+
+		function go(i) {
+			if (i < 0 || i >= view.frames.length || i === step) { return; }
+			step = i;
+			show(true);
+			opts.onStep && opts.onStep(step);
+		}
+
+		box.addEventListener('keydown', e => {
+			if (e.target.tagName === 'TEXTAREA' || e.altKey || e.metaKey || e.ctrlKey) { return; }
+			if (e.key === 'ArrowRight') { e.preventDefault(); go(step + 1); }
+			else if (e.key === 'ArrowLeft') { e.preventDefault(); go(step - 1); }
+		});
+
+		box.append(
+			el('div', { class: 'dg-head' },
+				el('span', { class: 'dg-kind' }, KIND[view.kind] || 'Diagram'),
+				el('span', { class: 'dg-title', text: view.title }),
+				opts.onOpen ? el('button', { class: 'icon dg-open', 'data-key': `${id}:open`, title: 'Open bigger, beside the code', 'aria-label': 'Open the diagram bigger, beside the code', onclick: () => opts.onOpen(step) }, '⤢') : undefined),
+			el('div', { class: 'dg-pic' }, pic),
+			text,
+			el('div', { class: 'dg-nav' }, back, dots, next),
+			view.kind === 'memory' ? el('p', { class: 'dg-note' }, 'The values are an example Claude picked to explain it, not from running your code.') : undefined);
+		show(false);
+		return box;
+	}
+
+	window.MentorDiagram = { card, el, inline };
+
+	// The bigger view: a tab of its own, sent one diagram at a time
+	if (document.body.dataset.page === 'diagram') {
+		const vscode = acquireVsCodeApi();
+		const root = document.getElementById('root');
+		let current;
+		const draw = () => root.replaceChildren(card(current.view, {
+			big: true, step: current.step,
+			onStep: s => { current.step = s; vscode.setState(current); vscode.postMessage({ type: 'step', id: current.view.id, step: s }); },
+			onPoint: p => vscode.postMessage({ type: 'point', ...p }),
+		}));
+		window.addEventListener('message', e => {
+			if (e.data.type === 'show') { current = { view: e.data.view, step: e.data.step }; vscode.setState(current); draw(); }
+		});
+		current = vscode.getState();
+		if (current) { draw(); }
+		vscode.postMessage({ type: 'ready' });
+	}
+}());

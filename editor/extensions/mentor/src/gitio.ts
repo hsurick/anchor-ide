@@ -153,3 +153,16 @@ export function relativeTo(root: string, file: string): string {
 export function outside(rel: string): boolean {
 	return rel === '..' || rel.startsWith('../') || rel.startsWith('..\\') || path.isAbsolute(rel);
 }
+
+/** Reads a project file's lines for checking a model's line numbers: only files inside the project, never through a link that leads out of it. */
+export function projectLines(root: string): (file: string) => string[] | undefined {
+	const real = fs.realpathSync(root);
+	return file => {
+		try {
+			const full = fs.realpathSync(path.join(root, file));
+			return full.startsWith(real + path.sep) && fs.statSync(full).size < 2_000_000 ? fs.readFileSync(full, 'utf8').split('\n') : undefined;
+		} catch {
+			return undefined;
+		}
+	};
+}

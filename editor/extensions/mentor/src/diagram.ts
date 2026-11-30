@@ -1,0 +1,385 @@
+/*---------------------------------------------------------------------------------------------
+ *  Stepped diagrams: Claude describes boxes, arrows and steps in a ```diagram block, and the editor draws them.
+ *  Claude never writes the drawing itself (no HTML or SVG from the model): it sends data, checked here, and the
+ *  layout is worked out here too, so the chat card and the bigger view draw the same thing. No vscode here.
+ *--------------------------------------------------------------------------------------------*/
+
+import { snapStops } from './walk';
+
+export type DiagramKind = 'flow' | 'memory' | 'sequence';
+
+interface DiagramNode { id: string; label: string; lane?: 'stack' | 'heap' }
+interface DiagramArrow { from: string; to: string; label?: string }
+export interface DiagramCode { file: string; start: number; end: number; anchor?: string }
+
+interface DiagramStep {
+	text: string;
+	/** Boxes this step is about. */
+	focus: string[];
+	/** Something moving or calling, drawn as this step's arrow. */
+	arrow?: DiagramArrow;
+	/** Values boxes hold from this step on: "total": "3.5". */
+	set: Record<string, string>;
+	/** Boxes that go away at this step (a call returns, a variable goes out of scope). */
+	drop: string[];
+	/** The lines this step is about, highlighted in the editor. */
+	code?: DiagramCode;
+}
+
+export interface Diagram {
+	id: string;
+	title: string;
+	kind: DiagramKind;
+	nodes: DiagramNode[];
+	/** Connections that are always there. */
+	edges: DiagramArrow[];
+	steps: DiagramStep[];
+}
+
+/** For Ask: how to answer with a diagram, so the editor can draw it. */
+export const CHAT_DIAGRAM_RULE = [
+	'Diagrams: when the person asks how data, a value, a request or memory moves, what happens step by step in memory, how parts call each other, or asks for a diagram or picture, answer with a stepped diagram instead of a walkthrough. Reply with one or two sentences, then a fenced block that starts with ```diagram and holds one JSON object:',
+	'{"title": "at most 6 words", "kind": "flow" | "memory" | "sequence", "nodes": [{"id": "short-id", "label": "at most 4 words", "lane": "stack" | "heap" (memory only)}], "edges": [{"from": "id", "to": "id", "label": "optional, 1 to 3 words"}], "steps": [{"text": "one or two plain sentences", "focus": ["ids this step is about"], "arrow": {"from": "id", "to": "id", "label": "what moves, 1 to 3 words"}, "set": {"id": "the value it holds now"}, "drop": ["ids that go away now"], "code": {"file": "path relative to the working folder", "start": 12, "end": 15, "anchor": "the exact text of line start, copied from the file"}}]}',
+	'"flow": parts of the program and how data or a request moves between them. "memory": variables (lane "stack") and the objects they point to (lane "heap"); an arrow from a variable to an object is a reference; "set" shows values changing; boxes appear on the first step that mentions them. "sequence": who calls whom, in order, one arrow per step.',
+	'3 to 8 steps and at most 10 boxes. Every step has "text"; the rest is optional. Use "code" on most steps, reading the file to get the lines right. Values in a memory diagram are an example you chose, so pick small, realistic ones.',
+	'Use a walkthrough instead when they ask to be walked through, toured around, or shown the code itself stop by stop. Never send both in one reply.',
+].join('\n');
+
+const KINDS: DiagramKind[] = ['flow', 'memory', 'sequence'];
+const MAX_NODES = 12;
+const MAX_STEPS = 12;
+
+function str(v: unknown, max: number): string {
+	return typeof v === 'string' || typeof v === 'number' ? String(v).replace(/\s+/g, ' ').trim().slice(0, max) : '';
+}
+
+function int(v: unknown): number {
+	const n = typeof v === 'string' ? Number(v) : v;
+	return typeof n === 'number' && Number.isInteger(n) && n > 0 ? n : 0;
+}
+
+/** The body of the first ```diagram block, even while it is still arriving. */
+function diagramBody(reply: string): string | undefined {
+	return /```diagram\s*\n(?<body>[\s\S]*?)```/.exec(reply)?.groups?.body;
+}
+
+/** A reply without its ```diagram blocks, for the chat, for a summary, and for reading file names out of a plan. */
+export function withoutDiagrams(reply: string): string {
+	return reply.replace(/```diagram\s*\n[\s\S]*?(```|$)/g, '').trim();
+}
+
+export function hasDiagram(reply: string): boolean {
+	return /```diagram\s*\n/.test(reply);
+}
+
+function code(v: any): DiagramCode | undefined {
+	const file = str(v?.file, 300).replace(/\\/g, '/').replace(/^\.\//, '');
+	const start = int(v?.start ?? v?.line);
+	if (!file || !start || file.startsWith('/') || /^[a-z]:/i.test(file) || file.split('/').includes('..')) {
+		return undefined;
+	}
+	return { file, start, end: Math.max(start, Math.min(int(v.end) || start, start + 39)), anchor: str(v.anchor, 300) || undefined };
+}
+
+/** Reads and checks a ```diagram block. Anything that doesn't fit is left out; too little left means no diagram. */
+export function parseDiagram(reply: string, id: string): Diagram | undefined {
+	let data: any;
+	try {
+		data = JSON.parse(diagramBody(reply) ?? '');
+	} catch {
+		return undefined;
+	}
+	if (!data || typeof data !== 'object' || !Array.isArray(data.steps)) {
+		return undefined;
+	}
+	const kind: DiagramKind = KINDS.includes(data.kind) ? data.kind : 'flow';
+	const nodes: DiagramNode[] = [];
+	const add = (nodeId: string, label: string, lane?: unknown) => {
+		if (nodeId && !nodes.some(n => n.id === nodeId) && nodes.length < MAX_NODES) {
+			nodes.push({ id: nodeId, label: label || nodeId, lane: kind === 'memory' && (lane === 'stack' || lane === 'heap') ? lane : undefined });
+		}
+	};
+	for (const n of Array.isArray(data.nodes) ? data.nodes : []) {
+		typeof n === 'string' ? add(str(n, 40), str(n, 40)) : add(str(n?.id, 40), str(n?.label, 48), n?.lane);
+	}
+	// Claude sometimes names a box by its label instead of its id
+	const ref = (v: unknown): string | undefined => {
+		const s = str(v, 48);
+		return nodes.find(n => n.id === s)?.id ?? nodes.find(n => n.label.toLowerCase() === s.toLowerCase())?.id;
+	};
+	const arrow = (v: any): DiagramArrow | undefined => {
+		const from = ref(v?.from), to = ref(v?.to);
+		return from && to ? { from, to, label: str(v.label, 32) || undefined } : undefined;
+	};
+	const steps: DiagramStep[] = [];
+	for (const s of data.steps.slice(0, MAX_STEPS)) {
+		const text = str(s?.text, 400);
+		if (!text) {
+			continue;
+		}
+		const set: Record<string, string> = {};
+		for (const [key, value] of Object.entries(s.set && typeof s.set === 'object' ? s.set : {}).slice(0, 8)) {
+			// In a memory diagram a value can bring its variable into being
+			if (kind === 'memory' && !ref(key)) {
+				add(str(key, 40), str(key, 40), 'stack');
+			}
+			const target = ref(key);
+			if (target) {
+				set[target] = str(typeof value === 'object' && value !== null ? JSON.stringify(value) : value, 60);
+			}
+		}
+		steps.push({
+			text,
+			focus: (Array.isArray(s.focus) ? s.focus : []).map(ref).filter((f: string | undefined): f is string => !!f),
+			arrow: arrow(s.arrow),
+			set,
+			drop: (Array.isArray(s.drop) ? s.drop : []).map(ref).filter((f: string | undefined): f is string => !!f),
+			code: code(s.code),
+		});
+	}
+	if (!nodes.length || !steps.length) {
+		return undefined;
+	}
+	const edges = (Array.isArray(data.edges) ? data.edges : []).slice(0, 24).map(arrow).filter((e: DiagramArrow | undefined): e is DiagramArrow => !!e);
+	return { id, title: str(data.title, 60) || 'Diagram', kind, nodes, edges, steps };
+}
+
+/** Checks each step's lines against the real files, by their anchor text. A step whose lines aren't there keeps its words but loses its highlight. */
+export function snapDiagram(d: Diagram, read: (file: string) => string[] | undefined): Diagram {
+	return {
+		...d, steps: d.steps.map(s => {
+			const snapped = s.code ? snapStops([{ ...s.code, title: '', text: s.text }], read).stops[0] : undefined;
+			return { ...s, code: snapped ? { file: snapped.file, start: snapped.start, end: snapped.end, anchor: snapped.anchor } : undefined };
+		}),
+	};
+}
+
+// ---- Layout: positions worked out once, then what each step shows ----
+
+type NodeState = 'hidden' | 'on' | 'focus' | 'new' | 'gone';
+type EdgeState = 'base' | 'on' | 'new';
+type Point = [number, number];
+
+interface PlacedNode { id: string; x: number; y: number; w: number; h: number; lines: string[] }
+interface PlacedEdge { points: Point[]; head: Point[]; label?: string; lx: number; ly: number; state: EdgeState }
+interface Frame {
+	text: string;
+	code?: DiagramCode;
+	nodes: Record<string, { state: NodeState; value?: string[] }>;
+	edges: PlacedEdge[];
+}
+
+export interface DiagramView {
+	id: string;
+	title: string;
+	kind: DiagramKind;
+	width: number;
+	height: number;
+	/** Column headings (memory) and lifelines (sequence). */
+	lanes: { label: string; x: number; y: number; w: number; h: number }[];
+	nodes: PlacedNode[];
+	frames: Frame[];
+}
+
+const CHAR = 6.3; // average width of a character at the card's 11px
+const MONO = 6.7;
+const LINE = 14;
+const PAD = 10;
+
+/** Splits text into lines that fit `width`, at most `max` of them, the last cut with "…". */
+export function wrap(text: string, width: number, max: number, char = CHAR): string[] {
+	const room = Math.max(4, Math.floor(width / char));
+	const lines: string[] = [];
+	let line = '';
+	for (const word of text.split(' ')) {
+		for (let w = word; w;) {
+			const piece = w.length > room ? w.slice(0, room) : w;
+			w = w.slice(piece.length);
+			if (line && (line + ' ' + piece).length > room) {
+				lines.push(line);
+				line = piece;
+			} else {
+				line = line ? `${line} ${piece}` : piece;
+			}
+		}
+	}
+	if (line) {
+		lines.push(line);
+	}
+	if (lines.length > max) {
+		lines.length = max;
+		lines[max - 1] = lines[max - 1].slice(0, room - 1).trimEnd() + '…';
+	}
+	return lines;
+}
+
+/** Where a line from the middle of a box toward (tx, ty) leaves the box. */
+function border(n: PlacedNode, tx: number, ty: number): Point {
+	const cx = n.x + n.w / 2, cy = n.y + n.h / 2;
+	const dx = tx - cx, dy = ty - cy;
+	const t = Math.min(dx ? (n.w / 2) / Math.abs(dx) : Infinity, dy ? (n.h / 2) / Math.abs(dy) : Infinity);
+	return [cx + dx * (isFinite(t) ? t : 0), cy + dy * (isFinite(t) ? t : 0)];
+}
+
+function head(from: Point, to: Point): Point[] {
+	const len = Math.hypot(to[0] - from[0], to[1] - from[1]) || 1;
+	const ux = (to[0] - from[0]) / len, uy = (to[1] - from[1]) / len;
+	const r = (n: number) => Math.round(n * 10) / 10;
+	return [[r(to[0]), r(to[1])], [r(to[0] - ux * 7 - uy * 4), r(to[1] - uy * 7 + ux * 4)], [r(to[0] - ux * 7 + uy * 4), r(to[1] - uy * 7 - ux * 4)]];
+}
+
+/** An arrow between two boxes; `bend` moves it sideways, so arrows both ways between two boxes don't overlap. */
+function between(a: PlacedNode, b: PlacedNode, bend: number): Omit<PlacedEdge, 'label' | 'state'> {
+	const ax = a.x + a.w / 2, ay = a.y + a.h / 2, bx = b.x + b.w / 2, by = b.y + b.h / 2;
+	const len = Math.hypot(bx - ax, by - ay) || 1;
+	const ox = -(by - ay) / len * bend, oy = (bx - ax) / len * bend;
+	const start = border({ ...a, x: a.x + ox, y: a.y + oy }, bx + ox, by + oy);
+	const endFull = border({ ...b, x: b.x + ox, y: b.y + oy }, ax + ox, ay + oy);
+	const r = (n: number) => Math.round(n * 10) / 10;
+	return { points: [[r(start[0]), r(start[1])], [r(endFull[0]), r(endFull[1])]], head: head(start, endFull), lx: r((start[0] + endFull[0]) / 2), ly: r((start[1] + endFull[1]) / 2 - 4) };
+}
+
+/** Lays a checked diagram out and works out what each step shows. */
+export function layoutDiagram(d: Diagram): DiagramView {
+	const byId = new Map(d.nodes.map(n => [n.id, n]));
+	// Values a box ever shows, to size it once for every step
+	const valueLines = new Map<string, number>();
+	const W = d.kind === 'sequence' ? 92 : d.kind === 'memory' ? 132 : 120;
+	for (const s of d.steps) {
+		for (const [id, v] of Object.entries(s.set)) {
+			valueLines.set(id, Math.max(valueLines.get(id) ?? 0, wrap(v, W - 12, 2, MONO).length));
+		}
+	}
+	const sized = d.nodes.map(n => {
+		const lines = wrap(n.label, W - 12, 2);
+		return { id: n.id, x: 0, y: 0, w: W, h: PAD + LINE * (lines.length + (valueLines.get(n.id) ?? 0)) + 6, lines };
+	});
+	const placed = new Map(sized.map(n => [n.id, n]));
+	const lanes: DiagramView['lanes'] = [];
+	let width: number, height: number;
+	// The order boxes come up in: the steps' order, then the rest
+	const order: string[] = [];
+	const mention = (id?: string) => id && !order.includes(id) && order.push(id);
+	for (const s of d.steps) {
+		s.focus.forEach(mention);
+		mention(s.arrow?.from);
+		mention(s.arrow?.to);
+		Object.keys(s.set).forEach(mention);
+	}
+	d.nodes.forEach(n => mention(n.id));
+	const all = order.map(id => placed.get(id)!);
+
+	if (d.kind === 'sequence') {
+		// One column per box, arrows top to bottom in step order
+		const gap = 8;
+		all.forEach((n, i) => { n.x = PAD + i * (W + gap); n.y = PAD; });
+		const top = PAD + Math.max(...all.map(n => n.h));
+		const rows = d.steps.filter(s => s.arrow).length;
+		height = top + 18 + rows * 34 + PAD;
+		width = PAD * 2 + all.length * W + (all.length - 1) * gap;
+		for (const n of all) {
+			lanes.push({ label: '', x: n.x + W / 2, y: top, w: 0, h: height - top - PAD });
+		}
+	} else if (d.kind === 'memory') {
+		// Variables on the left, the objects they point to on the right
+		const pointedAt = new Set([...d.edges, ...d.steps.map(s => s.arrow)].filter(Boolean).map(a => a!.to));
+		const laneOf = (id: string) => byId.get(id)?.lane ?? (pointedAt.has(id) ? 'heap' : 'stack');
+		const columns = (['stack', 'heap'] as const).filter(l => all.some(n => laneOf(n.id) === l));
+		const gap = 44;
+		width = PAD * 2 + columns.length * W + (columns.length - 1) * gap;
+		height = 0;
+		columns.forEach((lane, c) => {
+			const x = PAD + c * (W + gap);
+			let y = PAD + 20;
+			for (const n of all.filter(m => laneOf(m.id) === lane)) {
+				n.x = x;
+				n.y = y;
+				y += n.h + 10;
+			}
+			lanes.push({ label: lane === 'stack' ? 'Variables (stack)' : 'Objects (heap)', x, y: PAD, w: W, h: y - PAD });
+			height = Math.max(height, y + PAD - 10);
+		});
+	} else {
+		// Flow: top to bottom, each box one row below the boxes that lead to it, at most 3 side by side
+		const rank = new Map(order.map(id => [id, 0]));
+		const at = new Map(order.map((id, i) => [id, i]));
+		const links = [...d.edges, ...d.steps.flatMap(s => s.arrow ? [s.arrow] : [])].filter(e => at.get(e.from)! < at.get(e.to)!); // forward only: no loops
+		for (let pass = 0; pass < order.length; pass++) {
+			for (const e of links) {
+				rank.set(e.to, Math.max(rank.get(e.to)!, rank.get(e.from)! + 1));
+			}
+		}
+		const rows: PlacedNode[][] = [];
+		for (const n of all) {
+			const r = rank.get(n.id)!;
+			(rows[r] ??= []).push(n);
+		}
+		const split = rows.filter(Boolean).flatMap(row => Array.from({ length: Math.ceil(row.length / 3) }, (_, i) => row.slice(i * 3, i * 3 + 3)));
+		const gapX = 14, gapY = 30;
+		width = PAD * 2 + Math.max(2, ...split.map(r => r.length)) * W + (Math.max(2, ...split.map(r => r.length)) - 1) * gapX;
+		let y = PAD;
+		for (const row of split) {
+			const rowW = row.length * W + (row.length - 1) * gapX;
+			row.forEach((n, i) => { n.x = (width - rowW) / 2 + i * (W + gapX); n.y = y; });
+			y += Math.max(...row.map(n => n.h)) + gapY;
+		}
+		height = y - gapY + PAD;
+	}
+
+	// What each step shows
+	const firstSeen = new Map<string, number>();
+	d.steps.forEach((s, i) => [...s.focus, s.arrow?.from, s.arrow?.to, ...Object.keys(s.set)].forEach(id => id && !firstSeen.has(id) && firstSeen.set(id, i)));
+	const values: Record<string, string> = {};
+	const droppedAt = new Map<string, number>();
+	const arrows: { arrow: DiagramArrow; step: number }[] = [];
+	const frames: Frame[] = d.steps.map((s, i) => {
+		Object.assign(values, s.set);
+		s.drop.forEach(id => droppedAt.set(id, i));
+		// A value set again brings a dropped box back
+		Object.keys(s.set).forEach(id => droppedAt.get(id) !== i && droppedAt.delete(id));
+		if (s.arrow) {
+			// In memory, a variable points at one thing at a time
+			const replaced = d.kind === 'memory' ? arrows.findIndex(a => a.arrow.from === s.arrow!.from) : -1;
+			replaced >= 0 ? arrows.splice(replaced, 1, { arrow: s.arrow, step: i }) : arrows.push({ arrow: s.arrow, step: i });
+		}
+		const nodes: Frame['nodes'] = {};
+		for (const n of d.nodes) {
+			const appears = d.kind === 'memory' ? firstSeen.get(n.id) ?? 0 : 0;
+			const gone = droppedAt.get(n.id);
+			const state: NodeState = i < appears || (gone !== undefined && gone < i) ? 'hidden'
+				: gone === i ? 'gone'
+					: s.focus.includes(n.id) || s.arrow?.from === n.id || s.arrow?.to === n.id ? (appears === i && i > 0 ? 'new' : 'focus')
+						: appears === i && i > 0 ? 'new' : 'on';
+			nodes[n.id] = { state, value: values[n.id] !== undefined && state !== 'hidden' ? wrap(values[n.id], W - 12, 2, MONO) : undefined };
+		}
+		const shown = (id: string) => nodes[id].state !== 'hidden';
+		const edges: PlacedEdge[] = [];
+		if (d.kind === 'sequence') {
+			let r = 0;
+			const top = PAD + Math.max(...all.map(n => n.h)) + 18;
+			for (const { arrow, step } of arrows) {
+				const a = placed.get(arrow.from)!, b = placed.get(arrow.to)!;
+				const y = top + r++ * 34 + 10;
+				const x1 = a.x + a.w / 2, x2 = b.x + b.w / 2;
+				const self = a === b;
+				const points: Point[] = self ? [[x1, y - 6], [x1 + 26, y - 6], [x1 + 26, y + 8], [x1 + 4, y + 8]] : [[x1 + Math.sign(x2 - x1) * 3, y], [x2 - Math.sign(x2 - x1) * 3, y]];
+				edges.push({ points, head: head(points[points.length - 2], points[points.length - 1]), label: arrow.label, lx: self ? x1 + 30 : (x1 + x2) / 2, ly: y - 5, state: step === i ? 'new' : 'on' });
+			}
+		} else {
+			const drawn = [...d.edges.map(e => ({ arrow: e, state: 'base' as EdgeState })), ...arrows.map(a => ({ arrow: a.arrow, state: (a.step === i ? 'new' : 'on') as EdgeState }))];
+			for (const { arrow, state } of drawn) {
+				if (!shown(arrow.from) || !shown(arrow.to) || arrow.from === arrow.to) {
+					continue;
+				}
+				// A step's arrow drawn over a fixed connection replaces it
+				if (state === 'base' && arrows.some(a => a.arrow.from === arrow.from && a.arrow.to === arrow.to)) {
+					continue;
+				}
+				const back = drawn.some(o => o.arrow.from === arrow.to && o.arrow.to === arrow.from);
+				edges.push({ ...between(placed.get(arrow.from)!, placed.get(arrow.to)!, back ? 5 : 0), label: arrow.label, state });
+			}
+		}
+		return { text: s.text, code: s.code, nodes, edges };
+	});
+	return { id: d.id, title: d.title, kind: d.kind, width: Math.round(width), height: Math.round(height), lanes, nodes: sized, frames };
+}

@@ -245,7 +245,7 @@ export function tracePrompt(name: string, file: string, line: number, level: str
 
 /** For Ask: how to answer a request for a walkthrough so the editor can run it. */
 export const CHAT_WALKTHROUGH_RULE = [
-	'When the person asks to be walked through code, toured around, shown how something works across the code, or to trace a value, do not explain it in prose. Reply with one short sentence, then a walkthrough the editor will run as stops in the real code, in a fenced block that starts with ```walkthrough and holds one JSON object:',
+	'When the person asks to be walked through code, toured around, shown the code that does something, or to trace where a variable gets its value, do not explain it in prose. Reply with one short sentence, then a walkthrough the editor will run as stops in the real code, in a fenced block that starts with ```walkthrough and holds one JSON object:',
 	`{"title": "at most 6 words", "stops": [${STOP_SHAPE}]}`,
 	'Keep the prose to one or two sentences and ask nothing in it: questions belong in the stops, where the code is on screen.',
 	'4 to 8 stops of 1 to 12 lines each, in the order things happen. Read the files and copy each "anchor" exactly. A stop may also have "question": {"text", "covers"} (ask about code they have already seen), "arrowTo": a line in the same file that the lines call, "highlight": a name to mark (for a trace), and "table": {"title", "header", "rows"}.',

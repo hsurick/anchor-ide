@@ -315,6 +315,15 @@ export async function run(): Promise<void> {
 		await api.sendToAsk('Walk me through the cart');
 		product.chatWalkthrough = brief();
 		await vscode.commands.executeCommand('mentor.walk.stop');
+		// "How does it move" gets a stepped diagram in the chat: its steps point at the real lines, and a walkthrough sent with it waits
+		await api.sendToAsk('How does the total move through cart_total? Show me a diagram, both');
+		const drawn = api.ask().messages.at(-1);
+		product.chatDiagram = {
+			text: drawn.text, title: drawn.diagram?.title, kind: drawn.diagram?.kind,
+			code: drawn.diagram?.frames.map((f: { code?: { file: string; start: number } }) => f.code ? `${f.code.file}:${f.code.start}` : null),
+			tourWaits: !!drawn.walk && !walk(),
+			highlighted: path.basename(vscode.window.activeTextEditor?.document.uri.path ?? ''),
+		};
 		api.askMode('build');
 		await api.sendToAsk('Add shipping');
 		product.buildCheckpoint = { checkpoint: api.ask().checkpoint, wrote: fs.existsSync(path.join(root, 'shipping.py')) };
@@ -429,6 +438,8 @@ export async function run(): Promise<void> {
 					"AI's read: **Explained well** (Says the main point.)",
 				],
 				chatWalkthrough: { kind: 'tour', title: 'Cart from chat', index: 0, stops: 2, waiting: false, drawn: true, source: undefined },
+				// The made-up line loses its highlight, not its step
+				chatDiagram: { text: 'Here is how the total is built.', title: 'How the total adds up', kind: 'flow', code: ['cart.py:10', 'cart.py:12', null, null], tourWaits: true, highlighted: 'cart.py' },
 				buildCheckpoint: { checkpoint: 'implementation', wrote: false },
 				buildWrote: { wrote: true, files: ['shipping.py'] },
 				writesLogged: ['shipping.py'],

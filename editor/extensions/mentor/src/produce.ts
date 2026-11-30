@@ -9,7 +9,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { CheckRecord, Hunk, changeTour, checkPrompt, checkStops, groupPrompt, hunksForPrompt, parseDiff, reviewerNote, whyPrompt, whyStop, writerOf } from './diff';
 import { LEVEL_WORD, areaScore, loadEvents, logEvents, privateFolder, writePrivate } from './familiarity';
-import { Scope, changes, git, loadWrites, outside, relativeTo } from './gitio';
+import { Scope, changes, git, loadWrites, outside, projectLines, relativeTo } from './gitio';
 import { MentorAi } from './mentorAi';
 import { postMarkdown } from './share';
 import { Stop, Walkthrough, familiarityNote, functionRange, parseWalkthrough, snapStops, tourPrompt, tracePrompt } from './walk';
@@ -68,16 +68,7 @@ export class Producers implements vscode.Disposable {
 			void vscode.window.showWarningMessage('Mentor: Claude\'s reply wasn\'t a walkthrough the editor could read. Try asking again.');
 			return false;
 		}
-		const real = fs.realpathSync(root);
-		const { stops, dropped } = snapStops(walk.stops, file => {
-			try {
-				// Only files inside the project, never through a link that leads out of it
-				const full = fs.realpathSync(path.join(root, file));
-				return full.startsWith(real + path.sep) && fs.statSync(full).size < 2_000_000 ? fs.readFileSync(full, 'utf8').split('\n') : undefined;
-			} catch {
-				return undefined;
-			}
-		});
+		const { stops, dropped } = snapStops(walk.stops, projectLines(root));
 		if (!stops.length) {
 			void vscode.window.showWarningMessage(`Mentor: the walkthrough pointed at lines that aren't in the code (${dropped} stop${dropped === 1 ? '' : 's'}), so it wasn't started. Try asking again.`);
 			return false;

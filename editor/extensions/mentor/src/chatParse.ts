@@ -4,6 +4,7 @@
  *--------------------------------------------------------------------------------------------*/
 
 import * as path from 'path';
+import { CHAT_DIAGRAM_RULE } from './diagram';
 import { CHAT_WALKTHROUGH_RULE } from './walk';
 
 export type Level = 'beginner' | 'intermediate' | 'advanced';
@@ -116,7 +117,7 @@ export function systemPrompt(opts: { mode: Mode; level: Level; askFirst: boolean
 		'Keep answers short: a few sentences, then offer to go deeper. Plain words, no hype.',
 		'Never reveal an answer the editor is checking: if the person says they are predicting a value or answering a quiz, help them think instead of telling them.',
 	];
-	lines.push(CHAT_WALKTHROUGH_RULE);
+	lines.push(CHAT_WALKTHROUGH_RULE, CHAT_DIAGRAM_RULE);
 	if (opts.mode === 'ask') {
 		lines.push('You cannot change files in this mode. If they ask for a change, explain what you would change and tell them to switch to Build to make it with you.');
 	} else {

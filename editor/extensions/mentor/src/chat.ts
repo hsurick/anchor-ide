@@ -13,7 +13,8 @@ import * as path from 'path';
 import { Checkpoint, Level, Mode, Pointer, checkpointOf, codePointers, contextNote, editedFile, planFiles, systemPrompt, toolLabel, writtenText } from './chatParse';
 import { runClaude } from './claude';
 import { LEVEL_LABEL, Level as Familiarity, chatNote } from './familiarity';
-import { logWrites, outside, relativeTo } from './gitio';
+import { Diagram, hasDiagram, layoutDiagram, parseDiagram, snapDiagram, withoutDiagrams } from './diagram';
+import { logWrites, outside, projectLines, relativeTo } from './gitio';
 import { MentorAi } from './mentorAi';
 import { Walkthrough, parseWalkthrough, withoutWalkthrough } from './walk';
 
@@ -26,6 +27,13 @@ interface Message {
 	error?: string;
 	/** A walkthrough this answer carries, to run in the code. */
 	walk?: Walkthrough;
+	/** A stepped diagram this answer carries, drawn in the chat. */
+	diagram?: Diagram;
+}
+
+/** A reply as the chat shows it: the walkthrough and diagram data are for the editor, not for reading. */
+function shown(text: string): string {
+	return withoutDiagrams(withoutWalkthrough(text));
 }
 
 interface Saved { sessionId?: string; messages: Message[]; mode: Mode; /** The folder the session runs in. */ root?: string; /** The mode the last turn ran in. */ lastMode?: Mode }
@@ -45,6 +53,7 @@ export interface AskHost {
 }
 
 const SAVE_KEY = 'mentor.ask';
+const ASK_LABEL = '◂ Ask is pointing here';
 const LEVELS: Level[] = ['beginner', 'intermediate', 'advanced'];
 /** Commands the Ask page may run through its buttons. */
 const PAGE_COMMANDS = ['mentor.walkthrough', 'mentor.changeTour', 'mentor.check', 'mentor.map', 'mentor.trace'];
@@ -65,9 +74,14 @@ export class AskPanel implements vscode.WebviewViewProvider {
 		overviewRulerLane: vscode.OverviewRulerLane.Center,
 	});
 	private readonly labelDeco = vscode.window.createTextEditorDecorationType({
-		after: { margin: '0 0 0 2em', color: new vscode.ThemeColor('editorWarning.foreground'), contentText: '◂ Ask is pointing here' },
+		after: { margin: '0 0 0 2em', color: new vscode.ThemeColor('editorWarning.foreground') },
 	});
 	private pointers: Pointer[] = [];
+	/** What the mark next to the highlighted lines says. */
+	private pointLabel = ASK_LABEL;
+	/** The bigger view of a diagram, in a tab beside the code. */
+	private diagramPanel?: vscode.WebviewPanel;
+	private diagramShown?: { diagram: Diagram; step: number };
 
 	constructor(private readonly context: vscode.ExtensionContext, private readonly ai: MentorAi, private readonly host: AskHost) {
 		this.saved = context.workspaceState.get<Saved>(SAVE_KEY) ?? { messages: [], mode: 'ask' };
@@ -78,6 +92,7 @@ export class AskPanel implements vscode.WebviewViewProvider {
 			vscode.window.onDidChangeVisibleTextEditors(() => this.drawPointers()),
 			vscode.workspace.onDidChangeConfiguration(e => e.affectsConfiguration('mentor.ask') || e.affectsConfiguration('mentor.ai') ? this.schedulePost() : undefined),
 			{ dispose: () => this.child?.kill() },
+			{ dispose: () => this.diagramPanel?.dispose() },
 		);
 	}
 
@@ -88,12 +103,15 @@ export class AskPanel implements vscode.WebviewViewProvider {
 		const nonce = randomUUID().replace(/-/g, '');
 		const css = view.webview.asWebviewUri(vscode.Uri.joinPath(media, 'chat.css'));
 		const js = view.webview.asWebviewUri(vscode.Uri.joinPath(media, 'chat.js'));
+		const diagramJs = view.webview.asWebviewUri(vscode.Uri.joinPath(media, 'diagram.js'));
+		const diagramCss = view.webview.asWebviewUri(vscode.Uri.joinPath(media, 'diagram.css'));
 		view.webview.html = `<!DOCTYPE html>
 <html lang="en"><head><meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${view.webview.cspSource}; script-src 'nonce-${nonce}';">
 <link rel="stylesheet" href="${css}">
-</head><body><div id="root"></div><script nonce="${nonce}" src="${js}"></script></body></html>`;
-		view.webview.onDidReceiveMessage((m: { type: string; text?: string; file?: string; start?: number; end?: number; mode?: Mode; action?: string; command?: string; index?: number; args?: unknown[] }) => {
+<link rel="stylesheet" href="${diagramCss}">
+</head><body><div id="root"></div><script nonce="${nonce}" src="${diagramJs}"></script><script nonce="${nonce}" src="${js}"></script></body></html>`;
+		view.webview.onDidReceiveMessage((m: { type: string; text?: string; file?: string; start?: number; end?: number; mode?: Mode; action?: string; command?: string; index?: number; args?: unknown[]; step?: number }) => {
 			switch (m.type) {
 				case 'ready': this.post(); break;
 				case 'send': if (m.text?.trim()) { void this.send(m.text.trim()); } break;
@@ -110,6 +128,20 @@ export class AskPanel implements vscode.WebviewViewProvider {
 					const root = this.saved.root;
 					if (walk && root) {
 						void this.host.startWalkthrough(root, walk);
+					}
+					break;
+				}
+				case 'diagramStep': {
+					const diagram = typeof m.index === 'number' ? this.saved.messages[m.index]?.diagram : undefined;
+					if (diagram && typeof m.step === 'number') {
+						this.showStep(diagram, m.step);
+					}
+					break;
+				}
+				case 'diagramOpen': {
+					const diagram = typeof m.index === 'number' ? this.saved.messages[m.index]?.diagram : undefined;
+					if (diagram) {
+						this.openDiagram(diagram, typeof m.step === 'number' ? m.step : 0);
 					}
 					break;
 				}
@@ -203,8 +235,10 @@ export class AskPanel implements vscode.WebviewViewProvider {
 			messages: this.saved.messages.map((m, i) => ({
 				role: m.role, steps: m.steps, files: m.files, error: m.error,
 				// A walkthrough's JSON is for the editor, not for reading
-				text: m.role === 'assistant' ? withoutWalkthrough(m.text) : m.text,
+				text: m.role === 'assistant' ? shown(m.text) : m.text,
 				preparing: busy && i === this.saved.messages.length - 1 && /```walkthrough/.test(m.text),
+				drawing: busy && i === this.saved.messages.length - 1 && hasDiagram(m.text),
+				diagram: m.diagram ? layoutDiagram(m.diagram) : undefined,
 				walk: m.walk ? { title: m.walk.title, stops: m.walk.stops.length, files: new Set(m.walk.stops.map(s => s.file)).size, running: this.host.walking() === m.walk.title } : undefined,
 				canTour: m.role === 'assistant' && !!m.files?.length,
 			})),
@@ -297,7 +331,7 @@ export class AskPanel implements vscode.WebviewViewProvider {
 		let switched = '';
 		if (this.saved.sessionId && this.saved.lastMode && this.saved.lastMode !== mode) {
 			this.saved.sessionId = undefined;
-			const recent = this.saved.messages.slice(0, -2).slice(-6).map(m => `${m.role === 'user' ? 'Them' : 'You'}: ${withoutWalkthrough(m.text).replace(/\s+/g, ' ').slice(0, 600)}`).join('\n');
+			const recent = this.saved.messages.slice(0, -2).slice(-6).map(m => `${m.role === 'user' ? 'Them' : 'You'}: ${shown(m.text).replace(/\s+/g, ' ').slice(0, 600)}`).join('\n');
 			switched = `(Earlier in this chat, in ${this.saved.lastMode === 'ask' ? 'Ask' : 'Build'} mode:\n${recent}\nThey have now switched to ${mode === 'build' ? 'Build' : 'Ask'} mode.)\n\n`;
 		}
 		const resume = this.saved.sessionId;
@@ -305,7 +339,8 @@ export class AskPanel implements vscode.WebviewViewProvider {
 		// An approval covers the files its plan named, and Claude Code refuses edits anywhere else.
 		// "Skip checkpoints" has no plan: it may edit any file in the folder, and changed files are listed after.
 		const plan = write ? [...this.saved.messages].reverse().find(m => m.role === 'assistant' && m !== answer && !m.error && checkpointOf(m.text) === 'implementation')?.text : undefined;
-		const writeFiles = plan && text.startsWith('Approved') ? planFiles(plan) : undefined;
+		// A diagram's file names are for highlighting, not for permission to change them
+		const writeFiles = plan && text.startsWith('Approved') ? planFiles(shown(plan)) : undefined;
 		this.stopped = false;
 		this.starting = true; // until the process exists
 		const edited = new Map<string, string>(); // absolute file -> the text written
@@ -380,12 +415,21 @@ export class AskPanel implements vscode.WebviewViewProvider {
 			}
 			this.host.onEdited([...edited.keys()]);
 		}
-		// A walkthrough in the answer runs in the code
-		answer.walk = /```walkthrough/.test(answer.text) && !answer.error ? parseWalkthrough(answer.text, 'tour') : undefined;
-		this.pointers = answer.walk ? [] : codePointers(answer.text);
+		// A walkthrough in the answer runs in the code; a diagram is drawn in the chat, and its steps point at the code
+		answer.walk = /```walkthrough/.test(answer.text) && !answer.error ? parseWalkthrough(withoutDiagrams(answer.text), 'tour') : undefined;
+		const diagram = hasDiagram(answer.text) && !answer.error ? parseDiagram(answer.text, randomUUID()) : undefined;
+		answer.diagram = diagram && snapDiagram(diagram, projectLines(root));
+		if (hasDiagram(answer.text) && !answer.diagram && !answer.error) {
+			answer.error = 'Claude\'s diagram couldn\'t be read, so it isn\'t shown. Ask again for it.';
+		}
+		this.pointers = answer.walk ? [] : codePointers(shown(answer.text));
+		this.pointLabel = ASK_LABEL;
 		this.drawPointers();
 		this.save();
-		if (answer.walk) {
+		if (answer.diagram) {
+			// The diagram wins over a walkthrough sent with it: the tour waits on its Start button
+			this.showStep(answer.diagram, 0);
+		} else if (answer.walk) {
 			await this.host.startWalkthrough(root, answer.walk, since);
 		} else if (this.pointers[0]) {
 			void this.reveal(this.pointers[0], true);
@@ -412,9 +456,65 @@ export class AskPanel implements vscode.WebviewViewProvider {
 		const doc = await vscode.workspace.openTextDocument(uri);
 		const last = Math.min(p.end, doc.lineCount) - 1;
 		const range = new vscode.Range(Math.min(p.start - 1, last), 0, last, 0);
-		await vscode.window.showTextDocument(doc, { preserveFocus, preview: true, selection: preserveFocus ? undefined : new vscode.Range(range.start, range.start) });
-		vscode.window.activeTextEditor?.revealRange(range, vscode.TextEditorRevealType.InCenterIfOutsideViewport);
+		const editor = await vscode.window.showTextDocument(doc, { preserveFocus, preview: true, viewColumn: this.codeColumn(), selection: preserveFocus ? undefined : new vscode.Range(range.start, range.start) });
+		editor.revealRange(range, vscode.TextEditorRevealType.InCenterIfOutsideViewport);
 		this.drawPointers();
+	}
+
+	/** Where code opens: never over the bigger diagram view, so the diagram and its lines are side by side. */
+	private codeColumn(): vscode.ViewColumn | undefined {
+		const diagram = this.diagramPanel?.viewColumn;
+		if (!diagram) {
+			return undefined;
+		}
+		return vscode.window.visibleTextEditors.find(e => e.viewColumn && e.viewColumn !== diagram)?.viewColumn ?? (diagram === vscode.ViewColumn.One ? vscode.ViewColumn.Two : vscode.ViewColumn.One);
+	}
+
+	/** Highlights the lines a diagram's step is about. Not while a walkthrough has the code. */
+	private showStep(diagram: Diagram, step: number): void {
+		const code = diagram.steps[step]?.code;
+		if (this.diagramShown?.diagram.id === diagram.id) {
+			this.diagramShown.step = step;
+		}
+		if (!code || this.host.walking()) {
+			return;
+		}
+		this.pointers = [code];
+		this.pointLabel = `◂ ${diagram.title}: step ${step + 1} of ${diagram.steps.length}`;
+		void this.reveal(code, true);
+	}
+
+	/** Shows a diagram bigger, in a tab beside the code, at the step the chat card is on. */
+	private openDiagram(diagram: Diagram, step: number): void {
+		const media = vscode.Uri.joinPath(this.context.extensionUri, 'media');
+		this.diagramShown = { diagram, step };
+		const show = () => void this.diagramPanel?.webview.postMessage({ type: 'show', view: layoutDiagram(this.diagramShown!.diagram), step: this.diagramShown!.step });
+		if (this.diagramPanel) {
+			this.diagramPanel.title = `Diagram: ${diagram.title}`;
+			this.diagramPanel.reveal(undefined, false);
+			show();
+			return;
+		}
+		const panel = this.diagramPanel = vscode.window.createWebviewPanel('mentor.diagram', `Diagram: ${diagram.title}`, vscode.ViewColumn.Beside, { enableScripts: true, localResourceRoots: [media] });
+		const nonce = randomUUID().replace(/-/g, '');
+		const uri = (file: string) => panel.webview.asWebviewUri(vscode.Uri.joinPath(media, file));
+		panel.webview.html = `<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${panel.webview.cspSource}; script-src 'nonce-${nonce}';">
+<link rel="stylesheet" href="${uri('chat.css')}">
+<link rel="stylesheet" href="${uri('diagram.css')}">
+</head><body data-page="diagram"><div id="root"></div><script nonce="${nonce}" src="${uri('diagram.js')}"></script></body></html>`;
+		panel.webview.onDidReceiveMessage((m: { type: string; id?: string; step?: number; file?: string; start?: number; end?: number }) => {
+			const shown = this.diagramShown;
+			if (m.type === 'ready') {
+				show();
+			} else if (m.type === 'step' && shown && m.id === shown.diagram.id && typeof m.step === 'number') {
+				this.showStep(shown.diagram, m.step);
+			} else if (m.type === 'point' && m.file && m.start) {
+				void this.reveal({ file: m.file, start: m.start, end: m.end ?? m.start }, true);
+			}
+		});
+		panel.onDidDispose(() => this.diagramPanel = undefined);
 	}
 
 	/** Highlights every place the last answer pointed at, in the editors on screen. */
@@ -425,7 +525,7 @@ export class AskPanel implements vscode.WebviewViewProvider {
 			editor.setDecorations(this.pointDeco, ranges);
 			editor.setDecorations(this.labelDeco, ranges.slice(0, 1).map(r => {
 				const line = editor.document.lineAt(r.start.line);
-				return new vscode.Range(line.range.end, line.range.end);
+				return { range: new vscode.Range(line.range.end, line.range.end), renderOptions: { after: { contentText: this.pointLabel } } };
 			}));
 		}
 	}

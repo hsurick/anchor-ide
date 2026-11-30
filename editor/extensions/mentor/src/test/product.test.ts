@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import { claudeArgs } from '../claude';
 import { CheckRecord, changeTour, checkStops, hunksForPrompt, parseDiff, redactDiff, reviewerNote, whyStop, wholeFileHunk, writerOf } from '../diff';
 import { FamEvent, areaScore, areasOf, chatNote, edgesOf, fileScore, importsOf, layout, recentChanges, resolveImport, suggestNext } from '../familiarity';
+import { layoutDiagram, parseDiagram, withoutDiagrams, wrap } from '../diagram';
 import { functionRange, jsonIn, occurrences, parseRead, parseWalkthrough, snapStops, trail, withoutWalkthrough } from '../walk';
 
 const shop = path.join(__dirname, '..', '..', 'tools', 'fixtures', 'shop');
@@ -293,4 +294,64 @@ test('an approval covers only the files its plan names; secret files and values 
 		secretFiles: [true, true, true, true, false, true, false],
 		redacted: '+DATABASE_URL=postgres://app:<hidden>@db/prod\n+export API_TOKEN=<hidden>\n+timeout = 30\n+password: <hidden>',
 	});
+});
+
+test('a diagram is read from a reply, checked, laid out, and stepped', () => {
+	const reply = 'Here is how it moves.\n```diagram\n' + JSON.stringify({
+		title: 'A login request',
+		kind: 'flow',
+		nodes: [{ id: 'browser', label: 'Browser' }, { id: 'router', label: 'Router' }, { id: 'login', label: 'handleLogin' }, 'Database'],
+		edges: [{ from: 'router', to: 'login' }, { from: 'nowhere', to: 'login' }],
+		steps: [
+			{ text: 'The browser sends a POST.', focus: ['browser'], arrow: { from: 'browser', to: 'router', label: 'POST /login' }, code: { file: 'routes/auth.ts', start: 6, anchor: 'authRoutes.post(\'/login\', handleLogin)' } },
+			{ text: 'The router calls handleLogin.', arrow: { from: 'Router', to: 'login' }, code: { file: '../../etc/passwd', start: 1 } },
+			{ text: 'It looks the user up.', arrow: { from: 'login', to: 'Database', label: 'email' }, set: { login: 'user@example.com' } },
+			{ focus: ['login'] },
+		],
+	}) + '\n```';
+	const d = parseDiagram(reply, 'd1')!;
+	assert.deepStrictEqual({ nodes: d.nodes.map(n => n.id), edges: d.edges, steps: d.steps.map(s => [s.arrow?.from, s.arrow?.to, s.code?.file]) }, {
+		nodes: ['browser', 'router', 'login', 'Database'],
+		edges: [{ from: 'router', to: 'login', label: undefined }], // an edge to a box that isn't there is dropped
+		steps: [['browser', 'router', 'routes/auth.ts'], ['router', 'login', undefined], ['login', 'Database', undefined]], // a path outside the folder is dropped; a step without text too
+	});
+	assert.strictEqual(withoutDiagrams(reply), 'Here is how it moves.');
+	assert.strictEqual(withoutDiagrams('Drawing.\n```diagram\n{"title": "half'), 'Drawing.'); // still arriving
+	assert.strictEqual(parseDiagram('```diagram\n{"steps": []}\n```', 'x'), undefined);
+	assert.strictEqual(parseDiagram('```diagram\nnot json\n```', 'x'), undefined);
+
+	const v = layoutDiagram(d);
+	const at = Object.fromEntries(v.nodes.map(n => [n.id, n]));
+	assert.ok(at.browser.y < at.router.y && at.router.y < at.login.y && at.login.y < at.Database.y, 'flow goes top to bottom');
+	assert.ok(v.nodes.every(n => n.x >= 0 && n.x + n.w <= v.width && n.y + n.h <= v.height), 'boxes fit the drawing');
+	// Step 2: its arrow is new, step 1's stays; the fixed router->login connection gives way to the step's arrow
+	assert.deepStrictEqual(v.frames[1].edges.map(e => [e.state, e.label]), [['on', 'POST /login'], ['new', undefined]]);
+	assert.deepStrictEqual(v.frames[2].nodes.login, { state: 'focus', value: ['user@example.com'] });
+
+	// Memory: boxes appear when first mentioned, a variable points at one object at a time, drop takes a box away
+	const mem = parseDiagram('```diagram\n' + JSON.stringify({
+		title: 'Copying a list', kind: 'memory',
+		nodes: [{ id: 'a', label: 'a', lane: 'stack' }, { id: 'b', label: 'b' }, { id: 'list1', label: 'list', lane: 'heap' }, { id: 'list2', label: 'copy', lane: 'heap' }],
+		steps: [
+			{ text: 'a points at a new list.', arrow: { from: 'a', to: 'list1' }, set: { list1: '[1, 2]' } },
+			{ text: 'b = a: same list.', arrow: { from: 'b', to: 'list1' } },
+			{ text: 'b = a.copy(): a new list.', arrow: { from: 'b', to: 'list2' }, set: { list2: '[1, 2]', count: '2' } },
+			{ text: 'b goes away.', drop: ['b'] },
+			{ text: 'And is gone.' },
+		],
+	}) + '\n```', 'm')!;
+	const m = layoutDiagram(mem);
+	const states = (i: number) => Object.fromEntries(Object.entries(m.frames[i].nodes).map(([k, s]) => [k, s.state]));
+	assert.deepStrictEqual(states(0), { a: 'focus', b: 'hidden', list1: 'focus', list2: 'hidden', count: 'hidden' });
+	assert.deepStrictEqual(states(2), { a: 'on', b: 'focus', list1: 'on', list2: 'new', count: 'new' });
+	assert.deepStrictEqual(m.frames[2].edges.map(e => e.state), ['on', 'new'], 'b now points only at the copy');
+	assert.deepStrictEqual([states(3).b, states(4).b], ['gone', 'hidden']);
+	assert.deepStrictEqual(m.lanes.map(l => l.label), ['Variables (stack)', 'Objects (heap)']);
+	assert.ok(m.nodes.find(n => n.id === 'list1')!.x > m.nodes.find(n => n.id === 'a')!.x);
+
+	// Sequence: one row per arrow, in order
+	const seq = layoutDiagram(parseDiagram('```diagram\n' + JSON.stringify({ kind: 'sequence', nodes: ['A', 'B'], steps: [{ text: 'A calls B', arrow: { from: 'A', to: 'B', label: 'call' } }, { text: 'B answers', arrow: { from: 'B', to: 'A' } }, { text: 'B thinks', arrow: { from: 'B', to: 'B' } }] }) + '\n```', 's')!);
+	const ys = seq.frames[2].edges.map(e => e.points[0][1]);
+	assert.ok(ys[0] < ys[1] && ys[1] < ys[2]);
+	assert.deepStrictEqual(wrap('a very long label that will not fit', 60, 2), ['a very', 'long…']);
 });

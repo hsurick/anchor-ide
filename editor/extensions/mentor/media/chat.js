@@ -7,38 +7,14 @@
 	let state;
 	let draft = (vscode.getState() || {}).draft || '';
 
-	function el(tag, props, ...children) {
-		const node = document.createElement(tag);
-		for (const [k, v] of Object.entries(props || {})) {
-			if (k === 'text') { node.textContent = v; }
-			else if (k.startsWith('on')) { node.addEventListener(k.slice(2), v); }
-			else if (v !== undefined && v !== false) { node.setAttribute(k, v === true ? '' : v); }
-		}
-		for (const child of children.flat()) { if (child) { node.appendChild(typeof child === 'string' ? document.createTextNode(child) : child); } }
-		return node;
-	}
+	// Shared with the diagram card (diagram.js): building elements, and bold, code and [[file:12]] pointers in a line
+	const el = window.MentorDiagram.el;
+	const inline = text => window.MentorDiagram.inline(text, p => send('point', p));
+	/** The step each diagram is on, kept across redraws and restarts. */
+	const steps = (vscode.getState() || {}).steps || {};
+	const save = () => vscode.setState({ draft, steps });
 
 	// ---- Markdown: the parts Claude uses in short answers ----
-
-	/** Bold, italic, inline code and [[file:12-15]] pointers within one line. */
-	function inline(text) {
-		const out = [];
-		const re = /\[\[([^\]\n:]+):(\d+)(?:-(\d+))?\]\]|`([^`]+)`|\*\*([^*]+)\*\*|\*([^*\s][^*]*)\*/g;
-		let at = 0;
-		for (const m of text.matchAll(re)) {
-			if (m.index > at) { out.push(text.slice(at, m.index)); }
-			if (m[1]) {
-				const file = m[1].trim(), start = Number(m[2]), end = Number(m[3] || m[2]);
-				const label = `${file.split('/').pop()}:${start}${end > start ? `-${end}` : ''}`;
-				out.push(el('button', { class: 'pointer', title: `Show ${file}, line ${start}${end > start ? ` to ${end}` : ''}`, onclick: () => send('point', { file, start, end }) }, label));
-			} else if (m[4]) { out.push(el('code', { text: m[4] })); }
-			else if (m[5]) { out.push(el('strong', { text: m[5] })); }
-			else if (m[6]) { out.push(el('em', { text: m[6] })); }
-			at = m.index + m[0].length;
-		}
-		if (at < text.length) { out.push(text.slice(at)); }
-		return out;
-	}
 
 	function markdown(text) {
 		const blocks = [];
@@ -145,6 +121,16 @@
 			body.appendChild(el('div', { class: 'files' }, 'Changed: ', m.files.map(f => el('button', { class: 'pointer', onclick: () => send('point', { file: f, start: 1, end: 1 }) }, f.split(/[\\/]/).pop()))));
 		}
 		if (m.preparing) { body.appendChild(el('p', { class: 'muted thinking' }, 'Preparing a walkthrough in the code…')); }
+		if (m.drawing && !m.diagram) { body.appendChild(el('p', { class: 'muted thinking' }, 'Drawing a diagram…')); }
+		if (m.diagram) {
+			const id = m.diagram.id;
+			body.appendChild(window.MentorDiagram.card(m.diagram, {
+				step: steps[id] || 0,
+				onStep: step => { steps[id] = step; save(); send('diagramStep', { index, step }); },
+				onPoint: p => send('point', p),
+				onOpen: step => send('diagramOpen', { index, step }),
+			}));
+		}
 		if (m.walk) {
 			body.appendChild(el('div', { class: 'walk-card' },
 				el('div', { class: 'walk-title' }, `Walkthrough: ${m.walk.title}`),
@@ -185,11 +171,11 @@
 		const box = el('textarea', {
 			rows: 3, 'aria-label': 'Message to Ask',
 			placeholder: s.locked === 'check' ? 'Finish the understanding check first' : s.locked ? 'Answer the waiting prediction first' : s.noFolder ? 'Open a folder to ask about its code' : s.off ? 'AI is switched off (mentor.ai.provider)' : s.mode === 'build' ? 'Describe what to build, or answer the checkpoint' : 'Ask anything, or say "just tell me"',
-			oninput: e => { draft = e.target.value; vscode.setState({ draft }); },
+			oninput: e => { draft = e.target.value; save(); },
 			onkeydown: e => {
 				if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
 					e.preventDefault();
-					if (!disabled && draft.trim()) { send('send', { text: draft }); draft = ''; vscode.setState({ draft }); }
+					if (!disabled && draft.trim()) { send('send', { text: draft }); draft = ''; save(); }
 				}
 			},
 		});
@@ -202,26 +188,29 @@
 				el('span', { class: 'muted small' }, s.mode === 'build' ? 'Build · Claude writes only after you approve' : 'Ask · reads files, changes nothing'),
 				s.busy
 					? el('button', { onclick: () => send('stop') }, 'Stop')
-					: el('button', { class: 'primary', disabled: disabled || undefined, onclick: () => { if (draft.trim()) { send('send', { text: draft }); draft = ''; vscode.setState({ draft }); } } }, 'Send')));
+					: el('button', { class: 'primary', disabled: disabled || undefined, onclick: () => { if (draft.trim()) { send('send', { text: draft }); draft = ''; save(); } } }, 'Send')));
 	}
 
 	function render(s) {
 		const list = document.querySelector('.messages');
 		const atBottom = !list || list.scrollHeight - list.scrollTop - list.clientHeight < 40;
 		const focused = document.activeElement && document.activeElement.tagName === 'TEXTAREA';
+		// A button that redraws the page (a diagram's Next) keeps the keyboard focus
+		const key = document.activeElement && document.activeElement.getAttribute('data-key');
 		const messages = el('div', { class: 'messages', role: 'log', 'aria-live': 'polite' },
 			s.messages.length ? s.messages.map((m, i) => message(m, i === s.messages.length - 1, s, i)) : starters(s),
 			s.checkpoint ? checkpointCard(s.checkpoint) : undefined);
 		root.replaceChildren(el('div', { class: 'ask' }, header(s), messages, composer(s)));
 		if (atBottom) { messages.scrollTop = messages.scrollHeight; } else if (list) { messages.scrollTop = list.scrollTop; }
 		if (focused) { const box = document.querySelector('textarea'); if (!box.disabled) { box.focus(); box.setSelectionRange(box.value.length, box.value.length); } }
+		else if (key) { const again = [...document.querySelectorAll('[data-key]')].find(b => b.getAttribute('data-key') === key); if (again) { again.focus(); } }
 	}
 
 	window.addEventListener('message', e => {
 		if (e.data.type === 'state') { state = e.data; render(state); }
 		else if (e.data.type === 'focusInput') {
 			const box = document.querySelector('textarea');
-			if (e.data.text && !draft.trim()) { draft = e.data.text; vscode.setState({ draft }); if (box) { box.value = draft; } }
+			if (e.data.text && !draft.trim()) { draft = e.data.text; save(); if (box) { box.value = draft; } }
 			if (box) { box.focus(); box.setSelectionRange(box.value.length, box.value.length); }
 		}
 	});
