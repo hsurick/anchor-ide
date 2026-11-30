@@ -103,7 +103,8 @@ export class BugHunt implements vscode.Disposable {
 		const plant = reply ? parsePlant(reply, body) : undefined;
 		if (!plant) {
 			if (reply) {
-				void vscode.window.showWarningMessage('Mentor: Claude\'s bug didn\'t fit the function. Try again, or pick another function.');
+				void vscode.window.showWarningMessage('Mentor: Claude\'s bug didn\'t fit the function. Try again, or pick another function.', 'Try Again')
+					.then(choice => choice ? this.start(doc.uri.fsPath, line) : undefined);
 			}
 			return;
 		}

@@ -79,9 +79,12 @@ export class Producers implements vscode.Disposable {
 	 * `since` is the walker's generation when the request was made: if something else has started or ended
 	 * since (a slow reply can take minutes), the walkthrough is offered instead of taking the screen over.
 	 */
-	async startChecked(root: string, walk: Walkthrough | undefined, handlers: WalkHandlers = {}, since?: number): Promise<boolean> {
+	async startChecked(root: string, walk: Walkthrough | undefined, handlers: WalkHandlers = {}, since?: number, retry?: () => unknown): Promise<boolean> {
+		// With `retry`, a failure offers to ask again with the same request
+		const failed = (text: string) => void vscode.window.showWarningMessage(`${text} ${retry ? '' : 'Try asking again.'}`.trim(), ...(retry ? ['Try Again'] : []))
+			.then(choice => choice ? retry?.() : undefined);
 		if (!walk) {
-			void vscode.window.showWarningMessage('Mentor: Claude\'s reply wasn\'t a walkthrough the editor could read. Try asking again.');
+			failed('Mentor: Claude\'s reply wasn\'t a walkthrough the editor could read.');
 			return false;
 		}
 		const read = projectLines(root);
@@ -89,7 +92,7 @@ export class Producers implements vscode.Disposable {
 		const dropped = snapped.dropped;
 		const stops = snapped.stops.map(s => s.diagram ? { ...s, diagram: snapDiagram(s.diagram, snapCode(read)) } : s);
 		if (!stops.length) {
-			void vscode.window.showWarningMessage(`Mentor: the walkthrough pointed at lines that aren't in the code (${dropped} stop${dropped === 1 ? '' : 's'}), so it wasn't started. Try asking again.`);
+			failed(`Mentor: the walkthrough pointed at lines that aren't in the code (${dropped} stop${dropped === 1 ? '' : 's'}), so it wasn't started.`);
 			return false;
 		}
 		const exercise = walk.exercise && fs.existsSync(path.join(root, walk.exercise.file)) && !outside(rel(root, path.join(root, walk.exercise.file))) ? walk.exercise : undefined;
@@ -136,7 +139,7 @@ export class Producers implements vscode.Disposable {
 		const since = this.walker.generation;
 		const reply = await this.ai.ask('Mentor: reading the code and planning a walkthrough…', tourPrompt(ask.trim().slice(0, 300), this.ai.level(), this.familiarity(root, file)), { root });
 		if (reply) {
-			await this.startChecked(root, parseWalkthrough(reply, 'tour'), {}, since);
+			await this.startChecked(root, parseWalkthrough(reply, 'tour'), {}, since, () => this.tour(ask));
 		}
 	}
 
@@ -159,7 +162,7 @@ export class Producers implements vscode.Disposable {
 		// A quiz is questions on this file: a stop without one, or in another file, is left out
 		const stops = walk?.stops.filter(stop => stop.question && stop.file === quizzed) ?? [];
 		if (reply) {
-			await this.startChecked(root, walk && stops.length ? { ...walk, stops } : undefined, {}, since);
+			await this.startChecked(root, walk && stops.length ? { ...walk, stops } : undefined, {}, since, () => this.quiz(target));
 		}
 	}
 
@@ -224,7 +227,10 @@ export class Producers implements vscode.Disposable {
 						}
 					});
 				},
-			}, since);
+			}, since, async () => {
+				await vscode.window.showTextDocument(editor.document, { selection: editor.selection });
+				return this.trace();
+			});
 		}
 	}
 
@@ -329,7 +335,7 @@ export class Producers implements vscode.Disposable {
 				}
 				tour.source = tour.stops.some(s => s.source === 'agent') ? 'agent' : 'guess';
 			}
-			if (await this.startChecked(root, tour, {}, since) && sent < hunks.length) {
+			if (await this.startChecked(root, tour, {}, since, () => this.changeTour(opts)) && sent < hunks.length) {
 				void vscode.window.showInformationMessage(`Mentor: this tour shows ${sent} of ${hunks.length} changed places; the change is too big for one tour. Commit part of it and tour the rest.`);
 			}
 		}
