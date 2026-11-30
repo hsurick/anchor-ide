@@ -95,7 +95,14 @@ const openSettings: WatermarkEntry = {
 	icon: registerIcon('watermark-settings', Codicon.settings, localize('watermark.settingsIcon', "Icon for opening settings in the editor watermark."))
 };
 
+// Code Mentor: its own chat (Ask, Cmd+L) in place of VS Code's, which this editor hides
+const askCodeMentor: WatermarkEntry = {
+	text: localize('watermark.askCodeMentor', "Ask About the Code"), id: 'mentor.askAbout',
+	icon: registerIcon('watermark-ask-code-mentor', Codicon.commentDiscussion, localize('watermark.askCodeMentorIcon', "Icon for asking Code Mentor in the editor watermark."))
+};
+
 const baseEntries: WatermarkEntry[] = [
+	askCodeMentor,
 	openChat,
 	showCommands,
 ];
@@ -307,8 +314,10 @@ export class EditorGroupWatermark extends Disposable {
 				this.renderedWhenResults.set(entry.id, matches);
 				return matches;
 			})
-			.filter(entry => !!CommandsRegistry.getCommand(entry.id))
-			.filter(entry => !!this.keybindingService.lookupKeybinding(entry.id));
+			// Code Mentor's own commands register when its add-on starts, after this first render: keep them, and they
+			// show once their shortcut is known (update() runs again when keybindings change)
+			.filter(entry => entry.id.startsWith('mentor.') || !!CommandsRegistry.getCommand(entry.id))
+			.filter(entry => entry.id.startsWith('mentor.') || !!this.keybindingService.lookupKeybinding(entry.id));
 
 		return filteredEntries;
 	}
