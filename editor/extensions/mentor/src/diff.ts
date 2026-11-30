@@ -127,7 +127,7 @@ export function hunksForPrompt(hunks: Hunk[], maxChars = 48_000): { text: string
 
 const REASONING_SHAPE = '"why": "why this change was made, 1 to 3 plain sentences", "options": [{"name": "the approach taken", "chosen": true}, {"name": "another approach", "note": "why not, a few words"}], "practice": "the good-practice point, one sentence", "needed": "was it needed, or could it be simpler? one sentence"';
 
-export function groupPrompt(hunks: string, level: string, fromAgent: boolean, total: number, sent: number): string {
+export function groupPrompt(hunks: string, level: string, fromAgent: boolean, total: number, sent: number, fresh = false): string {
 	return [
 		`A ${level} developer needs to understand this change before they ship it. Sort it into a few groups by intent, in the order that makes the story easiest to follow, not file by file.`,
 		fromAgent
@@ -138,6 +138,10 @@ export function groupPrompt(hunks: string, level: string, fromAgent: boolean, to
 		'Reply with only one JSON object. No prose before or after it, no code fence.',
 		`Shape: {"title": "what the whole change does, at most 8 words", "groups": [{"title": "at most 6 words", "hunks": [1, 3], "text": "what this group does, 1 or 2 sentences", ${REASONING_SHAPE}, "question": {"text": "a question to answer before reading why", "covers": "what a good answer says"}}]}`,
 		'Rules: 1 to 6 groups. Every hunk number appears in exactly one group. 2 or 3 options at most, one of them chosen. "question" is optional, on at most half the groups.',
+		// Explain the new, ask about the known (the Product doc's approach)
+		fresh
+			? 'This code is new to them: no "question" on the first group; at most one question in all, on a later group, about something an earlier group showed.'
+			: 'They have worked in this code before: a question before the reasoning is right on groups they can reason about.',
 		`${DIAGRAM_ON_A_STOP.replace('at most one stop', 'at most one group').replace('from that stop', 'from that group')} For a change, it often helps to show how data moves now, with the step where it differs from before saying so.`,
 		'', hunks,
 	].filter(l => l !== '').join('\n');

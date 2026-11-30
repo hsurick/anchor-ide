@@ -234,9 +234,23 @@ export class Producers implements vscode.Disposable {
 		const { text, sent } = hunksForPrompt(hunks);
 		const level = this.ai.level();
 		const session = await this.writer(root, hunks, opts.session);
-		const answer = await this.askAboutChange(root, `Mentor: sorting ${found.what} by intent…`, session, fromAgent => groupPrompt(text, level, fromAgent, hunks.length, sent));
+		// New to them when none of the changed files' areas has been earned yet
+		const events = loadEvents(root);
+		const fresh = [...new Set(hunks.map(h => h.file))].every(f => areaScore([f], events, Date.now()).level === 0);
+		const answer = await this.askAboutChange(root, `Mentor: sorting ${found.what} by intent…`, session, fromAgent => groupPrompt(text, level, fromAgent, hunks.length, sent, fresh));
 		if (answer) {
 			const tour = changeTour(answer.reply, hunks.slice(0, sent), answer.source);
+			// In code new to them, explain before asking: no question on the first group, and one at most
+			if (tour && fresh) {
+				let asked = false;
+				for (const stop of tour.stops) {
+					if (stop.question && (!stop.group || asked)) {
+						stop.question = undefined;
+					} else if (stop.question) {
+						asked = true;
+					}
+				}
+			}
 			// "From the agent's reasoning" only on the places that session wrote; the rest are its reading of them
 			if (tour && answer.source === 'agent') {
 				const writes = await this.trustedWrites(root);
