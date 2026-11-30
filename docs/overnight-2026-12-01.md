@@ -1,26 +1,33 @@
 # Overnight, 1 December 2026
 
-What was built while Rick slept, on `overnight-1130` (not pushed, not merged). Every commit passed `test.sh` before it was made.
+What was built overnight and through the morning, on `overnight-1130` (not pushed, not merged). Every commit passed `test.sh` before it was made.
 
 ## New
 
-- **Build runs tests, only when you click.** After writing code, Claude can end its report with `✦ Run tests: <command>`. Ask shows the exact command, warns if it isn't a plain test runner (it chains, redirects, reaches the network, loads other code), and runs it once in the project folder when you click **Run It Once**. Claude itself still can't run anything. Python test commands use the project's own Python. A failure's output is shown to you first; **Ask Claude Why It Failed** sends it on. ([ask.md](features/ask.md))
-- **Bug hunt** (the Product doc's one gap, P4 "can't trace or debug"). Claude plants one realistic bug in a scratch copy of the function at your cursor and says what goes wrong. You put the cursor on the line you think is wrong and click **This Line Is the Bug**; the editor knows which line it changed, so it checks your pick and your fix itself, not AI. Hints after a wrong pick, then **Show Me the Line**. The map counts it. ([bug-hunt.md](features/bug-hunt.md))
-- **Draw This Call shows lists and objects** as boxes on the heap side, with an arrow from each name that holds one, so "same now points at the same list as cart", then "the list cart and same point at becomes [1, 2]". The recorder now notes which names share an object. ([diagrams.md](features/diagrams.md))
-- **Test windows stay out of your way.** For launches a check drives (a debugging port or extension tests) with `CODE_MENTOR_NO_FOCUS=1`, the editor's windows never take focus, are invisible and let clicks through, keep rendering at full speed, and the app stays out of the Dock and Cmd-Tab. `tools/launch.sh` starts it with `open -g`; every test script uses it. Checks still read and screenshot it over the debugging port.
+- **One chat, no modes** (as the Product doc says). A question about code gets an answer; asking to build, add, change or fix something starts the VibeWise checkpoints, with a **✦ Building** chip while one waits. Writing still needs **Approve and Write** (or Skip checkpoints), only for the files the plan names, and only in the folder the plan was made in. Checked with real Claude on six mixed requests: questions got answers, change requests got checkpoints, nothing was written without an approval. ([ask.md](features/ask.md))
+- **Build runs tests, only when you click.** After writing code, Claude can end its report with `✦ Run tests: <command>`. Ask shows the exact command, warns if it isn't a plain test runner, and runs it once in the project folder when you click **Run It Once**. Claude itself still can't run anything. Python test commands use the project's own Python. A failure's output is shown to you first; **Ask Claude Why It Failed** sends it on.
+- **Bug hunt** (the Product doc's one gap, P4 "can't trace or debug"). Claude plants one realistic bug in a scratch copy of the function at your cursor and says what goes wrong. You find the line and fix it; the editor knows which line it changed, so it checks your pick and your fix itself, not AI. ([bug-hunt.md](features/bug-hunt.md))
+- **Quiz Me on This File**: 3 to 5 questions about the file's behaviour, in the code itself, answered in your own words, then explained. The answers count on the map (a quiz in the chat didn't).
+- **Draw This Call shows lists and objects** as heap boxes, with an arrow from each name that holds one: "same now points at the same list as cart", then "the list cart and same point at becomes [1, 2]". Swaps move both arrows. ([diagrams.md](features/diagrams.md))
+- **Proof of understanding notes pasted answers.** The answer box counts what arrived by paste; an answer mostly pasted in says so in the reviewer note ("Mostly pasted in (96 of its 96 characters arrived by paste; noted by the editor, not AI)"), doesn't count as explained well, and doesn't move the map. Code pasted into Write It Yourself doesn't count as written yourself either.
+- **First impression leads with the chat.** Get Started is now: open the practice project, ask about the code, build something, practise debugging, replay a test (Python), see what you know, show what you understood. The Guide panel starts with understanding the code; the empty editor's first tip is **Ask About the Code ⌘L**; the chat starts wider (380px).
+- **Test windows stay out of your way.** Checks open the editor invisible and click-through, never taking focus, out of the Dock and Cmd-Tab (`CODE_MENTOR_NO_FOCUS`, only for launches a check drives). Checks still read and screenshot it over the debugging port.
 
 ## Fixed
 
-- Two Fable reviews (26 findings), all fixed. Among them: a test run that outlived the editor, Stop that a stubborn command could ignore, a Run card raised by quoted text, a blocklist warning with holes (now an allowlist of test runners), a NUL byte in CLAUDE.md breaking every turn, a `</file>` in CLAUDE.md escaping its wrapper, memory diagrams losing a variable's starting arrow, Check My Fix giving credit (and the answer) before the line was found, the recorder keeping objects alive (which could change what a test does), a swap drawing only one of its two arrows, and a test run that could hang or pass on a stale marker (see the commit messages).
-- From playing with the real app: Guess First almost never asked (fixed arrows were already drawn), `[[file]]` citations showed brackets, the chat opened scrolled to the top after a reload, bold text hid code pointers, the bigger view didn't guess when its card did, TypeScript squiggles in scratch copies looked like clues, a bug hunt said "line 2" for editor line 9, and a replay opened a second tab for the same file when the project path has a symlink in it (like /tmp).
+- **Five Fable reviews, every finding fixed.** The serious ones: an answer that only mentioned a checkpoint could show Approve, and Skip could write any file; a test run could outlive the editor or hang; a CLAUDE.md file could break every turn or escape its wrapper; Check My Fix could give credit (and the answer) before the line was found; the recorder kept objects alive (which could change what a test does); paste counts never went down; an approval could land in another folder of a multi-folder workspace; usage-limit errors read as "wrong model".
+- **From playing with the real app:** Guess First almost never asked; `[[file]]` citations showed brackets; the chat opened scrolled to the top; bold text hid pointers; the Guide panel showed raw backticks; a wrong model name showed its error twice with "Run --model" advice; the map never showed "you are here" and cut off big file counts; change tours asked before explaining in code new to you; Write It Yourself doubled its template when started twice; a replay opened a second tab when the project path had a symlink.
 
 ## Decided, not built
 
-- **Codex as the chat's engine: no** (decision 008). It can't limit Build's writes to the approved files or switch off commands, so it would weaken the chat's guarantees.
-- **Ask and Build stay two modes for now.** The Product doc says "no modes, you just ask", but also lists "Build mode: on by default for juniors?" as open. The modes are also what keeps writes behind an approval. Your call.
+- **Codex as the chat's engine: no** (decision 008). It can't limit Build's writes to the approved files or switch off commands.
 
 ## Checked
 
-- `test.sh`: recorder tests, 50 unit tests, the smoke test (fake Claude), all green at each commit.
-- Real app with real Claude: Ask with the project's CLAUDE.md, a full Build (checkpoints, approval, writes only to the plan's file), a change tour with an AI-read answer, the understanding check and reviewer note, Stop and resume, Why?, a test run (failed with "command not found", then passed with the project's Python), two bug hunts (TypeScript and Python), Draw This Call with heap boxes, a flow diagram in the bigger view.
-- Packaged app: rebuilt from 95ea4740 and release-checked, 7 of 7 green (`../VSCode-darwin-arm64/Code Mentor.app`).
+- `test.sh`: recorder tests, 54 unit tests, the smoke test (fake Claude), all green at each commit.
+- Real app with real Claude: Ask with the project's CLAUDE.md; mixed questions and builds in one chat; a full Build with a test run; walkthroughs, change tours and quizzes with AI-read answers; the understanding check and reviewer note with a pasted answer; bug hunts in TypeScript and Python; Draw This Call; the map on the shop sample and on VS Code's own `src/vs/base` (571 files, under 3 seconds); Ask on a 1,400-line file.
+- Packaged app: see plan.md row 6.19 for the build it was last made from and its release check.
+
+## Your call
+
+- Whether to merge `overnight-1130` into `main` and push.
