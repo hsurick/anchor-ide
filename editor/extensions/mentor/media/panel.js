@@ -32,7 +32,7 @@
 
 	function idle(data) {
 		root.replaceChildren(el('div', { class: 'idle' },
-			el('p', { text: 'Understand the code you work in, much of it written by AI: ask in the chat on the right (Cmd+L), or start here.' }),
+			el('p', { text: `Understand the code you work in, much of it written by AI: ask in the chat on the right (${/Mac/.test(navigator.platform) ? 'Cmd+L' : 'Ctrl+L'}), or start here.` }),
 			...section('Understand the code', el('div', { class: 'controls' },
 				button('Walk Me Through…', 'mentor.walkthrough', 'A guided walkthrough of the code, one stop at a time'),
 				button('Tour My Changes', 'mentor.changeTour', 'Your uncommitted changes (or the last commit), sorted by intent, with the reasoning for each'),

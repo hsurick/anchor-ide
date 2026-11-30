@@ -128,6 +128,7 @@ export class BugHunt implements vscode.Disposable {
 		this.hunt = { scratch: scratch.uri, at: header.length + plant.line - 1, header, own, plant: { ...plant, buggy: broken[plant.line - 1] }, file: rel, root, name: fn, tries: 0, hints: 0, found: false, revealed: false };
 		this.pickItem.show();
 		this.checkItem.hide();
+		void vscode.commands.executeCommand('setContext', 'mentor.bugHunting', true);
 	}
 
 	/** The person says the cursor's line is the bug. The editor knows which line it changed. */
@@ -219,6 +220,7 @@ export class BugHunt implements vscode.Disposable {
 	}
 
 	private end(): void {
+		void vscode.commands.executeCommand('setContext', 'mentor.bugHunting', false);
 		this.hunt = undefined;
 		this.pickItem.hide();
 		this.checkItem.hide();

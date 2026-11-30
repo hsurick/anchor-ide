@@ -15,7 +15,9 @@ export class MentorAi {
 	}
 
 	model(): string {
-		return vscode.workspace.getConfiguration('mentor.ask').get<string>('model', '') || vscode.workspace.getConfiguration('mentor.ai').get<string>('model', '') || 'sonnet';
+		// mentor.ai.model names a Codex model when Codex does the replay help: Claude Code mustn't be given it
+		const ai = vscode.workspace.getConfiguration('mentor.ai');
+		return vscode.workspace.getConfiguration('mentor.ask').get<string>('model', '') || (ai.get<string>('provider', 'claude') === 'claude' ? ai.get<string>('model', '') : '') || 'sonnet';
 	}
 
 	level(): string {

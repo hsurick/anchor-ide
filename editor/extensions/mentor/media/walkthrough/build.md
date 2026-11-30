@@ -1,6 +1,6 @@
 # Build something, the VibeWise way
 
-Say what you want to build or change. You decide how it works; Claude writes it.
+Say what you want to build or change. Building here follows **VibeWise**: you build, AI writes. You decide how it works; Claude writes the code and explains it.
 
 1. **Build checkpoint:** how would you approach it?
 2. **Design checkpoint:** the design you agreed on. Confirm, or discuss.

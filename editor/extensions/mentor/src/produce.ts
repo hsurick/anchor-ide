@@ -52,6 +52,7 @@ export class Producers implements vscode.Disposable {
 				if (doc.uri.toString() === this.exerciseState?.scratch.toString()) {
 					this.exerciseState = undefined;
 					this.compareItem.hide();
+					void vscode.commands.executeCommand('setContext', 'mentor.exercising', false);
 				}
 			}),
 			// Code that arrives 30 or more characters at a time was pasted (or inserted by a tool), not written.
@@ -579,6 +580,7 @@ export class Producers implements vscode.Disposable {
 		editor.selection = new vscode.Selection(at, inner.length, at, scratchDoc.lineAt(at).text.length);
 		this.exerciseState = { scratch: scratchDoc.uri, original: own.join('\n') + '\n', file: rel(root, doc.uri.fsPath), root, name: fn, given: scratch.split('\n').filter(l => l.trim() && !/^\s*(#|\/\/)/.test(l)).length, bulk: 0, start: scratch.replace(/\s/g, '').length };
 		this.compareItem.show();
+		void vscode.commands.executeCommand('setContext', 'mentor.exercising', true);
 		void vscode.window.showInformationMessage(`Write ${fn} yourself, then compare it with the original.`, 'Compare with the Original').then(c => c ? this.compare() : undefined);
 	}
 
@@ -610,6 +612,7 @@ export class Producers implements vscode.Disposable {
 		}
 		this.compareItem.hide();
 		this.exerciseState = undefined;
+		void vscode.commands.executeCommand('setContext', 'mentor.exercising', false);
 	}
 
 	/** For Ask's chip: how well the person knows this file, in words. */

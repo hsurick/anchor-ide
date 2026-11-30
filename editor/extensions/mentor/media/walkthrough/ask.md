@@ -1,6 +1,6 @@
 # Ask about the code
 
-The **Ask** chat on the right is your own Claude Code, inside the editor. Open a file and press **Cmd+L**, or select lines first.
+The **Ask** chat on the right is your own Claude Code, inside the editor. Open a file and press **Cmd+L** (Ctrl+L on Windows and Linux), or select lines first. The **Guide** on the left (the graduation cap) has the walkthroughs, bug hunts, the map and the check.
 
 - Answers point at the real lines (a chip like `cart.py:14` highlights them) instead of pasting code.
 - "Walk me through checkout" starts a walkthrough in the code itself, stop by stop.

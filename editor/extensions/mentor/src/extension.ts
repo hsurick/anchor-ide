@@ -586,7 +586,7 @@ export function activate(context: vscode.ExtensionContext) {
 		const line = editor?.selection.active.line ?? 0;
 		const test = editor && testAt(editor.document.getText(), line);
 		if (!editor || !test) {
-			void vscode.window.showErrorMessage('Mentor: put the cursor inside a pytest test function (def test_...), or click "Replay" above one.');
+			void vscode.window.showErrorMessage('Mentor: replay works on Python tests (pytest). Put the cursor inside a test function (def test_...), or click "Replay with Mentor" above one. For other languages, try a walkthrough or a quiz in Ask.');
 			return;
 		}
 		await start(editor.document.uri, test);
@@ -880,6 +880,7 @@ export function activate(context: vscode.ExtensionContext) {
 		vscode.commands.registerCommand('mentor.askAbout', () => askPanel.askAbout()),
 		vscode.commands.registerCommand('mentor.ask.build', () => askPanel.startBuild()),
 		vscode.commands.registerCommand('mentor.ask.history', () => askPanel.openHistory()),
+		vscode.commands.registerCommand('mentor.chooseAi', () => vscode.commands.executeCommand('workbench.action.openSettings', 'mentor.ai.provider')),
 		vscode.commands.registerCommand('mentor.ask.open', () => vscode.commands.executeCommand(`${AskPanel.viewId}.focus`)),
 		vscode.workspace.onDidChangeWorkspaceFolders(() => session ? undefined : updatePanel()),
 		watchAgentEdits(files => void offerAfterAgentEdit(files)),

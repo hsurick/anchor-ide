@@ -1,7 +1,7 @@
 {
   "name": "mentor",
   "displayName": "Code Mentor",
-  "description": "Record a test run, replay it step by step, predict values before they are revealed, and keep a record of what you got right.",
+  "description": "Understand the code you work in: ask your Claude Code about it, build with it the VibeWise way, take walkthroughs and quizzes, hunt bugs, replay tests, and show what you understood before a pull request.",
   "version": "0.0.1",
   "publisher": "codementor",
   "license": "MIT",
@@ -68,12 +68,12 @@
       },
       {
         "command": "mentor.copySummary",
-        "title": "Copy Session Summary for Pull Request",
+        "title": "Copy Replay Summary for Pull Request",
         "category": "Mentor"
       },
       {
         "command": "mentor.postSummary",
-        "title": "Post Session Summary to Pull Request",
+        "title": "Post Replay Summary to Pull Request",
         "category": "Mentor"
       },
       {
@@ -360,7 +360,88 @@
           "group": "navigation@2"
         }
       ],
-      "commandPalette": []
+      "commandPalette": [
+        {
+          "command": "mentor.walk.next",
+          "when": "mentor.walking"
+        },
+        {
+          "command": "mentor.walk.prev",
+          "when": "mentor.walking"
+        },
+        {
+          "command": "mentor.walk.stop",
+          "when": "mentor.walking"
+        },
+        {
+          "command": "mentor.walk.focusAnswer",
+          "when": "mentor.walking"
+        },
+        {
+          "command": "mentor.bugHunt.pick",
+          "when": "mentor.bugHunting"
+        },
+        {
+          "command": "mentor.bugHunt.check",
+          "when": "mentor.bugHunting"
+        },
+        {
+          "command": "mentor.exercise.compare",
+          "when": "mentor.exercising"
+        },
+        {
+          "command": "mentor.next",
+          "when": "mentor.replaying"
+        },
+        {
+          "command": "mentor.prev",
+          "when": "mentor.replaying"
+        },
+        {
+          "command": "mentor.over",
+          "when": "mentor.replaying"
+        },
+        {
+          "command": "mentor.out",
+          "when": "mentor.replaying"
+        },
+        {
+          "command": "mentor.stop",
+          "when": "mentor.replaying"
+        },
+        {
+          "command": "mentor.explain",
+          "when": "mentor.replaying"
+        },
+        {
+          "command": "mentor.tour",
+          "when": "mentor.replaying"
+        },
+        {
+          "command": "mentor.history",
+          "when": "mentor.replaying"
+        },
+        {
+          "command": "mentor.toFailure",
+          "when": "mentor.replaying"
+        },
+        {
+          "command": "mentor.whereSet",
+          "when": "mentor.replaying"
+        },
+        {
+          "command": "mentor.toggleUnrun",
+          "when": "mentor.replaying"
+        },
+        {
+          "command": "mentor.replay.diagram",
+          "when": "mentor.replaying"
+        },
+        {
+          "command": "mentor.recordAgain",
+          "when": "mentor.replaying"
+        }
+      ]
     },
     "keybindings": [
       {
@@ -433,7 +514,7 @@
         "mentor.aiOffDuringChecks": {
           "type": "boolean",
           "default": true,
-          "description": "Switch off the editor's AI suggestions and chat while predictions are being asked, then switch them back."
+          "description": "Switch off the editor's AI suggestions and chat while a test replay asks for predictions, then switch them back. (The understanding check always pauses Ask.)"
         },
         "mentor.ai.provider": {
           "type": "string",
@@ -448,12 +529,12 @@
             "Never send anything to an AI model"
           ],
           "default": "claude",
-          "description": "Which AI writes explanations, hints and tours. Predictions are always checked against the recording, never by AI."
+          "description": "Which AI writes the replay's hints, explanations and tours: Claude Code or Codex. Ask, walkthroughs, quizzes, bug hunts and the understanding check always use your Claude Code. Off switches all AI off. Predictions are always checked against the recording, never by AI."
         },
         "mentor.ai.model": {
           "type": "string",
           "default": "",
-          "description": "Model name passed to the AI tool. Empty: sonnet for Claude, your Codex default for Codex."
+          "description": "Model name passed to the AI tool for replay help. Empty: sonnet for Claude, your Codex default for Codex. Ask uses Mentor › Ask: Model, or this one when the tool is Claude."
         },
         "mentor.ai.confirmBeforeSending": {
           "type": "boolean",
@@ -541,7 +622,7 @@
           {
             "id": "practice",
             "title": "Open a project to practise on",
-            "description": "A small shopping cart, as an agent might write it.\n[Open the Practice Project](command:mentor.openSample)",
+            "description": "A small shopping cart, as an agent might write it, with one change of yours to explore. Working on your own project? Skip this and start at Ask.\n[Open the Practice Project](command:mentor.openSample)",
             "media": {
               "markdown": "media/walkthrough/practice.md"
             },
@@ -552,7 +633,7 @@
           {
             "id": "ask",
             "title": "Ask about the code",
-            "description": "Open a file and press Cmd+L. Answers point at the real lines; ask for a walkthrough or a diagram.\n[Open Ask](command:mentor.ask.focus)",
+            "description": "Open a file and press Cmd+L (Ctrl+L). Answers point at the real lines; ask for a walkthrough or a diagram.\n[Open Ask](command:mentor.ask.focus)",
             "media": {
               "markdown": "media/walkthrough/ask.md"
             },

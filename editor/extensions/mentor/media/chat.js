@@ -91,20 +91,20 @@
 		// Walkthroughs and tours run in the code itself; the rest are chat
 		const items = [file && ['Walk me through this file', run('mentor.walkthrough', `How ${c.file} works`)],
 			c.selection && ['Explain the selected lines', ask(`Explain lines ${c.selection[0]} to ${c.selection[1]} of ${c.file}.`)],
-			['Build something with me', ask('I want to build something new. Ask me what it is, then how I would approach it.')],
-			['Explain my last change', run('mentor.changeTour')],
+			['Build something with me', run('mentor.ask.build')],
+			['Tour my changes', run('mentor.changeTour')],
 			file && ['Quiz me on this file', run('mentor.quiz')],
 			file && ['Bug hunt in this function', run('mentor.bugHunt')],
 			['Check my change before a pull request', run('mentor.check')],
 			['Show me the map', run('mentor.map')]];
 		return el('div', { class: 'empty' },
-			el('p', { class: 'muted' }, 'Ask anything about this code, or build something: you decide how it works, and Claude writes it only after you approve the plan.'),
+			el('p', { class: 'muted' }, 'Ask anything about this code, or build something the VibeWise way: you decide how it works, and Claude writes it only after you approve the plan.'),
 			el('div', { class: 'section-label' }, 'Start something'),
 			el('div', { class: 'starters' }, items.filter(Boolean).map(([label, action]) => el('button', { onclick: action }, label))),
 			el('label', { class: 'askfirst' },
 				el('input', { type: 'checkbox', checked: s.askFirst, onchange: () => send('askFirst') }),
 				'Ask me first',
-				el('span', { class: 'muted' }, ': on learning questions, Ask asks what you think before answering')));
+				el('span', { class: 'muted' }, ': on learning questions, Ask asks what you think before answering, and diagrams ask you to guess each step')));
 	}
 
 	function message(m, last, s, index) {
@@ -195,7 +195,7 @@
 				el('div', { class: 'row' },
 					el('button', { class: 'primary', onclick: act('approve') }, 'Approve and Write'),
 					el('button', { onclick: discuss }, 'Discuss'),
-					el('button', { class: 'link', onclick: act('skip') }, 'Skip checkpoints')));
+					el('button', { class: 'link', title: 'Writes this plan now, like Approve and Write, and tells Claude not to stop at checkpoints for the rest of this task', onclick: act('skip') }, 'Approve, and Don\'t Stop Again')));
 		}
 		if (kind === 'design') {
 			return el('div', { class: 'card' },
@@ -224,6 +224,9 @@
 		if (disabled) { box.setAttribute('disabled', ''); }
 		return el('div', { class: 'composer' },
 			s.locked ? el('p', { class: 'lock' }, s.locked === 'check' ? 'An understanding check is open. Ask is paused so the answers are your own.' : 'A replay is waiting for your prediction. Ask is paused so it can\'t give the answer away.') : undefined,
+			// A way forward, not just a greyed-out box
+			s.noFolder ? el('p', { class: 'lock' }, 'Ask works on the code in a folder. ', el('button', { class: 'link', onclick: () => send('command', { command: 'workbench.action.files.openFolder' }) }, 'Open Folder'))
+				: s.off ? el('p', { class: 'lock' }, 'AI is switched off. ', el('button', { class: 'link', onclick: () => send('command', { command: 'mentor.chooseAi' }) }, 'Choose an AI Tool')) : undefined,
 			box,
 			el('div', { class: 'row' },
 				el('span', { class: 'muted small' }, 'Reads files · writes only after you approve a plan'),
