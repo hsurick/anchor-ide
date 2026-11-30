@@ -32,7 +32,7 @@ export function parseStreamLine(line: string): StreamEvent | undefined {
 	}
 	if (data?.type === 'system' && data.subtype === 'init' && typeof data.session_id === 'string') {
 		const mentor = Array.isArray(data.mcp_servers) ? data.mcp_servers.find((s: any) => s?.name === 'mentor') : undefined;
-		return { kind: 'session', sessionId: data.session_id, diagramTool: mentor ? String(mentor.status) : undefined };
+		return { kind: 'session', sessionId: data.session_id, ...(mentor ? { diagramTool: String(mentor.status) } : {}) };
 	}
 	if (data?.type === 'stream_event' && data.event?.type === 'content_block_delta' && data.event.delta?.type === 'text_delta') {
 		return { kind: 'text', text: String(data.event.delta.text ?? '') };
