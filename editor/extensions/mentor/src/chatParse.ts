@@ -105,6 +105,33 @@ export function codePointers(text: string): Pointer[] {
 	return found;
 }
 
+/** The test command an Implementation report suggests: "**✦ Run tests:** `npm test -- cart`". The last one wins. */
+export function testCommandOf(text: string): string | undefined {
+	let last: string | undefined;
+	for (const m of text.matchAll(/✦\s*Run tests:?\**:?\s*`(?<command>[^`\n]{1,300})`/gi)) {
+		last = m.groups!.command.trim();
+	}
+	return last || undefined;
+}
+
+/**
+ * Why a suggested command needs a careful read, or undefined for a plain test command. The person approves the exact
+ * text either way; this only makes a command that does more than run tests stand out (CLAUDE.md or a file Claude read
+ * could have asked for it).
+ */
+export function commandWarning(command: string): string | undefined {
+	if (/[;&|<>`]|\$\(|\n/.test(command)) {
+		return 'It chains or redirects commands (; & | < > or $( )), so it can do more than run tests.';
+	}
+	if (/(^|\s)(curl|wget|rm|sudo|ssh|scp|nc|chmod|chown|eval|exec|git\s+push|npm\s+publish|open)(\s|$)/.test(command)) {
+		return 'It uses a command that can reach the network or change or delete files.';
+	}
+	if (/(^|\s)(bash|sh|zsh)\s+-c|(python3?|node|ruby|perl)\s+-[ce]\b/.test(command)) {
+		return 'It runs code written inline instead of the project\'s tests.';
+	}
+	return undefined;
+}
+
 /** The checkpoint an answer ends on, from VibeWise's headings: "✦ Implementation checkpoint: ...". */
 export function checkpointOf(text: string): Checkpoint | undefined {
 	let last: Checkpoint | undefined;
@@ -141,7 +168,8 @@ export function systemPrompt(opts: { mode: Mode; level: Level; askFirst: boolean
 			'"**✦ Implementation checkpoint: <summary>**" lists the exact files and changes you are ready to make; the editor shows Approve and Write and Discuss buttons.',
 			'End your message right after a checkpoint and wait.',
 			'Your Edit and Write tools are switched off on purpose until the person clicks Approve and Write on an Implementation checkpoint; on that turn they are switched on. So when you are ready to change code, never say you cannot edit and never ask them to paste code in: write the Implementation checkpoint (the exact files and changes), end your message, and wait. Even when they say "just do it" or "go straight to the implementation", that means: skip the earlier checkpoints and write the Implementation checkpoint now.',
-			'After writing code, give a short "**✦ Implementation report**": what changed, where, how the key code works, why it fits the design, and that tests were not run (you cannot run commands here). The editor then offers a change tour of what you wrote, so keep the report brief.',
+			'After writing code, give a short "**✦ Implementation report**": what changed, where, how the key code works, and why it fits the design. The editor then offers a change tour of what you wrote, so keep the report brief.',
+			'You cannot run commands. If the project has tests that cover this change, end the report with a line in exactly this form: "**✦ Run tests:** `<command>`", one command run from the project folder that runs just the relevant tests, with nothing chained or redirected (no ; && | >). The editor shows it to the person, who decides whether to run it, and the result comes back to you only if they ask. Otherwise say that no tests were run.',
 			'When the person has approved (their message says so) and your Edit and Write tools are on, make exactly the changes in the checkpoint, then give the Implementation report.',
 		);
 	}

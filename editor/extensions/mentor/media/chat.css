@@ -77,3 +77,10 @@ button.chip.fam3 { color: var(--vscode-charts-green); background: color-mix(in s
 .walk-card button { margin-top: 8px; }
 button.tour { margin-top: 8px; border: 1px solid var(--vscode-testing-iconPassed); background: none; color: var(--vscode-testing-iconPassed); }
 button.tour:hover { background: color-mix(in srgb, var(--vscode-testing-iconPassed) 14%, transparent); }
+
+.card.run pre { margin: 6px 0; padding: 6px 8px; background: var(--vscode-textCodeBlock-background); border-radius: 4px; white-space: pre-wrap; word-break: break-word; font-family: var(--vscode-editor-font-family); font-size: 12px; }
+.card.run pre.output { max-height: 260px; overflow: auto; }
+.card.run.passed .card-title { color: var(--vscode-testing-iconPassed, var(--vscode-charts-green)); }
+.card.run.failed .card-title { color: var(--vscode-testing-iconFailed, var(--vscode-errorForeground)); }
+.card.run .warn { color: var(--vscode-editorWarning-foreground); margin: 4px 0; }
+.card.run.failed { border-color: var(--vscode-testing-iconFailed, var(--vscode-errorForeground)); }

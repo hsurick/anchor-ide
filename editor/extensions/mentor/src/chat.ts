@@ -10,13 +10,14 @@ import { ChildProcess } from 'child_process';
 import { randomUUID } from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
-import { Checkpoint, Level, Mode, Pointer, checkpointOf, codePointers, contextNote, editedFile, planFiles, systemPrompt, toolLabel, writtenText } from './chatParse';
+import { Checkpoint, Level, Mode, Pointer, checkpointOf, codePointers, commandWarning, contextNote, editedFile, planFiles, systemPrompt, testCommandOf, toolLabel, writtenText } from './chatParse';
 import { runClaude } from './claude';
 import { LEVEL_LABEL, Level as Familiarity, chatNote } from './familiarity';
 import { DIAGRAM_TOOL } from './chatParse';
 import { Diagram, DiagramView, diagramFrom, hasDiagram, layoutDiagram, parseDiagram, snapDiagram, withoutDiagrams } from './diagram';
 import { logWrites, outside, projectLines, relativeTo } from './gitio';
 import { MentorAi } from './mentorAi';
+import { RunResult, runCommand } from './runCommand';
 import { Walkthrough, parseWalkthrough, snapCode, withoutWalkthrough } from './walk';
 
 interface Message {
@@ -34,6 +35,8 @@ interface Message {
 	diagrams?: Diagram[];
 	/** Claude is writing a show_diagram call right now. */
 	drawing?: boolean;
+	/** The test command this answer suggested, once the person ran it or said not now. */
+	run?: { command: string; state: 'running' | 'done' | 'dismissed'; result?: RunResult };
 }
 
 /** One bad diagram mustn't take the chat down with it: it is left out instead. */
@@ -98,6 +101,8 @@ export class AskPanel implements vscode.WebviewViewProvider {
 	private diagramShown?: { diagram: Diagram; step: number; predict?: boolean; /** A recorded run's folder. */ root?: string };
 	/** The folder highlighted lines are in, when it isn't the chat's (a recorded run). */
 	private pointRoot?: string;
+	/** Stops the test command that is running. */
+	private stopRun?: () => void;
 	private diagramTool?: string;
 
 	constructor(private readonly context: vscode.ExtensionContext, private readonly ai: MentorAi, private readonly host: AskHost) {
@@ -152,6 +157,17 @@ export class AskPanel implements vscode.WebviewViewProvider {
 				case 'level': void this.config().update('level', LEVELS[(LEVELS.indexOf(this.level()) + 1) % LEVELS.length], vscode.ConfigurationTarget.Global); break;
 				case 'point': if (m.file && m.start) { void this.reveal({ file: m.file, start: m.start, end: m.end ?? m.start }); } break;
 				case 'checkpoint': if (m.action) { void this.checkpointAction(m.action); } break;
+				case 'runTests': if (typeof m.index === 'number') { void this.runTests(m.index); } break;
+				case 'runDismiss': {
+					const message = typeof m.index === 'number' ? this.saved.messages[m.index] : undefined;
+					const command = message && this.suggestedCommand(m.index!);
+					if (message && command) {
+						message.run = { command, state: 'dismissed' };
+						this.save();
+					}
+					break;
+				}
+				case 'runAsk': if (typeof m.index === 'number') { void this.askAboutRun(m.index); } break;
 				case 'command': if (m.command && PAGE_COMMANDS.includes(m.command)) { void vscode.commands.executeCommand(m.command, ...(Array.isArray(m.args) ? m.args : [])); } break;
 				case 'walk': {
 					const walk = typeof m.index === 'number' ? this.saved.messages[m.index]?.walk : undefined;
@@ -271,7 +287,9 @@ export class AskPanel implements vscode.WebviewViewProvider {
 		const root = this.ai.root();
 		const context = this.editorContext(root);
 		const fam = root && context.file ? this.host.familiarityOf(root, context.file) : undefined;
-		const busy = !!this.child || this.starting;
+		const busy = !!this.child || this.starting || !!this.stopRun;
+		const lastIndex = this.saved.messages.length - 1;
+		const suggested = busy ? undefined : this.suggestedCommand(lastIndex);
 		return {
 			type: 'state',
 			diagramOpen: this.diagramPanel ? this.diagramShown?.diagram.title : undefined,
@@ -285,6 +303,8 @@ export class AskPanel implements vscode.WebviewViewProvider {
 				diagrams: (m.diagrams ?? []).map(safeLayout).filter(Boolean),
 				walk: m.walk ? { title: m.walk.title, stops: m.walk.stops.length, files: new Set(m.walk.stops.map(s => s.file)).size, running: this.host.walking() === m.walk.title } : undefined,
 				canTour: m.role === 'assistant' && !!m.files?.length,
+				run: m.run && m.run.state !== 'dismissed' ? { command: m.run.command, running: m.run.state === 'running', ...m.run.result, failed: !!m.run.result && m.run.result.code !== 0 } : undefined,
+				suggest: i === lastIndex && suggested ? { command: suggested, warning: commandWarning(suggested) } : undefined,
 			})),
 			busy,
 			locked: this.host.locked(),
@@ -322,8 +342,9 @@ export class AskPanel implements vscode.WebviewViewProvider {
 		this.save();
 	}
 
-	/** Stops a reply in progress (also when an understanding check opens). */
+	/** Stops a reply or a test run in progress (also when an understanding check opens). */
 	stop(): void {
+		this.stopRun?.();
 		if (this.child) {
 			this.stopped = true;
 			this.child.kill();
@@ -338,9 +359,50 @@ export class AskPanel implements vscode.WebviewViewProvider {
 		}
 	}
 
-	/** Sends a message. `write` lets Claude edit files this turn: only in Build mode, only from an approval button. */
-	async send(text: string, write = false): Promise<void> {
-		if (this.child || this.starting) {
+	/** The test command the answer at `index` suggests, while it can still be run: the latest answer, in Build, not run yet. */
+	private suggestedCommand(index: number): string | undefined {
+		const m = this.saved.messages[index];
+		if (!m || index !== this.saved.messages.length - 1 || m.role !== 'assistant' || m.error || m.run || this.saved.mode !== 'build') {
+			return undefined;
+		}
+		return testCommandOf(shown(m.text));
+	}
+
+	/** Runs the suggested test command once, because the person clicked Run It Once on it. Claude doesn't run it. */
+	async runTests(index: number): Promise<void> {
+		const command = this.suggestedCommand(index);
+		const root = this.saved.root;
+		if (!command || !root || root !== this.ai.root() || this.child || this.starting || this.stopRun) {
+			return;
+		}
+		if (this.host.locked()) {
+			void vscode.window.showInformationMessage('Mentor: finish the understanding check or the waiting prediction first.');
+			return;
+		}
+		const message = this.saved.messages[index];
+		message.run = { command, state: 'running' };
+		this.save();
+		const result = await runCommand(command, root, { onStart: stop => this.stopRun = stop });
+		this.stopRun = undefined;
+		message.run = { command, state: 'done', result };
+		this.save();
+	}
+
+	/** Sends a failed run's output to Claude, when the person asks: they read it first. */
+	private async askAboutRun(index: number): Promise<void> {
+		const run = this.saved.messages[index]?.run;
+		if (!run?.result || run.result.code === 0) {
+			return;
+		}
+		const r = run.result;
+		const how = r.timedOut ? 'it was stopped after 5 minutes' : r.stopped ? 'I stopped it' : `it exited with code ${r.code}`;
+		await this.send(`I ran \`${run.command}\` and it failed. What does the output tell us?`, false,
+			`(The editor ran the command in the project folder for the person; ${how}. The end of its output:\n\`\`\`\n${r.output.slice(-6000)}\n\`\`\`\nExplain what failed and why, pointing at the lines. If code needs to change, that is a new Implementation checkpoint.)`);
+	}
+
+	/** Sends a message. `write` lets Claude edit files this turn: only in Build mode, only from an approval button. `context` goes to Claude but isn't shown. */
+	async send(text: string, write = false, context = ''): Promise<void> {
+		if (this.child || this.starting || this.stopRun) {
 			return;
 		}
 		const locked = this.host.locked();
@@ -404,7 +466,7 @@ export class AskPanel implements vscode.WebviewViewProvider {
 		const since = this.host.generation();
 		const result = await runClaude({
 			cwd: root,
-			prompt: switched + contextNote(ctx) + text,
+			prompt: switched + contextNote(ctx) + text + (context ? `\n\n${context}` : ''),
 			system: systemPrompt({ mode, level: this.level(), askFirst: this.askFirst(), familiarity: chatNote(fam?.area, fam?.level) }),
 			model: this.ai.model(),
 			resume, sessionId: resume ? undefined : randomUUID(),

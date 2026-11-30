@@ -345,6 +345,11 @@ export async function run(): Promise<void> {
 		product.buildCheckpoint = { checkpoint: api.ask().checkpoint, wrote: fs.existsSync(path.join(root, 'shipping.py')) };
 		await api.sendToAsk('Approved. Write the code for this step.', true);
 		product.buildWrote = { wrote: fs.existsSync(path.join(root, 'shipping.py')), files: api.ask().messages.at(-1).files };
+		// The report suggests a test command; the editor runs it once, only when the person clicks Run
+		const suggested = api.ask().messages.at(-1).suggest;
+		await api.runAskTests(api.ask().messages.length - 1);
+		const ran = api.ask().messages.at(-1).run;
+		product.testRun = { suggested: suggested?.command, warning: suggested?.warning, code: ran?.code, output: ran?.output, again: api.ask().messages.at(-1).suggest };
 		const writes = fs.readFileSync(path.join(root, '.mentor', 'agent-writes.jsonl'), 'utf8').trim().split('\n').map(l => JSON.parse(l).file);
 		product.writesLogged = writes;
 		// An approval of a plan that names no files writes nothing
@@ -463,6 +468,7 @@ export async function run(): Promise<void> {
 				conceptDiagram: { title: 'Stack and heap', code: false, steps: ['Drawing a diagram: Stack and heap'] },
 				blockDiagram: ['How the total adds up'],
 				approvedWithoutFiles: 'The plan didn\'t name the files it would change, so nothing was sent to Claude or written',
+				testRun: { suggested: 'echo 1 passed', warning: undefined, code: 0, output: '1 passed', again: undefined },
 				// The made-up line loses its highlight, not its step
 				chatDiagram: { text: 'Here is how the total is built.', title: 'How the total adds up', kind: 'flow', code: ['cart.py:10', 'cart.py:12', null, null], tourWaits: true, highlighted: 'cart.py' },
 				buildCheckpoint: { checkpoint: 'implementation', wrote: false },

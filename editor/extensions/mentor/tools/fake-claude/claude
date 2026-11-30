@@ -59,7 +59,7 @@ process.stdin.on('end', () => {
 		const content = 'def shipping(total):\n    return 0 if total >= 50 else 5\n';
 		fs.writeFileSync(path.resolve('shipping.py'), content);
 		tool('Write', { file_path: path.resolve('shipping.py'), content });
-		text = say('**✦ Implementation report**\n\nAdded `shipping` in [[shipping.py:1-2]].');
+		text = say('**✦ Implementation report**\n\nAdded `shipping` in [[shipping.py:1-2]].\n\n**✦ Run tests:** `echo 1 passed`');
 	} else if (/Code Mentor/.test(system) && /Build mode follows VibeWise/.test(system)) {
 		text = say(/no files/.test(prompt) ? '---\n**✦ Implementation checkpoint: as in the diagram**\n\nI will make the changes shown.' : '---\n**✦ Implementation checkpoint: add shipping.py**\n\nI will add `shipping(total)` to shipping.py.');
 	} else if (/Code Mentor/.test(system) && /diagram|how does .* move/i.test(prompt)) {

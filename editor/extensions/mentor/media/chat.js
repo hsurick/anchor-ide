@@ -149,8 +149,42 @@
 		if (m.canTour && !(last && s.busy)) {
 			body.appendChild(el('button', { class: 'tour', title: 'A change tour of what Claude just wrote: grouped by intent, with its reasoning for each part', onclick: () => send('tourOfChange', { index }) }, 'Walk Me Through What Claude Wrote'));
 		}
+		if (m.suggest) { body.appendChild(runSuggestion(m.suggest, index, s)); }
+		if (m.run) { body.appendChild(runCard(m.run, index, s)); }
 		if (m.error) { body.appendChild(el('p', { class: 'error' }, m.error)); }
 		return body;
+	}
+
+	/** Claude suggested a test command: the person sees exactly what would run, and runs it (once) or not. */
+	function runSuggestion(sg, index, s) {
+		return el('div', { class: 'card run' },
+			el('div', { class: 'card-title' }, 'Run the tests?'),
+			el('p', { class: 'muted' }, 'Claude suggests this command. The editor runs it once in your project folder if you click Run; Claude can\'t run it.'),
+			el('pre', { class: 'command', text: sg.command }),
+			sg.warning ? el('p', { class: 'warn' }, `Read it carefully: ${sg.warning}`) : undefined,
+			el('div', { class: 'row' },
+				el('button', { class: 'primary', disabled: s.locked || undefined, onclick: () => send('runTests', { index }) }, 'Run It Once'),
+				el('button', { onclick: () => send('runDismiss', { index }) }, 'Not Now')));
+	}
+
+	/** A run: going, or its result. A failure's output is for the person to read first; Claude sees it only if they ask. */
+	function runCard(r, index, s) {
+		if (r.running) {
+			return el('div', { class: 'card run' },
+				el('div', { class: 'card-title' }, 'Running the tests…'),
+				el('pre', { class: 'command', text: r.command }));
+		}
+		const secs = r.ms !== undefined ? ` in ${(r.ms / 1000).toFixed(1)}s` : '';
+		const verdict = r.timedOut ? 'Stopped after 5 minutes' : r.stopped ? 'Stopped' : r.code === 0 ? `Passed${secs}` : `Failed${secs} (exit code ${r.code})`;
+		return el('div', { class: `card run ${r.failed ? 'failed' : 'passed'}` },
+			el('div', { class: 'card-title' }, verdict),
+			el('pre', { class: 'command', text: r.command }),
+			el('details', { open: r.failed || undefined },
+				el('summary', {}, 'Output'),
+				el('pre', { class: 'output', text: r.output || '(no output)' })),
+			r.failed && !s.busy ? el('div', { class: 'row' },
+				el('span', { class: 'muted small' }, 'Read it first: which test failed, and on which line?'),
+				el('button', { disabled: s.locked || undefined, onclick: () => send('runAsk', { index }) }, 'Ask Claude Why It Failed')) : undefined);
 	}
 
 	function checkpointCard(kind) {
