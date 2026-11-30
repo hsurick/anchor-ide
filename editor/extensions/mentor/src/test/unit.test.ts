@@ -4,6 +4,7 @@ import * as assert from 'assert';
 import { test } from 'node:test';
 import { explainPrompt, failurePrompt, givesAway, parseTour, redact } from '../prompts';
 import { shellQuote, withMentorHook } from '../hookSettings';
+import { checkpointOf, codePointers, contextNote, editedFile, parseStreamLine, systemPrompt, toolFlags, toolLabel } from '../chatParse';
 import { SessionRecord, historyMarkdown, recordMarkdown } from '../record';
 import { NEXT_LINE, Step, branchKindOf, callName, callStack, describeValues, testSelectors, callVisuals, changes, compareRuns, matchingStep, testsInTerminalLine, unrunLines, valueHistory, valueOrigin, findQuestions, inlineValues, isCorrect, loopBlock, testAt } from '../trace';
 
@@ -296,4 +297,46 @@ test('a coroutine pausing at await is not a return', () => {
 	assert.strictEqual(describeValues(pause), 'pauses at await');
 	assert.strictEqual(describeValues({ ...pause, func: 'test_fetch', depth: 0 }), 'pauses at await');
 	assert.deepStrictEqual(findQuestions([step(4, { n: '21' }, { func: 'fetch' }), pause], 5), []);
+});
+
+test('Ask reads Claude Code\'s stream, its pointers into the code and its checkpoints', () => {
+	const lines = [
+		'{"type":"system","subtype":"init","session_id":"s1"}',
+		'{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"See "}}}',
+		'{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"thinking_delta","thinking":""}}}',
+		'{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Read","input":{"file_path":"/p/src/cart.py"}}]}}',
+		'{"type":"result","subtype":"success","is_error":false,"result":"See [[src/cart.py:6]]","session_id":"s1","permission_denials":[{"tool_name":"Bash"}]}',
+		'not json',
+	];
+	const text = 'Line [[src/cart.py:6]] waits, so do [[src/cart.py:9-12]] and [[src/cart.py:6]].\n---\n**✦ Design checkpoint: one table**\n\n---\n**✦ Implementation checkpoint: edit cart.py**';
+	assert.deepStrictEqual({
+		events: lines.map(parseStreamLine),
+		label: toolLabel('Read', { file_path: '/p/src/cart.py' }, '/p'),
+		edited: [editedFile('Edit', { file_path: '/p/a.py' }), editedFile('Read', { file_path: '/p/a.py' })],
+		pointers: codePointers(text),
+		checkpoint: [checkpointOf(text), checkpointOf('no checkpoint here')],
+		note: [contextNote({ file: 'src/cart.py', selection: [4, 15] }), contextNote({})],
+		readOnly: toolFlags(false).includes('Edit') && toolFlags(false).indexOf('Edit') > toolFlags(false).indexOf('--disallowedTools'),
+		writeNeverRuns: toolFlags(true).slice(toolFlags(true).indexOf('--disallowedTools')).includes('Bash'),
+		buildPrompt: /Implementation checkpoint/.test(systemPrompt({ mode: 'build', level: 'beginner', askFirst: true })),
+		askPrompt: /cannot change files/.test(systemPrompt({ mode: 'ask', level: 'advanced', askFirst: false })),
+	}, {
+		events: [
+			{ kind: 'session', sessionId: 's1' },
+			{ kind: 'text', text: 'See ' },
+			undefined,
+			{ kind: 'tool', name: 'Read', input: { file_path: '/p/src/cart.py' } },
+			{ kind: 'done', sessionId: 's1', isError: false, result: 'See [[src/cart.py:6]]', denied: ['Bash'] },
+			undefined,
+		],
+		label: 'Reading src/cart.py',
+		edited: ['/p/a.py', undefined],
+		pointers: [{ file: 'src/cart.py', start: 6, end: 6 }, { file: 'src/cart.py', start: 9, end: 12 }],
+		checkpoint: ['implementation', undefined],
+		note: ['(The person has src/cart.py open, lines 4 to 15 selected.)\n\n', ''],
+		readOnly: true,
+		writeNeverRuns: true,
+		buildPrompt: true,
+		askPrompt: true,
+	});
 });

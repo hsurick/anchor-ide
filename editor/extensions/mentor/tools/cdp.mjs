@@ -1,5 +1,5 @@
 // Tiny CDP driver for the editor window: node cdp.mjs <port> <script.json>
-// Script: list of [action, ...args]: ["eval", js], ["key", key, code, keyCode, modifiers], ["type", text], ["click", x, y], ["clickText", selector, text], ["wait", ms], ["shot", file], ["log", js]
+// Script: list of [action, ...args]: ["eval", js], ["webview", js] (runs js in the first webview, with `doc` its page), ["key", key, code, keyCode, modifiers], ["type", text], ["click", x, y], ["clickText", selector, text], ["wait", ms], ["shot", file], ["log", js]
 import fs from 'fs';
 const [port, scriptFile] = process.argv.slice(2);
 const script = JSON.parse(fs.readFileSync(scriptFile, 'utf8'));
@@ -30,6 +30,15 @@ for (const [action, ...args] of script) {
 		await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, modifiers: 4 });
 		await new Promise(r => setTimeout(r, 800));
 		for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1, modifiers: 4 });
+	}
+	else if (action === 'webview') {
+		// A webview is its own target; its page sits in an inner frame of the same origin
+		const frame = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find(t => t.type === 'iframe' && t.url.startsWith('vscode-webview://') && (!args[1] || t.url.includes(args[1])));
+		const fws = new WebSocket(frame.webSocketDebuggerUrl);
+		await new Promise(r => fws.onopen = r);
+		const v = await new Promise(r => { fws.onmessage = e => r(JSON.parse(e.data).result?.result?.value); fws.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression: `(() => { const doc = document.querySelector('iframe')?.contentDocument ?? document; return (${args[0]}); })()`, returnByValue: true } })); });
+		fws.close();
+		console.log('webview', JSON.stringify(v));
 	}
 	else if (action === 'wait') await new Promise(r => setTimeout(r, args[0]));
 	else if (action === 'shot') { const r = await send('Page.captureScreenshot', { format: 'png' }); fs.writeFileSync(args[0], Buffer.from(r.result.data, 'base64')); console.log('shot', args[0]); }

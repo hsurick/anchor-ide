@@ -1,0 +1,210 @@
+// Ask: the chat panel. Gets the conversation from the add-on and draws it; everything typed or clicked goes back.
+// Text from Claude is drawn with textContent through a small Markdown reader: never as HTML.
+(function () {
+	const vscode = acquireVsCodeApi();
+	const root = document.getElementById('root');
+	const send = (type, extra) => vscode.postMessage({ type, ...extra });
+	let state;
+	let draft = (vscode.getState() || {}).draft || '';
+
+	function el(tag, props, ...children) {
+		const node = document.createElement(tag);
+		for (const [k, v] of Object.entries(props || {})) {
+			if (k === 'text') { node.textContent = v; }
+			else if (k.startsWith('on')) { node.addEventListener(k.slice(2), v); }
+			else if (v !== undefined && v !== false) { node.setAttribute(k, v === true ? '' : v); }
+		}
+		for (const child of children.flat()) { if (child) { node.appendChild(typeof child === 'string' ? document.createTextNode(child) : child); } }
+		return node;
+	}
+
+	// ---- Markdown: the parts Claude uses in short answers ----
+
+	/** Bold, italic, inline code and [[file:12-15]] pointers within one line. */
+	function inline(text) {
+		const out = [];
+		const re = /\[\[([^\]\n:]+):(\d+)(?:-(\d+))?\]\]|`([^`]+)`|\*\*([^*]+)\*\*|\*([^*\s][^*]*)\*/g;
+		let at = 0;
+		for (const m of text.matchAll(re)) {
+			if (m.index > at) { out.push(text.slice(at, m.index)); }
+			if (m[1]) {
+				const file = m[1].trim(), start = Number(m[2]), end = Number(m[3] || m[2]);
+				const label = `${file.split('/').pop()}:${start}${end > start ? `-${end}` : ''}`;
+				out.push(el('button', { class: 'pointer', title: `Show ${file}, line ${start}${end > start ? ` to ${end}` : ''}`, onclick: () => send('point', { file, start, end }) }, label));
+			} else if (m[4]) { out.push(el('code', { text: m[4] })); }
+			else if (m[5]) { out.push(el('strong', { text: m[5] })); }
+			else if (m[6]) { out.push(el('em', { text: m[6] })); }
+			at = m.index + m[0].length;
+		}
+		if (at < text.length) { out.push(text.slice(at)); }
+		return out;
+	}
+
+	function markdown(text) {
+		const blocks = [];
+		const lines = text.replace(/\r/g, '').split('\n');
+		for (let i = 0; i < lines.length;) {
+			const line = lines[i];
+			if (/^```/.test(line)) {
+				const code = [];
+				for (i++; i < lines.length && !/^```/.test(lines[i]); i++) { code.push(lines[i]); }
+				i++;
+				blocks.push(el('pre', {}, el('code', { text: code.join('\n') })));
+			} else if (/^\s*([-*]|\d+\.)\s+/.test(line)) {
+				const ordered = /^\s*\d+\./.test(line);
+				const list = el(ordered ? 'ol' : 'ul');
+				for (; i < lines.length && /^\s*([-*]|\d+\.)\s+/.test(lines[i]); i++) { list.appendChild(el('li', {}, inline(lines[i].replace(/^\s*([-*]|\d+\.)\s+/, '')))); }
+				blocks.push(list);
+			} else if (/^\s*\|.*\|\s*$/.test(line)) {
+				const table = el('table');
+				for (; i < lines.length && /^\s*\|.*\|\s*$/.test(lines[i]); i++) {
+					if (/^\s*\|[\s:|-]+\|\s*$/.test(lines[i])) { continue; }
+					const cells = lines[i].trim().slice(1, -1).split('|');
+					table.appendChild(el('tr', {}, cells.map(c => el(table.childElementCount ? 'td' : 'th', {}, inline(c.trim())))));
+				}
+				blocks.push(table);
+			} else if (/^#{1,4}\s/.test(line)) {
+				blocks.push(el('p', { class: 'heading' }, inline(line.replace(/^#+\s/, ''))));
+				i++;
+			} else if (/^\s*(---|\*\*\*)\s*$/.test(line)) {
+				blocks.push(el('hr'));
+				i++;
+			} else if (!line.trim()) {
+				i++;
+			} else {
+				const para = [];
+				for (; i < lines.length && lines[i].trim() && !/^(```|\s*([-*]|\d+\.)\s+|\s*\||#{1,4}\s|\s*---\s*$)/.test(lines[i]); i++) { para.push(lines[i]); }
+				const p = el('p', { class: /✦/.test(para[0]) ? 'checkpoint-title' : '' });
+				para.forEach((l, n) => { if (n) { p.appendChild(el('br')); } p.append(...inline(l)); });
+				blocks.push(p);
+			}
+		}
+		return blocks;
+	}
+
+	// ---- The panel ----
+
+	function chips(s) {
+		const c = s.context || {};
+		return el('div', { class: 'chips' },
+			c.file ? el('span', { class: 'chip', title: 'Ask knows which file you have open' }, c.file.split('/').pop()) : el('span', { class: 'chip muted' }, 'no file open'),
+			c.selection ? el('span', { class: 'chip' }, c.selection[0] === c.selection[1] ? `line ${c.selection[0]} selected` : `lines ${c.selection[0]} to ${c.selection[1]} selected`) : undefined,
+			el('button', { class: 'chip level', title: 'How much Ask explains. Click to change.', onclick: () => send('level') }, `Level: ${s.level}`),
+		);
+	}
+
+	function header(s) {
+		return el('div', { class: 'header' },
+			el('div', { class: 'row' },
+				el('div', { class: 'modes', role: 'radiogroup', 'aria-label': 'Mode' },
+					el('button', { role: 'radio', 'aria-checked': String(s.mode === 'ask'), class: s.mode === 'ask' ? 'on' : '', title: 'Ask about the code. Ask can read files but not change them.', onclick: () => send('mode', { mode: 'ask' }) }, 'Ask'),
+					el('button', { role: 'radio', 'aria-checked': String(s.mode === 'build'), class: s.mode === 'build' ? 'on' : '', title: 'Build with Claude, the VibeWise way: you decide the design, Claude writes it after you approve.', onclick: () => send('mode', { mode: 'build' }) }, 'Build')),
+				el('button', { class: 'icon', title: 'New chat', 'aria-label': 'New chat', onclick: () => send('new') }, '+ New')),
+			chips(s));
+	}
+
+	function starters(s) {
+		const c = s.context || {};
+		const file = c.file ? c.file.split('/').pop() : undefined;
+		const ask = text => () => send('send', { text });
+		const items = s.mode === 'build'
+			? [['Build something with me', 'I want to build something new. Ask me what it is, then how I would approach it.'],
+				file && ['Change this file with me', `I want to change ${file}. Ask me what I want to change and how I would do it.`]]
+			: [file && ['Walk me through this file', `Walk me through ${c.file}, one part at a time.`],
+				c.selection && ['Explain the selected lines', `Explain lines ${c.selection[0]} to ${c.selection[1]} of ${c.file}.`],
+				['Explain my last change', 'Explain my uncommitted changes (or the last commit if there are none): what changed and why it might have been done that way. Use git through the files you can read; if you can\'t see the diff, say so.'],
+				file && ['Quiz me on this', `Quiz me on ${c.file}: ask me one question at a time about what the code does, and wait for my answer.`]];
+		return el('div', { class: 'empty' },
+			el('p', { class: 'muted' }, s.mode === 'build'
+				? 'Build mode: you decide how it works, Claude writes the code after you approve, then explains what it wrote.'
+				: 'Ask anything about this code. Answers point at the real lines instead of pasting them.'),
+			el('div', { class: 'section-label' }, 'Start something'),
+			el('div', { class: 'starters' }, items.filter(Boolean).map(([label, text]) => el('button', { onclick: ask(text) }, label))),
+			el('label', { class: 'askfirst' },
+				el('input', { type: 'checkbox', checked: s.askFirst, onchange: () => send('askFirst') }),
+				'Ask me first',
+				el('span', { class: 'muted' }, ': on learning questions, Ask asks what you think before answering')));
+	}
+
+	function message(m, last, s) {
+		if (m.role === 'user') { return el('div', { class: 'msg user' }, m.text); }
+		const body = el('div', { class: 'msg assistant' });
+		if (m.steps && m.steps.length) {
+			body.appendChild(el('details', { class: 'steps', open: last && s.busy && !m.text },
+				el('summary', {}, last && s.busy && !m.text ? m.steps[m.steps.length - 1] + '…' : `${m.steps.length} step${m.steps.length > 1 ? 's' : ''}`),
+				el('ul', {}, m.steps.map(t => el('li', { text: t })))));
+		}
+		if (m.text) { body.append(...markdown(m.text)); }
+		else if (last && s.busy && !(m.steps && m.steps.length)) { body.appendChild(el('p', { class: 'muted thinking' }, 'Thinking…')); }
+		if (m.files && m.files.length) {
+			body.appendChild(el('div', { class: 'files' }, 'Changed: ', m.files.map(f => el('button', { class: 'pointer', onclick: () => send('point', { file: f, start: 1, end: 1 }) }, f.split(/[\\/]/).pop()))));
+		}
+		if (m.error) { body.appendChild(el('p', { class: 'error' }, m.error)); }
+		return body;
+	}
+
+	function checkpointCard(kind) {
+		const act = action => () => send('checkpoint', { action });
+		const discuss = () => { const box = document.querySelector('textarea'); box.focus(); };
+		if (kind === 'implementation') {
+			return el('div', { class: 'card' },
+				el('div', { class: 'card-title' }, 'Implementation checkpoint'),
+				el('p', { class: 'muted' }, 'Nothing is written yet. Approve to let Claude make exactly these changes.'),
+				el('div', { class: 'row' },
+					el('button', { class: 'primary', onclick: act('approve') }, 'Approve and Write'),
+					el('button', { onclick: discuss }, 'Discuss'),
+					el('button', { class: 'link', onclick: act('skip') }, 'Skip checkpoints')));
+		}
+		if (kind === 'design') {
+			return el('div', { class: 'card' },
+				el('div', { class: 'card-title' }, 'Design checkpoint'),
+				el('div', { class: 'row' },
+					el('button', { class: 'primary', onclick: act('confirm') }, 'Confirm and Continue'),
+					el('button', { onclick: discuss }, 'Discuss')));
+		}
+		return el('div', { class: 'card hint' }, el('span', { class: 'muted' }, 'Your turn: say how you would approach it, in your own words.'));
+	}
+
+	function composer(s) {
+		const disabled = s.busy || s.locked || s.noFolder || s.off;
+		const box = el('textarea', {
+			rows: 3, 'aria-label': 'Message to Ask',
+			placeholder: s.locked ? 'Answer the waiting prediction first' : s.noFolder ? 'Open a folder to ask about its code' : s.off ? 'AI is switched off (mentor.ai.provider)' : s.mode === 'build' ? 'Describe what to build, or answer the checkpoint' : 'Ask anything, or say "just tell me"',
+			oninput: e => { draft = e.target.value; vscode.setState({ draft }); },
+			onkeydown: e => {
+				if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+					e.preventDefault();
+					if (!disabled && draft.trim()) { send('send', { text: draft }); draft = ''; vscode.setState({ draft }); }
+				}
+			},
+		});
+		box.value = draft;
+		if (disabled) { box.setAttribute('disabled', ''); }
+		return el('div', { class: 'composer' },
+			s.locked ? el('p', { class: 'lock' }, 'A replay is waiting for your prediction. Ask is paused so it can\'t give the answer away.') : undefined,
+			box,
+			el('div', { class: 'row' },
+				el('span', { class: 'muted small' }, s.mode === 'build' ? 'Build · Claude writes only after you approve' : 'Ask · reads files, changes nothing'),
+				s.busy
+					? el('button', { onclick: () => send('stop') }, 'Stop')
+					: el('button', { class: 'primary', disabled: disabled || undefined, onclick: () => { if (draft.trim()) { send('send', { text: draft }); draft = ''; vscode.setState({ draft }); } } }, 'Send')));
+	}
+
+	function render(s) {
+		const list = document.querySelector('.messages');
+		const atBottom = !list || list.scrollHeight - list.scrollTop - list.clientHeight < 40;
+		const focused = document.activeElement && document.activeElement.tagName === 'TEXTAREA';
+		const messages = el('div', { class: 'messages', role: 'log', 'aria-live': 'polite' },
+			s.messages.length ? s.messages.map((m, i) => message(m, i === s.messages.length - 1, s)) : starters(s),
+			s.checkpoint ? checkpointCard(s.checkpoint) : undefined);
+		root.replaceChildren(el('div', { class: 'ask' }, header(s), messages, composer(s)));
+		if (atBottom) { messages.scrollTop = messages.scrollHeight; } else if (list) { messages.scrollTop = list.scrollTop; }
+		if (focused) { const box = document.querySelector('textarea'); if (!box.disabled) { box.focus(); box.setSelectionRange(box.value.length, box.value.length); } }
+	}
+
+	window.addEventListener('message', e => {
+		if (e.data.type === 'state') { state = e.data; render(state); }
+		else if (e.data.type === 'focusInput') { const box = document.querySelector('textarea'); if (box) { box.focus(); } }
+	});
+	send('ready');
+}());

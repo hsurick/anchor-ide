@@ -133,6 +133,17 @@
         "title": "Explain Why the Test Failed with AI",
         "category": "Mentor",
         "enablement": "mentor.replaying"
+      },
+      {
+        "command": "mentor.askAbout",
+        "title": "Ask About This",
+        "category": "Mentor",
+        "icon": "$(comment-discussion)"
+      },
+      {
+        "command": "mentor.ask.open",
+        "title": "Open Ask",
+        "category": "Mentor"
       }
     ],
     "menus": {
@@ -177,6 +188,11 @@
       ],
       "editor/context": [
         {
+          "command": "mentor.askAbout",
+          "when": "editorHasSelection",
+          "group": "mentor@0"
+        },
+        {
           "command": "mentor.sessionForFile",
           "when": "resourceExtname == .py && !mentor.replaying",
           "group": "mentor@1"
@@ -218,6 +234,11 @@
         "command": "mentor.stop",
         "key": "escape",
         "when": "mentor.replaying && !mentor.questionsWaiting && editorTextFocus && !suggestWidgetVisible && !findWidgetVisible && !editorHoverVisible && !parameterHintsVisible && !inlineSuggestionVisible && !renameInputVisible && !editorHasMultipleSelections && !notificationToastsVisible"
+      },
+      {
+        "command": "mentor.askAbout",
+        "key": "ctrl+l",
+        "mac": "cmd+l"
       }
     ],
     "configuration": {
@@ -270,6 +291,26 @@
           "type": "boolean",
           "default": true,
           "description": "Draw loop tables, call arrows and the values earlier lines produced into the code while replaying. Off: only the current line's values (and your prediction marks) in the code; everything else is in the Mentor panel."
+        },
+        "mentor.ask.level": {
+          "type": "string",
+          "enum": [
+            "beginner",
+            "intermediate",
+            "advanced"
+          ],
+          "default": "beginner",
+          "description": "How much Ask explains: more grounding for beginners, shorter answers that question assumptions for advanced."
+        },
+        "mentor.ask.askFirst": {
+          "type": "boolean",
+          "default": true,
+          "description": "On learning questions, Ask asks what you think before it answers. Say \"just tell me\" to skip it once."
+        },
+        "mentor.ask.model": {
+          "type": "string",
+          "default": "",
+          "description": "Claude model for Ask. Empty: mentor.ai.model, then sonnet."
         }
       }
     },
@@ -283,6 +324,13 @@
           "title": "Mentor",
           "icon": "media/mentor.svg"
         }
+      ],
+      "secondarySidebar": [
+        {
+          "id": "mentorAsk",
+          "title": "Ask",
+          "icon": "media/mentor.svg"
+        }
       ]
     },
     "views": {
@@ -291,6 +339,13 @@
           "type": "webview",
           "id": "mentor.panel",
           "name": "Replay"
+        }
+      ],
+      "mentorAsk": [
+        {
+          "type": "webview",
+          "id": "mentor.ask",
+          "name": "Ask"
         }
       ]
     },
@@ -377,7 +432,7 @@
   "capabilities": {
     "untrustedWorkspaces": {
       "supported": "limited",
-      "description": "Recording a test runs the project's own code, so it waits until you trust the folder. Everything else works."
+      "description": "Recording a test runs the project's own code, and Ask runs Claude Code with the project's settings, so both wait until you trust the folder. Everything else works."
     }
   }
 }

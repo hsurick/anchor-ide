@@ -10,6 +10,7 @@ import { RECORD_TIMEOUT_MS, recordTest, Recording } from './recorder';
 import { EXCLUDE, setupAgentHook, testsFor, watchAgentEdits } from './agent';
 import { copySummary, postSummary } from './share';
 import { continuePractice, openSample, setupPython } from './setup';
+import { AskPanel } from './chat';
 import { Provider, ask as askAi } from './ai';
 import { explainPrompt, failurePrompt, givesAway, numberedSource, parseTour, tourPrompt } from './prompts';
 import { historyMarkdown, loadRecords, newRecord, saveRecord, SessionRecord, totals } from './record';
@@ -66,6 +67,8 @@ export function activate(context: vscode.ExtensionContext) {
 	const output = vscode.window.createOutputChannel('Code Mentor');
 	context.subscriptions.push(output);
 	const panel = new MentorPanel(context.extensionUri, index => void goTo(index));
+	// Ask is locked while predictions wait; files it changes in Build mode get the same replay offer as Claude Code's
+	const askPanel = new AskPanel(context, () => !!session && unanswered(session), files => void offerAfterAgentEdit(files));
 	let panelState: PanelState = {};
 
 	const updatePanel = () => {
@@ -274,6 +277,7 @@ export function activate(context: vscode.ExtensionContext) {
 		updatePanel();
 		// Esc only stops a replay when no prediction is waiting: it is too easy to press by accident
 		void vscode.commands.executeCommand('setContext', 'mentor.questionsWaiting', unanswered(s));
+		askPanel.refresh();
 		// Arriving at a question opens the answer box at once: otherwise people type their answer into the code.
 		// Esc closes it to keep looking; Alt+] opens it again.
 		if (pending && s.askedOnArrival !== pending.index) {
@@ -294,6 +298,7 @@ export function activate(context: vscode.ExtensionContext) {
 		status.hide();
 		await vscode.commands.executeCommand('setContext', 'mentor.replaying', false);
 		await vscode.commands.executeCommand('setContext', 'mentor.questionsWaiting', false);
+		askPanel.refresh();
 		await restoreAi();
 		updatePanel();
 		if (s.answers.size) {
@@ -814,6 +819,9 @@ export function activate(context: vscode.ExtensionContext) {
 		vscode.workspace.onDidSaveTextDocument(onSave),
 		vscode.commands.registerCommand('mentor.tour', tour),
 		vscode.window.registerWebviewViewProvider(MentorPanel.viewId, panel),
+		vscode.window.registerWebviewViewProvider(AskPanel.viewId, askPanel, { webviewOptions: { retainContextWhenHidden: true } }),
+		vscode.commands.registerCommand('mentor.askAbout', () => askPanel.askAbout()),
+		vscode.commands.registerCommand('mentor.ask.open', () => vscode.commands.executeCommand(`${AskPanel.viewId}.focus`)),
 		vscode.workspace.onDidChangeWorkspaceFolders(() => session ? undefined : updatePanel()),
 		watchAgentEdits(files => void offerAfterAgentEdit(files)),
 		vscode.commands.registerCommand('mentor.copySummary', copySummary),
@@ -834,6 +842,11 @@ export function activate(context: vscode.ExtensionContext) {
 	void restoreAi(); // a previous window may have closed mid-check
 	updatePanel();
 	void continuePractice(context);
+	// Ask lives on the right, like Cursor's chat: show it once in each new profile
+	if (!context.globalState.get('mentor.askShown') && !process.env.MENTOR_SMOKE_USER_DATA) {
+		void context.globalState.update('mentor.askShown', true);
+		void vscode.commands.executeCommand(`${AskPanel.viewId}.focus`).then(() => vscode.commands.executeCommand('workbench.action.focusActiveEditorGroup'), () => undefined);
+	}
 	// The very first launch, with no folder open: show how to start
 	if (!context.globalState.get('mentor.welcomed') && !vscode.workspace.workspaceFolders?.length && !process.env.MENTOR_SMOKE_USER_DATA) {
 		void context.globalState.update('mentor.welcomed', true);

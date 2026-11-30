@@ -1,0 +1,13 @@
+[
+ ["wait", 7000],
+ ["key", "p", "KeyP", 80, 4], ["wait", 800], ["type", "cart.py"], ["wait", 800], ["key", "Enter", "Enter", 13], ["wait", 2500],
+ ["key", "g", "KeyG", 71, 2], ["wait", 500], ["type", "10"], ["key", "Enter", "Enter", 13], ["wait", 500],
+ ["key", "ArrowDown", "ArrowDown", 40, 8], ["key", "ArrowDown", "ArrowDown", 40, 8], ["key", "ArrowDown", "ArrowDown", 40, 8], ["key", "ArrowDown", "ArrowDown", 40, 8], ["key", "ArrowDown", "ArrowDown", 40, 8], ["key", "ArrowDown", "ArrowDown", 40, 8], ["key", "ArrowDown", "ArrowDown", 40, 8], ["key", "ArrowDown", "ArrowDown", 40, 8], ["key", "ArrowDown", "ArrowDown", 40, 8],
+ ["wait", 500],
+ ["key", "l", "KeyL", 76, 4], ["wait", 2000],
+ ["shot", "/tmp/cmui/ask-empty.png"],
+ ["type", "Why does cart_total take coupon=None? just tell me"], ["wait", 300],
+ ["key", "Enter", "Enter", 13],
+ ["wait", 45000],
+ ["shot", "/tmp/cmui/ask-answer.png"]
+]

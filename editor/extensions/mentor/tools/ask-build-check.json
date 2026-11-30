@@ -1,0 +1,17 @@
+[
+ ["wait", 7000],
+ ["key", "p", "KeyP", 80, 4], ["wait", 800], ["type", "cart.py"], ["wait", 800], ["key", "Enter", "Enter", 13], ["wait", 2500],
+ ["key", "l", "KeyL", 76, 4], ["wait", 2000],
+ ["webview", "[...doc.querySelectorAll('.modes button')].find(b => b.textContent === 'Build').click() || 'build'"], ["wait", 800],
+ ["webview", "doc.querySelector('textarea').focus() || 'focused'"],
+ ["type", "Add a function item_count(items) to cart.py that returns how many items are in the cart in total."], ["key", "Enter", "Enter", 13],
+ ["wait", 50000], ["shot", "/tmp/cmui/build-1.png"],
+ ["webview", "doc.querySelector('.messages').innerText.slice(-900)"],
+ ["webview", "doc.querySelector('textarea').focus() || 'focused'"],
+ ["type", "I'd loop over items and add up each quantity, so 2 apples and 1 pear is 3. Go straight to the implementation checkpoint."], ["key", "Enter", "Enter", 13],
+ ["wait", 50000], ["shot", "/tmp/cmui/build-2.png"],
+ ["webview", "doc.querySelector('.messages').innerText.slice(-900)"],
+ ["webview", "(b => b ? (b.click(), 'approved') : 'no approve button')([...doc.querySelectorAll('button')].find(b => b.textContent === 'Approve and Write'))"],
+ ["wait", 60000], ["shot", "/tmp/cmui/build-3.png"],
+ ["webview", "doc.querySelector('.messages').innerText.slice(-1200)"]
+]

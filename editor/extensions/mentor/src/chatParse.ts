@@ -1,0 +1,141 @@
+/*---------------------------------------------------------------------------------------------
+ *  The pure parts of Ask: reading Claude Code's stream, finding where an answer points in the code,
+ *  spotting VibeWise checkpoints, and the instructions Claude Code is given. No vscode here, so it is unit tested.
+ *--------------------------------------------------------------------------------------------*/
+
+import * as path from 'path';
+
+export type Level = 'beginner' | 'intermediate' | 'advanced';
+export type Mode = 'ask' | 'build';
+export type Checkpoint = 'build' | 'design' | 'implementation';
+
+/** One thing worth showing from a line of `claude -p --output-format stream-json --include-partial-messages`. */
+export type StreamEvent =
+	| { kind: 'session'; sessionId: string }
+	| { kind: 'text'; text: string }
+	| { kind: 'tool'; name: string; input: Record<string, unknown> }
+	| { kind: 'done'; sessionId?: string; isError: boolean; result: string; denied: string[] };
+
+export function parseStreamLine(line: string): StreamEvent | undefined {
+	let data: any;
+	try {
+		data = JSON.parse(line);
+	} catch {
+		return undefined;
+	}
+	if (data?.type === 'system' && data.subtype === 'init' && typeof data.session_id === 'string') {
+		return { kind: 'session', sessionId: data.session_id };
+	}
+	if (data?.type === 'stream_event' && data.event?.type === 'content_block_delta' && data.event.delta?.type === 'text_delta') {
+		return { kind: 'text', text: String(data.event.delta.text ?? '') };
+	}
+	// Tool calls are read from the finished assistant message, where their input is complete
+	if (data?.type === 'assistant' && Array.isArray(data.message?.content)) {
+		const tool = data.message.content.find((c: any) => c?.type === 'tool_use');
+		return tool ? { kind: 'tool', name: String(tool.name), input: tool.input ?? {} } : undefined;
+	}
+	if (data?.type === 'result') {
+		return {
+			kind: 'done',
+			sessionId: data.session_id,
+			isError: !!data.is_error || data.subtype !== 'success',
+			result: typeof data.result === 'string' ? data.result : '',
+			denied: Array.isArray(data.permission_denials) ? data.permission_denials.map((d: any) => String(d?.tool_name ?? 'a tool')) : [],
+		};
+	}
+	return undefined;
+}
+
+/** A short line for the chat while Claude Code works: "Reading cart.py". */
+export function toolLabel(name: string, input: Record<string, unknown>, root: string): string {
+	const file = typeof input.file_path === 'string' ? path.relative(root, input.file_path) || path.basename(input.file_path) : undefined;
+	switch (name) {
+		case 'Read': return `Reading ${file ?? 'a file'}`;
+		case 'Grep': return `Searching for "${input.pattern}"`;
+		case 'Glob': return `Looking for files: ${input.pattern}`;
+		case 'Edit': case 'MultiEdit': return `Editing ${file ?? 'a file'}`;
+		case 'Write': return `Writing ${file ?? 'a file'}`;
+		case 'TodoWrite': return 'Planning';
+		case 'Task': case 'Agent': return 'Looking into it';
+		default: return `Using ${name}`;
+	}
+}
+
+/** Files a finished tool call changed. */
+export function editedFile(name: string, input: Record<string, unknown>): string | undefined {
+	return ['Edit', 'MultiEdit', 'Write', 'NotebookEdit'].includes(name) && typeof input.file_path === 'string' ? input.file_path : undefined;
+}
+
+export interface Pointer { file: string; start: number; end: number }
+
+/** `[[src/cart.py:12-15]]` or `[[cart.py:6]]` in an answer: places it points at in the real code. */
+export function codePointers(text: string): Pointer[] {
+	const found: Pointer[] = [];
+	for (const m of text.matchAll(/\[\[(?<file>[^\]\n:]+):(?<start>\d+)(?:-(?<end>\d+))?\]\]/g)) {
+		const start = Number(m.groups!.start);
+		const end = Math.max(start, Number(m.groups!.end ?? start));
+		if (start > 0 && !found.some(p => p.file === m.groups!.file && p.start === start && p.end === end)) {
+			found.push({ file: m.groups!.file.trim(), start, end });
+		}
+	}
+	return found;
+}
+
+/** The checkpoint an answer ends on, from VibeWise's headings: "✦ Implementation checkpoint: ...". */
+export function checkpointOf(text: string): Checkpoint | undefined {
+	let last: Checkpoint | undefined;
+	for (const m of text.matchAll(/✦\s*(?<kind>Build|Design|Implementation) checkpoint/g)) {
+		last = m.groups!.kind.toLowerCase() as Checkpoint;
+	}
+	return last;
+}
+
+/** What Claude Code is told on top of its own instructions. */
+export function systemPrompt(opts: { mode: Mode; level: Level; askFirst: boolean }): string {
+	const lines = [
+		'You are running inside Code Mentor, a code editor that helps junior developers understand code, much of it written by AI agents. The person talks to you in its Ask panel.',
+		`Their level: ${opts.level}. Beginner means more grounding and plain words; intermediate means more attention to how pieces interact; advanced means short answers that examine assumptions.`,
+		'Point at the real code instead of pasting it. Cite lines as [[relative/path:12]] or [[relative/path:12-15]], with paths relative to the working folder and line numbers checked by reading the file. The editor turns each citation into a highlight on those lines. Quote code only when it is a line or two.',
+		'Explain the new, ask about the known: something the person has not seen gets explained first; something they have seen gets a question first.',
+		opts.askFirst
+			? 'Ask first: for a question that is about learning (how or why code works), first ask what they think, in one short question, and wait. Answer straight away when they say "just tell me", ask a factual lookup, or are clearly stuck.'
+			: 'Answer directly; do not ask the person what they think first.',
+		'Keep answers short: a few sentences, then offer to go deeper. Plain words, no hype.',
+		'Never reveal an answer the editor is checking: if the person says they are predicting a value or answering a quiz, help them think instead of telling them.',
+	];
+	if (opts.mode === 'ask') {
+		lines.push('You cannot change files in this mode. If they ask for a change, explain what you would change and tell them to switch to Build to make it with you.');
+	} else {
+		lines.push(
+			'Build mode follows VibeWise ("You build. AI writes."): the person owns the design and you write the code they agreed to.',
+			'Invite their approach before offering one, and wait. Follow their reasoning, not a hidden plan of your own. Explain unfamiliar concepts with a "**Concept**" or "**Why this matters**" callout, then let them decide. Flag concrete errors and risks.',
+			'Use these checkpoints, each as its own section that starts with a line "---" and then a bold heading in exactly this form:',
+			'"**✦ Build checkpoint: <what to decide>**" asks how they would approach it.',
+			'"**✦ Design checkpoint: <summary>**" summarises the agreed design and tradeoffs, separating their decisions from details you propose; the editor shows Confirm and Discuss buttons.',
+			'"**✦ Implementation checkpoint: <summary>**" lists the exact files and changes you are ready to make; the editor shows Approve and Write and Discuss buttons.',
+			'End your message right after a checkpoint and wait. Do not write or edit files until the person approves an Implementation checkpoint; until then your edit tools are switched off.',
+			'After writing code, give a short "**✦ Implementation report**": what changed, where, how the key code works, why it fits the design, and that tests were not run (you cannot run commands here).',
+			'If the person asks to skip the checkpoints or "just implement it", do so.',
+		);
+	}
+	return lines.join('\n');
+}
+
+/** Tools Claude Code may use in one turn. Commands and the web stay off: nothing to approve them with, and a file in the project could ask for them. */
+export function toolFlags(write: boolean): string[] {
+	const read = ['Read', 'Grep', 'Glob', 'TodoWrite', 'Task'];
+	const edit = ['Edit', 'MultiEdit', 'Write'];
+	const never = ['Bash', 'WebFetch', 'WebSearch', 'NotebookEdit'];
+	return write
+		? ['--allowedTools', ...read, ...edit, '--disallowedTools', ...never, '--permission-mode', 'acceptEdits']
+		: ['--allowedTools', ...read, '--disallowedTools', ...edit, ...never];
+}
+
+/** What the person's message says about where they are, without pasting the code. */
+export function contextNote(ctx: { file?: string; selection?: [number, number] }): string {
+	if (!ctx.file) {
+		return '';
+	}
+	const where = ctx.selection ? (ctx.selection[0] === ctx.selection[1] ? `, line ${ctx.selection[0]} selected` : `, lines ${ctx.selection[0]} to ${ctx.selection[1]} selected`) : '';
+	return `(The person has ${ctx.file} open${where}.)\n\n`;
+}
