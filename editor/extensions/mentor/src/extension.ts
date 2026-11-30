@@ -74,6 +74,7 @@ export function activate(context: vscode.ExtensionContext) {
 	const mentorAi = new MentorAi(context);
 	// A walkthrough and a replay share the editor's drawing layer: starting one ends the other
 	const walker = new Walker(mentorAi, async () => {
+		askPanel.clearPointers();
 		if (session) {
 			await stop();
 		}
@@ -94,7 +95,8 @@ export function activate(context: vscode.ExtensionContext) {
 	// Ask is paused while predictions or an understanding check wait; files it changes in Build mode get a change tour and the replay offer
 	const askPanel = new AskPanel(context, mentorAi, {
 		locked: () => walker.checking() ? 'check' : session && unanswered(session) ? 'predict' : undefined,
-		onEdited: files => void offerAfterAgentEdit(files),
+		// Only Python files have tests to replay; every edit gets a change tour from Ask's own button
+		onEdited: files => files.some(f => f.endsWith('.py')) ? void offerAfterAgentEdit(files.filter(f => f.endsWith('.py'))) : undefined,
 		familiarityOf: (root, file) => familiarity.familiarityOf(root, file),
 		startWalkthrough: (root, walk) => producers.startChecked(root, walk),
 	});

@@ -24,7 +24,8 @@ button:focus-visible { outline: 2px solid var(--vscode-focusBorder); outline-off
 .area:hover { background: color-mix(in srgb, var(--c) 22%, var(--vscode-editor-background)); }
 .area.open { box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 35%, transparent); }
 .new { --c: var(--new); } .seen { --c: var(--seen); } .getting { --c: var(--getting); } .well { --c: var(--well); }
-.area-name { font-size: 15px; font-weight: 600; }
+.area-name { font-size: 15px; font-weight: 600; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.area-meta { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .area-level { font-weight: 600; font-size: 12px; color: var(--c); }
 .area-meta { font-family: var(--vscode-editor-font-family); font-size: 11px; color: var(--vscode-descriptionForeground); }
 .here-badge { position: absolute; top: -11px; left: 14px; font-size: 11px; font-weight: 600; padding: 1px 9px; border-radius: 10px; background: var(--getting); color: #1b1b1b; }

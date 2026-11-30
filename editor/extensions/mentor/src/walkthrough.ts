@@ -199,7 +199,7 @@ export class Walker implements vscode.Disposable {
 				callout: this.callout(s, stop, st, index, source),
 				card: this.card(s, stop, st, index, pending),
 				blocks: st.revealed && stop.table ? [{ afterLine: stop.end, title: stop.table.title, header: stop.table.header, rows: stop.table.rows }] : [],
-				arrows: st.revealed && stop.arrowTo ? [{ fromLine: stop.start, toLine: stop.arrowTo, label: 'calls' }] : [],
+				arrows: st.revealed && stop.arrowTo ? [{ fromLine: stop.start, toLine: stop.arrowTo, label: s.walk.kind === 'trace' ? 'flows to' : 'calls' }] : [],
 				far: st.revealed && next && next.file !== stop.file ? { fromLine: stop.start, label: `continues in ${next.file}`, command: 'mentor.walk.next' } : undefined,
 				bar: {
 					label: check ? `Question ${index + 1} of ${n} · ${s.walk.title}` : `Stop ${index + 1} of ${n} · ${stop.groupTitle ?? stop.title}`,

@@ -66,7 +66,7 @@ export class MentorAi {
 	 * One read-only turn, with a progress notice the person can cancel. Returns the reply text, or undefined
 	 * after telling the person what went wrong. `resume` answers from a copy of that session, leaving it untouched.
 	 */
-	async ask(title: string, prompt: string, opts: { root?: string; resume?: string; quiet?: boolean } = {}): Promise<string | undefined> {
+	async ask(title: string, prompt: string, opts: { root?: string; resume?: string; quiet?: boolean; /** Show progress, but no error: the caller has a fallback. */ noErrorToast?: boolean } = {}): Promise<string | undefined> {
 		const cwd = opts.root ?? this.root();
 		if (!cwd) {
 			return undefined;
@@ -82,7 +82,7 @@ export class MentorAi {
 			return undefined;
 		}
 		if (result.error || !result.text.trim()) {
-			if (!opts.quiet) {
+			if (!opts.quiet && !opts.noErrorToast) {
 				void vscode.window.showErrorMessage(`Mentor: ${result.error ?? 'Claude Code gave no answer.'}`);
 			}
 			return undefined;

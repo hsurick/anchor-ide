@@ -13,7 +13,7 @@ import * as path from 'path';
 import { Checkpoint, Level, Mode, Pointer, checkpointOf, codePointers, contextNote, editedFile, systemPrompt, toolLabel, writtenText } from './chatParse';
 import { runClaude } from './claude';
 import { LEVEL_LABEL, Level as Familiarity, chatNote } from './familiarity';
-import { logWrites } from './gitio';
+import { logWrites, relativeTo } from './gitio';
 import { MentorAi } from './mentorAi';
 import { Walkthrough, parseWalkthrough, withoutWalkthrough } from './walk';
 
@@ -28,7 +28,7 @@ interface Message {
 	walk?: Walkthrough;
 }
 
-interface Saved { sessionId?: string; messages: Message[]; mode: Mode; /** The folder the session runs in. */ root?: string }
+interface Saved { sessionId?: string; messages: Message[]; mode: Mode; /** The folder the session runs in. */ root?: string; /** The mode the last turn ran in. */ lastMode?: Mode }
 
 export interface AskHost {
 	/** Why Ask can't be used right now: a replay waits for a prediction, or an understanding check is being answered. */
@@ -133,6 +133,12 @@ export class AskPanel implements vscode.WebviewViewProvider {
 	/** Called when something Ask shows has changed: the replay's predictions, a check, the map's colors. */
 	refresh(): void {
 		this.schedulePost();
+	}
+
+	/** Takes the "Ask is pointing here" marks away, when a walkthrough takes the code over. */
+	clearPointers(): void {
+		this.pointers = [];
+		this.drawPointers();
 	}
 
 	/** For tests: what the page is showing. */
@@ -275,13 +281,22 @@ export class AskPanel implements vscode.WebviewViewProvider {
 		}
 		this.save();
 
+		// A resumed session keeps behaving in the mode it started in, so a mode switch starts a new one,
+		// with the recent chat carried over as context
+		let switched = '';
+		if (this.saved.sessionId && this.saved.lastMode && this.saved.lastMode !== mode) {
+			this.saved.sessionId = undefined;
+			const recent = this.saved.messages.slice(0, -2).slice(-6).map(m => `${m.role === 'user' ? 'Them' : 'You'}: ${withoutWalkthrough(m.text).replace(/\s+/g, ' ').slice(0, 600)}`).join('\n');
+			switched = `(Earlier in this chat, in ${this.saved.lastMode === 'ask' ? 'Ask' : 'Build'} mode:\n${recent}\nThey have now switched to ${mode === 'build' ? 'Build' : 'Ask'} mode.)\n\n`;
+		}
 		const resume = this.saved.sessionId;
+		this.saved.lastMode = mode;
 		this.stopped = false;
 		this.starting = true; // until the process exists
 		const edited = new Map<string, string>(); // absolute file -> the text written
 		const result = await runClaude({
 			cwd: root,
-			prompt: contextNote(ctx) + text,
+			prompt: switched + contextNote(ctx) + text,
 			system: systemPrompt({ mode, level: this.level(), askFirst: this.askFirst(), familiarity: chatNote(fam?.area, fam?.level) }),
 			model: this.ai.model(),
 			resume, sessionId: resume ? undefined : randomUUID(),
@@ -302,7 +317,7 @@ export class AskPanel implements vscode.WebviewViewProvider {
 						answer.steps!.push(toolLabel(tool.name, tool.input, root));
 						const file = editedFile(tool.name, tool.input);
 						if (file) {
-							const full = path.resolve(root, file);
+							const full = path.join(root, relativeTo(root, file));
 							edited.set(full, `${edited.get(full) ?? ''}${writtenText(tool.input)}\n`);
 						}
 					}
@@ -324,7 +339,7 @@ export class AskPanel implements vscode.WebviewViewProvider {
 			answer.steps!.push(`Not allowed here: ${[...new Set(result.denied)].join(', ')}`);
 		}
 		if (edited.size) {
-			answer.files = [...edited.keys()].map(f => path.relative(root, f));
+			answer.files = [...edited.keys()].map(f => relativeTo(root, f));
 			// The approval covered the plan it was shown; say so when Claude touched a file the plan never named
 			const plan = [...this.saved.messages].reverse().find(m => m.role === 'assistant' && m !== answer && checkpointOf(m.text) === 'implementation')?.text ?? '';
 			const unplanned = answer.files.filter(f => !plan.includes(path.basename(f)));
@@ -334,7 +349,7 @@ export class AskPanel implements vscode.WebviewViewProvider {
 			}
 			// Remembered so a reasoning card on these lines can ask this session why, instead of guessing
 			if (this.saved.sessionId) {
-				logWrites(root, [...edited.entries()].map(([file, written]) => ({ file: path.relative(root, file).split(path.sep).join('/'), session: this.saved.sessionId!, time: Date.now(), text: written })));
+				logWrites(root, [...edited.entries()].map(([file, written]) => ({ file: relativeTo(root, file), session: this.saved.sessionId!, time: Date.now(), text: written })));
 			}
 			this.host.onEdited([...edited.keys()]);
 		}

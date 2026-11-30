@@ -120,8 +120,29 @@ export function loadWrites(root: string): AgentWrite[] {
 			// no log
 		}
 	};
-	read(writesFile(root), e => typeof e?.file === 'string' && typeof e.session === 'string' ? out.push({ file: path.resolve(root, e.file), session: e.session, time: Number(e.time) || 0, text: typeof e.text === 'string' ? e.text : undefined }) : undefined);
+	read(writesFile(root), e => typeof e?.file === 'string' && typeof e.session === 'string' ? out.push({ file: path.join(root, relativeTo(root, e.file)), session: e.session, time: Number(e.time) || 0, text: typeof e.text === 'string' ? e.text : undefined }) : undefined);
 	// The hook writes seconds; it knows the file and the session, not the text
-	read(path.join(root, '.mentor', 'agent-edits.jsonl'), e => typeof e?.file === 'string' && typeof e.session === 'string' && e.session ? out.push({ file: path.resolve(root, e.file), session: e.session, time: (Number(e.time) || 0) * 1000 }) : undefined);
+	read(path.join(root, '.mentor', 'agent-edits.jsonl'), e => typeof e?.file === 'string' && typeof e.session === 'string' && e.session ? out.push({ file: path.join(root, relativeTo(root, e.file)), session: e.session, time: (Number(e.time) || 0) * 1000 }) : undefined);
 	return out;
+}
+
+function real(file: string): string {
+	try {
+		return fs.realpathSync(file);
+	} catch {
+		// a file not written yet: resolve its folder instead
+		try {
+			return path.join(fs.realpathSync(path.dirname(file)), path.basename(file));
+		} catch {
+			return file;
+		}
+	}
+}
+
+/**
+ * `file` relative to `root`, with forward slashes, comparing real paths: a link in either one
+ * (/tmp is /private/tmp on a Mac) otherwise makes a file inside the project look outside it.
+ */
+export function relativeTo(root: string, file: string): string {
+	return path.relative(real(root), real(path.resolve(root, file))).split(path.sep).join('/');
 }

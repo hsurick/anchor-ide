@@ -49,7 +49,7 @@ export function parseStreamLine(line: string): StreamEvent | undefined {
 
 /** A short line for the chat while Claude Code works: "Reading cart.py". */
 export function toolLabel(name: string, input: Record<string, unknown>, root: string): string {
-	const file = typeof input.file_path === 'string' ? path.relative(root, input.file_path) || path.basename(input.file_path) : undefined;
+	const file = typeof input.file_path === 'string' ? (path.relative(root, input.file_path).startsWith('..') ? path.basename(input.file_path) : path.relative(root, input.file_path)) || path.basename(input.file_path) : undefined;
 	switch (name) {
 		case 'Read': return `Reading ${file ?? 'a file'}`;
 		case 'Grep': return `Searching for "${input.pattern}"`;
@@ -96,8 +96,8 @@ export function codePointers(text: string): Pointer[] {
 /** The checkpoint an answer ends on, from VibeWise's headings: "✦ Implementation checkpoint: ...". */
 export function checkpointOf(text: string): Checkpoint | undefined {
 	let last: Checkpoint | undefined;
-	for (const m of text.matchAll(/✦\s*(?<kind>Build|Design|Implementation) checkpoint/g)) {
-		last = m.groups!.kind.toLowerCase() as Checkpoint;
+	for (const m of text.matchAll(/(?:✦\s*|\*\*|^#+\s*|^)(?<kind>Build|Design|Implementation) checkpoint\b/gim)) {
+		last = m.groups!.kind.toLowerCase() as Checkpoint; // headings only: "an implementation checkpoint" in a sentence doesn't count
 	}
 	return last;
 }
@@ -127,9 +127,10 @@ export function systemPrompt(opts: { mode: Mode; level: Level; askFirst: boolean
 			'"**✦ Build checkpoint: <what to decide>**" asks how they would approach it.',
 			'"**✦ Design checkpoint: <summary>**" summarises the agreed design and tradeoffs, separating their decisions from details you propose; the editor shows Confirm and Discuss buttons.',
 			'"**✦ Implementation checkpoint: <summary>**" lists the exact files and changes you are ready to make; the editor shows Approve and Write and Discuss buttons.',
-			'End your message right after a checkpoint and wait. Do not write or edit files until the person approves an Implementation checkpoint; until then your edit tools are switched off.',
+			'End your message right after a checkpoint and wait.',
+			'Your Edit and Write tools are switched off on purpose until the person clicks Approve and Write on an Implementation checkpoint; on that turn they are switched on. So when you are ready to change code, never say you cannot edit and never ask them to paste code in: write the Implementation checkpoint (the exact files and changes), end your message, and wait. Even when they say "just do it" or "go straight to the implementation", that means: skip the earlier checkpoints and write the Implementation checkpoint now.',
 			'After writing code, give a short "**✦ Implementation report**": what changed, where, how the key code works, why it fits the design, and that tests were not run (you cannot run commands here). The editor then offers a change tour of what you wrote, so keep the report brief.',
-			'If the person asks to skip the checkpoints or "just implement it", do so.',
+			'When the person has approved (their message says so) and your Edit and Write tools are on, make exactly the changes in the checkpoint, then give the Implementation report.',
 		);
 	}
 	return lines.join('\n');

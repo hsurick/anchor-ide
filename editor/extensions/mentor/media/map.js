@@ -28,7 +28,7 @@
 		return node;
 	};
 
-	const W = 190, H = 96;
+	let W = 190, H = 96;
 
 	function canvas(d) {
 		// Fits the space it has; zooming in (or many areas) makes it scroll
@@ -37,6 +37,9 @@
 		const roomH = Math.max(360, (scroll ? scroll.clientHeight : window.innerHeight - 120) - 24);
 		const columns = new Set(d.areas.map(a => a.x)).size;
 		const tallest = Math.max(...Object.values(d.areas.reduce((m, a) => (m[a.x] = (m[a.x] || 0) + 1, m), {})));
+		// Boxes shrink to fit before the map scrolls
+		W = Math.round(Math.max(132, Math.min(190, roomW * zoom / columns - 46)));
+		H = W < 160 ? 88 : 96;
 		const width = Math.max(roomW, (W + 50) * columns) * zoom;
 		const height = Math.max(roomH, (H + 44) * (tallest + (d.areas.some(a => a.y > 0.85) ? 1 : 0))) * zoom;
 		const at = a => ({ x: 20 + a.x * (width - W - 40), y: 16 + a.y * (height - H - 32) });

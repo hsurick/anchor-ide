@@ -9,13 +9,13 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { CheckRecord, Hunk, changeTour, checkPrompt, checkStops, groupPrompt, hunksForPrompt, parseDiff, reviewerNote, whyPrompt, whyStop, writerOf } from './diff';
 import { LEVEL_WORD, areaScore, loadEvents, logEvents, privateFolder } from './familiarity';
-import { Scope, changes, git, loadWrites } from './gitio';
+import { Scope, changes, git, loadWrites, relativeTo } from './gitio';
 import { MentorAi } from './mentorAi';
 import { postMarkdown } from './share';
 import { Stop, Walkthrough, familiarityNote, functionRange, parseWalkthrough, snapStops, tourPrompt, tracePrompt } from './walk';
 import { WalkState, Walker } from './walkthrough';
 
-const rel = (root: string, file: string) => path.relative(root, file).split(path.sep).join('/');
+const rel = relativeTo;
 
 export class Producers implements vscode.Disposable {
 	private readonly subscriptions: vscode.Disposable[] = [];
@@ -145,15 +145,7 @@ export class Producers implements vscode.Disposable {
 			void vscode.window.showInformationMessage(`Mentor: ${found.error}`);
 			return undefined;
 		}
-		// Git reports its top folder with links resolved (/tmp is /private/tmp on a Mac): compare like with like
-		const real = (dir: string) => {
-			try {
-				return fs.realpathSync(dir);
-			} catch {
-				return dir;
-			}
-		};
-		const all = found.hunks.map(h => ({ ...h, file: rel(real(root), path.join(real(found.top), h.file)) }));
+		const all = found.hunks.map(h => ({ ...h, file: rel(root, path.join(found.top, h.file)) }));
 		const hunks = all.filter(h => !h.file.startsWith('..'));
 		return { hunks, what: found.what, outside: all.length - hunks.length };
 	}
@@ -177,9 +169,12 @@ export class Producers implements vscode.Disposable {
 	/** Asks for an explanation from the session that wrote the change; if it can't be resumed, asks afresh and calls it a guess. */
 	private async askAboutChange(root: string, title: string, session: string | undefined, prompt: (fromAgent: boolean) => string): Promise<{ reply: string; source: 'agent' | 'guess' } | undefined> {
 		if (session) {
-			const reply = await this.ai.ask(title, prompt(true), { root, resume: session, quiet: false });
-			if (reply) {
-				return { reply, source: 'agent' };
+			// The writing session may be briefly busy or gone: try twice, then fall back to a labelled guess
+			for (let attempt = 0; attempt < 2; attempt++) {
+				const reply = await this.ai.ask(title, prompt(true), { root, resume: session, noErrorToast: true });
+				if (reply) {
+					return { reply, source: 'agent' };
+				}
 			}
 		}
 		const reply = await this.ai.ask(title, prompt(false), { root });
@@ -421,7 +416,12 @@ export class Producers implements vscode.Disposable {
 			'',
 		].join('\n');
 		const root = vscode.workspace.getWorkspaceFolder(doc.uri)?.uri.fsPath ?? path.dirname(doc.uri.fsPath);
-		const scratchDoc = await vscode.workspace.openTextDocument({ language: doc.languageId, content: scratch });
+		// A named scratch tab ("checkPassword (yours).ts"), never saved unless the person chooses to
+		const ext = path.extname(doc.uri.fsPath);
+		const scratchDoc = await vscode.workspace.openTextDocument(vscode.Uri.from({ scheme: 'untitled', path: `${fn} (yours)${ext}` }));
+		const fill = new vscode.WorkspaceEdit();
+		fill.insert(scratchDoc.uri, new vscode.Position(0, 0), scratch);
+		await vscode.workspace.applyEdit(fill);
 		await this.walker.stop();
 		const editor = await vscode.window.showTextDocument(scratchDoc, { preview: false });
 		const at = scratch.split('\n').findIndex(l => l.includes('your code here'));
@@ -441,7 +441,7 @@ export class Producers implements vscode.Disposable {
 		const wrote = mine.split('\n').filter(l => l.trim() && !/^\s*(#|\/\/)/.test(l)).length - ex.given;
 		const key = `/${Date.now()}/${path.basename(ex.file)}`;
 		this.originals.set(key, ex.original);
-		await vscode.commands.executeCommand('vscode.diff', ex.scratch, vscode.Uri.from({ scheme: 'mentor-original', path: key }), `${ex.name}: yours ↔ the original`);
+		await vscode.commands.executeCommand('vscode.diff', ex.scratch, vscode.Uri.from({ scheme: 'mentor-original', path: key }), `${ex.name}: yours ↔ the original`, { preview: true });
 		// Writing it yourself is the strongest thing you can show
 		if (wrote >= 1) {
 			logEvents(ex.root, [{ file: ex.file, kind: 'wrote' }]);
