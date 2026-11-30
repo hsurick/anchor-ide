@@ -20,7 +20,7 @@ interface Message {
 	error?: string;
 }
 
-interface Saved { sessionId?: string; messages: Message[]; mode: Mode }
+interface Saved { sessionId?: string; messages: Message[]; mode: Mode; /** The folder the session runs in. */ root?: string }
 
 const SAVE_KEY = 'mentor.ask';
 const LEVELS: Level[] = ['beginner', 'intermediate', 'advanced'];
@@ -30,6 +30,8 @@ export class AskPanel implements vscode.WebviewViewProvider {
 	private view?: vscode.WebviewView;
 	private saved: Saved;
 	private child?: ChildProcess;
+	/** A send waiting for consent: blocks a second send until it is resolved. */
+	private starting = false;
 	private stopped = false;
 	private postTimer?: NodeJS.Timeout;
 	private readonly pointDeco = vscode.window.createTextEditorDecorationType({
@@ -91,8 +93,10 @@ export class AskPanel implements vscode.WebviewViewProvider {
 
 	/** Opens Ask with a question already typed, for "Ask About This" on a selection. */
 	async askAbout(): Promise<void> {
+		const ctx = this.editorContext(this.root());
 		await vscode.commands.executeCommand(`${AskPanel.viewId}.focus`);
-		void this.view?.webview.postMessage({ type: 'focusInput' });
+		const text = ctx.file && ctx.selection ? `Explain ${ctx.selection[0] === ctx.selection[1] ? `line ${ctx.selection[0]}` : `lines ${ctx.selection[0]} to ${ctx.selection[1]}`} of ${ctx.file}: ` : '';
+		void this.view?.webview.postMessage({ type: 'focusInput', text });
 	}
 
 	/** Called when the replay's prediction state changes. */
@@ -150,7 +154,7 @@ export class AskPanel implements vscode.WebviewViewProvider {
 		void this.view?.webview.postMessage({
 			type: 'state',
 			messages: this.saved.messages,
-			busy: !!this.child,
+			busy: !!this.child || this.starting,
 			locked: this.locked(),
 			mode: this.saved.mode,
 			level: this.level(),
@@ -171,6 +175,7 @@ export class AskPanel implements vscode.WebviewViewProvider {
 	private newChat(): void {
 		this.stop();
 		this.saved = { messages: [], mode: this.saved.mode };
+		this.starting = false;
 		this.pointers = [];
 		this.drawPointers();
 		this.save();
@@ -189,7 +194,7 @@ export class AskPanel implements vscode.WebviewViewProvider {
 		}
 		const choice = await vscode.window.showWarningMessage('Start Ask with your Claude Code?', {
 			modal: true,
-			detail: 'Ask runs your own Claude Code login in this folder. To answer, it reads files here and sends them to Claude, which counts against your subscription. It can\'t run commands or use the web, and it changes files only in Build mode after you click Approve and Write.',
+			detail: 'Ask runs your own Claude Code login in this folder. To answer, it reads files here and sends them to Claude, which counts against your subscription. It can\'t run commands or hooks, or use the web, and it changes files only in Build mode after you click Approve and Write.',
 		}, 'Start Ask');
 		if (choice) {
 			await this.context.workspaceState.update('mentor.askAllowed', true);
@@ -206,7 +211,7 @@ export class AskPanel implements vscode.WebviewViewProvider {
 	}
 
 	private async send(text: string, write = false): Promise<void> {
-		if (this.child) {
+		if (this.child || this.starting) {
 			return;
 		}
 		if (this.locked()) {
@@ -218,17 +223,23 @@ export class AskPanel implements vscode.WebviewViewProvider {
 			void vscode.window.showInformationMessage('Mentor: open a folder first, so Ask knows which code you mean.');
 			return;
 		}
-		// The project's own Claude Code settings (hooks included) apply, so the folder must be trusted first
+		// Claude Code reads the project's files and CLAUDE.md, which an untrusted folder may have written to steer it
 		if (!vscode.workspace.isTrusted) {
 			void vscode.commands.executeCommand('workbench.trust.manage');
-			void vscode.window.showInformationMessage('Mentor: trust this folder first. Ask runs Claude Code with the project\'s own settings.');
+			void vscode.window.showInformationMessage('Mentor: trust this folder first. Ask lets Claude Code read the project\'s files.');
 			return;
 		}
 		if (vscode.workspace.getConfiguration('mentor.ai').get<string>('provider', 'claude') === 'off') {
 			void vscode.window.showInformationMessage('Mentor: AI is switched off (mentor.ai.provider).');
 			return;
 		}
-		if (!await this.allowed()) {
+		this.starting = true;
+		this.schedulePost();
+		const ok = await this.allowed();
+		this.starting = false;
+		// A replay may have started while the consent box was open
+		if (!ok || this.child || this.locked()) {
+			this.schedulePost();
 			return;
 		}
 		// Edits only in Build mode, and only on a turn the person approved
@@ -241,14 +252,19 @@ export class AskPanel implements vscode.WebviewViewProvider {
 		this.drawPointers();
 		this.save();
 
+		// A session belongs to one folder; switching folders starts a new one
+		if (this.saved.root !== root) {
+			this.saved.sessionId = undefined;
+			this.saved.root = root;
+		}
 		const first = !this.saved.sessionId;
 		const sessionId = this.saved.sessionId ?? randomUUID();
 		const model = this.config().get<string>('model', '') || vscode.workspace.getConfiguration('mentor.ai').get<string>('model', '') || 'sonnet';
 		const args = [
 			'-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages',
 			'--model', model,
-			// Project settings and CLAUDE.md apply; the person's own hooks and plugins don't change how Ask behaves
-			'--setting-sources', 'project,local',
+			// No settings files, hooks or MCP servers: nothing can run a command. CLAUDE.md still guides it.
+			'--setting-sources', '', '--settings', '{"disableAllHooks":true}', '--strict-mcp-config',
 			'--append-system-prompt', systemPrompt({ mode: this.saved.mode, level: this.level(), askFirst: this.askFirst() }),
 			...(first ? ['--session-id', sessionId] : ['--resume', sessionId]),
 			...toolFlags(write),
@@ -270,11 +286,13 @@ export class AskPanel implements vscode.WebviewViewProvider {
 				this.saved.sessionId = event.sessionId;
 			} else if (event.kind === 'text') {
 				answer.text += event.text;
-			} else if (event.kind === 'tool') {
-				answer.steps!.push(toolLabel(event.name, event.input, root));
-				const file = editedFile(event.name, event.input);
-				if (file) {
-					edited.add(path.resolve(root, file));
+			} else if (event.kind === 'tools') {
+				for (const tool of event.tools) {
+					answer.steps!.push(toolLabel(tool.name, tool.input, root));
+					const file = editedFile(tool.name, tool.input);
+					if (file) {
+						edited.add(path.resolve(root, file));
+					}
 				}
 			} else if (event.kind === 'done') {
 				done = event;
@@ -319,6 +337,13 @@ export class AskPanel implements vscode.WebviewViewProvider {
 		this.child = undefined;
 		if (edited.size) {
 			answer.files = [...edited].map(f => path.relative(root, f));
+			// The approval covered the plan it was shown; say so when Claude touched a file the plan never named
+			const plan = [...this.saved.messages].reverse().find(m => m.role === 'assistant' && m !== answer && checkpointOf(m.text) === 'implementation')?.text ?? '';
+			const unplanned = answer.files.filter(f => !plan.includes(path.basename(f)));
+			if (write && unplanned.length) {
+				answer.steps!.push(`Not in the approved plan: ${unplanned.join(', ')}`);
+				void vscode.window.showWarningMessage(`Mentor: Claude also changed ${unplanned.join(', ')}, which the approved plan didn't name. Check it in Source Control.`);
+			}
 			this.onEdited([...edited]);
 		}
 		this.pointers = codePointers(answer.text);

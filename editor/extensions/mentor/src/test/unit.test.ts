@@ -304,7 +304,7 @@ test('Ask reads Claude Code\'s stream, its pointers into the code and its checkp
 		'{"type":"system","subtype":"init","session_id":"s1"}',
 		'{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"See "}}}',
 		'{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"thinking_delta","thinking":""}}}',
-		'{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Read","input":{"file_path":"/p/src/cart.py"}}]}}',
+		'{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Read","input":{"file_path":"/p/src/cart.py"}},{"type":"tool_use","name":"Edit","input":{"file_path":"/p/a.py"}}]}}',
 		'{"type":"result","subtype":"success","is_error":false,"result":"See [[src/cart.py:6]]","session_id":"s1","permission_denials":[{"tool_name":"Bash"}]}',
 		'not json',
 	];
@@ -325,7 +325,7 @@ test('Ask reads Claude Code\'s stream, its pointers into the code and its checkp
 			{ kind: 'session', sessionId: 's1' },
 			{ kind: 'text', text: 'See ' },
 			undefined,
-			{ kind: 'tool', name: 'Read', input: { file_path: '/p/src/cart.py' } },
+			{ kind: 'tools', tools: [{ name: 'Read', input: { file_path: '/p/src/cart.py' } }, { name: 'Edit', input: { file_path: '/p/a.py' } }] },
 			{ kind: 'done', sessionId: 's1', isError: false, result: 'See [[src/cart.py:6]]', denied: ['Bash'] },
 			undefined,
 		],

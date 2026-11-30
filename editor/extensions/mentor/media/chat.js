@@ -149,7 +149,7 @@
 		if (kind === 'implementation') {
 			return el('div', { class: 'card' },
 				el('div', { class: 'card-title' }, 'Implementation checkpoint'),
-				el('p', { class: 'muted' }, 'Nothing is written yet. Approve to let Claude make exactly these changes.'),
+				el('p', { class: 'muted' }, 'Nothing is written yet. Approve to let Claude write the changes above. Files it changes are listed afterwards.'),
 				el('div', { class: 'row' },
 					el('button', { class: 'primary', onclick: act('approve') }, 'Approve and Write'),
 					el('button', { onclick: discuss }, 'Discuss'),
@@ -204,7 +204,11 @@
 
 	window.addEventListener('message', e => {
 		if (e.data.type === 'state') { state = e.data; render(state); }
-		else if (e.data.type === 'focusInput') { const box = document.querySelector('textarea'); if (box) { box.focus(); } }
+		else if (e.data.type === 'focusInput') {
+			const box = document.querySelector('textarea');
+			if (e.data.text && !draft.trim()) { draft = e.data.text; vscode.setState({ draft }); if (box) { box.value = draft; } }
+			if (box) { box.focus(); box.setSelectionRange(box.value.length, box.value.length); }
+		}
 	});
 	send('ready');
 }());

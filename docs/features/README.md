@@ -21,3 +21,4 @@ One file per feature, added in the same commit as the feature. Each file has thr
 | Failing tests | [failures.md](failures.md) |
 | Where a value came from; lines never run | [value-origin.md](value-origin.md) |
 | Getting started | [getting-started.md](getting-started.md) |
+| Ask: chat and Build mode | [ask.md](ask.md) |

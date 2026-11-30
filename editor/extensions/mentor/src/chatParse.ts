@@ -13,7 +13,7 @@ export type Checkpoint = 'build' | 'design' | 'implementation';
 export type StreamEvent =
 	| { kind: 'session'; sessionId: string }
 	| { kind: 'text'; text: string }
-	| { kind: 'tool'; name: string; input: Record<string, unknown> }
+	| { kind: 'tools'; tools: { name: string; input: Record<string, unknown> }[] }
 	| { kind: 'done'; sessionId?: string; isError: boolean; result: string; denied: string[] };
 
 export function parseStreamLine(line: string): StreamEvent | undefined {
@@ -31,8 +31,8 @@ export function parseStreamLine(line: string): StreamEvent | undefined {
 	}
 	// Tool calls are read from the finished assistant message, where their input is complete
 	if (data?.type === 'assistant' && Array.isArray(data.message?.content)) {
-		const tool = data.message.content.find((c: any) => c?.type === 'tool_use');
-		return tool ? { kind: 'tool', name: String(tool.name), input: tool.input ?? {} } : undefined;
+		const tools = data.message.content.filter((c: any) => c?.type === 'tool_use').map((c: any) => ({ name: String(c.name), input: c.input ?? {} }));
+		return tools.length ? { kind: 'tools', tools } : undefined;
 	}
 	if (data?.type === 'result') {
 		return {
