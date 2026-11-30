@@ -307,6 +307,7 @@ export async function run(): Promise<void> {
 		await vscode.commands.executeCommand('mentor.walk.answer', 0, 'So only pens are free.');
 		await vscode.commands.executeCommand('mentor.walk.next');
 		await vscode.commands.executeCommand('mentor.walk.next'); // the second is left unanswered: skipped in the note
+		assert.ok(api.lastNote(), `no reviewer note saved: ${JSON.stringify({ product, walk: walk() ?? null })}`);
 		const note = fs.readFileSync(api.lastNote(), 'utf8');
 		product.note = note.split('\n').filter(l => /^(\*\*|>|AI's read|Answered|Sam answered|Rick)/.test(l) || /answered \d of/.test(l)).map(l => l.replace(/^.* answered/, 'X answered'));
 

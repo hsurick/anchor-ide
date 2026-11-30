@@ -14,6 +14,9 @@ check bash -c "pnpm run gulp vscode-darwin-arm64 > $OUT/build.log 2>&1"
 NAME="packaged add-on has no test projects or tools"
 check bash -c "A='$APP/Contents/Resources/app/extensions/mentor'; test -d \"\$A/sample\" && test ! -e \"\$A/test-projects\" && test ! -e \"\$A/tools\" && test ! -e \"\$A/.venv\""
 
+NAME="packaged add-on has Ask, walkthroughs and the map"
+check bash -c "A='$APP/Contents/Resources/app/extensions/mentor'; for f in out/chat.js out/walkthrough.js out/produce.js out/map.js media/chat.js media/map.js media/map.css; do test -f \"\$A/\$f\" || exit 1; done"
+
 NAME="smoke test in the packaged app"
 check bash -c "MENTOR_APP='$APP' '$E/test.sh' > $OUT/smoke.log 2>&1"
 

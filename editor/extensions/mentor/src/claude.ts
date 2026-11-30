@@ -71,7 +71,9 @@ export function runClaude(run: ClaudeRun): Promise<ClaudeResult> {
 		let child: ChildProcess;
 		try {
 			// On Windows the CLI is a .cmd script, which spawn only finds by its full name; no shell is used, so arguments stay arguments
-			child = spawn(process.platform === 'win32' ? 'claude.cmd' : 'claude', claudeArgs(run), { cwd: run.cwd, env: process.env });
+			// MENTOR_CLAUDE_COMMAND: tests point this at tools/fake-claude (a packaged app takes PATH from the login shell, so PATH can't)
+			const command = process.env.MENTOR_CLAUDE_COMMAND || (process.platform === 'win32' ? 'claude.cmd' : 'claude');
+			child = spawn(command, claudeArgs(run), { cwd: run.cwd, env: process.env });
 		} catch (err) {
 			resolve({ text: '', denied: [], error: `Could not start Claude Code ("claude"). Is it installed and logged in? (${err instanceof Error ? err.message : err})` });
 			return;
