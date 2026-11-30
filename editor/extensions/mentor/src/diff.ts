@@ -285,6 +285,21 @@ export interface CheckAnswer {
 	skipped?: boolean;
 	/** This question's diagram: opened before answering, moves guessed right of those tried, and moves seen without a guess. */
 	guesses?: { right: number; tried: number; seen: number; beforeAnswer: boolean };
+	/** Characters of the answer pasted or dropped into the box rather than typed, as the editor saw it. */
+	pasted?: number;
+}
+
+/** Most of an answer (at least 20 characters, and at least half of it) arrived by paste, not typing. */
+export function mostlyPasted(answer: string, pasted = 0): boolean {
+	return pasted >= 20 && pasted >= answer.length * 0.5;
+}
+
+/** How an answer got into the box, when some of it was pasted: a fact for the reviewer, not a verdict. */
+function pasteLine(a: CheckAnswer): string {
+	if (!a.pasted || a.pasted < 20) {
+		return '';
+	}
+	return ` **${mostlyPasted(a.answer, a.pasted) ? 'Mostly pasted in, not typed' : 'Partly pasted in'}** (${a.pasted} of ${a.answer.length} characters; noted by the editor, not AI).`;
 }
 
 export interface CheckRecord {
@@ -304,7 +319,7 @@ export interface CheckRecord {
 	touredBefore?: boolean;
 }
 
-const weakness = (a: CheckAnswer) => a.skipped ? 4 : a.read?.verdict === 'missed' ? 3 : a.neededTour ? 2 : a.read?.verdict === 'partly' ? 1 : 0;
+const weakness = (a: CheckAnswer) => a.skipped ? 4 : a.read?.verdict === 'missed' ? 3 : a.neededTour || mostlyPasted(a.answer, a.pasted) ? 2 : a.read?.verdict === 'partly' ? 1 : 0;
 
 /** What the person did with a question's diagram, said plainly: seeing it first can help answer. */
 function diagramLine(g: NonNullable<CheckAnswer['guesses']>): string {
@@ -319,19 +334,19 @@ function diagramLine(g: NonNullable<CheckAnswer['guesses']>): string {
 /** The Markdown a reviewer sees on the pull request: the person's own words, weak spots first. */
 export function reviewerNote(r: CheckRecord): string {
 	const answered = r.answers.filter(a => !a.skipped);
-	const well = answered.filter(a => a.read?.verdict === 'well' && !a.neededTour).length;
+	const well = answered.filter(a => a.read?.verdict === 'well' && !a.neededTour && !mostlyPasted(a.answer, a.pasted)).length;
 	const sorted = [...r.answers].sort((a, b) => weakness(b) - weakness(a));
 	const weakest = sorted[0] && weakness(sorted[0]) > 0 ? sorted[0] : undefined;
 	const quote = (s: string) => s.split('\n').map(l => `> ${l}`).join('\n');
 	const how = (a: CheckAnswer) => a.skipped ? '**Skipped**'
-		: `${a.neededTour ? '**Needed a tour, then answered.** ' : ''}${a.read ? `AI's read: **${VERDICT_LABEL[a.read.verdict]}**${a.read.why ? ` (${a.read.why})` : ''}` : 'No AI read (AI was off or failed)'}${a.guesses ? ` ${diagramLine(a.guesses)}` : ''}`;
+		: `${a.neededTour ? '**Needed a tour, then answered.** ' : ''}${a.read ? `AI's read: **${VERDICT_LABEL[a.read.verdict]}**${a.read.why ? ` (${a.read.why})` : ''}` : 'No AI read (AI was off or failed)'}${pasteLine(a)}${a.guesses ? ` ${diagramLine(a.guesses)}` : ''}`;
 	return [
 		`### Understanding check: ${r.title}`,
 		'',
 		`${r.author ? `${r.author} answered` : 'Answered'} ${answered.length} of ${r.answers.length} questions about this change in their own words${r.answers.some(a => a.read) ? `; an AI read ${well} of them as explained well without help` : ''}.`,
 		...(r.endedEarly ? ['**The check was ended before the last question.**'] : []),
 		...(r.touredBefore ? ['Before the check, the author took a walkthrough of some of these files the same day.'] : []),
-		weakest ? `**Start your review at \`${weakest.file}\` line ${weakest.line}:** ${weakest.skipped ? 'this question was skipped' : weakest.neededTour ? 'the author needed a tour to explain this part' : 'this answer was the weakest'}.` : '',
+		weakest ? `**Start your review at \`${weakest.file}\` line ${weakest.line}:** ${weakest.skipped ? 'this question was skipped' : weakest.neededTour ? 'the author needed a tour to explain this part' : mostlyPasted(weakest.answer, weakest.pasted) && weakest.read?.verdict !== 'missed' ? 'this answer was mostly pasted in' : 'this answer was the weakest'}.` : '',
 		'',
 		...sorted.flatMap((a, i) => [
 			`**${i + 1}. ${a.question}** (\`${a.file}\` line ${a.line})`,

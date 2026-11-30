@@ -99,6 +99,8 @@ The spec is the [Product doc](https://claude.ai/artifact/YUE3DJLQcc6cnq9yYa2z1K)
 | 6.27 | Draw This Call draws lists and objects as heap boxes; names sharing one point at the same box | Recorder test (shared list); unit test from a recording's shape; checked on a real recording | done |
 | 6.28 | **One chat, no modes** (Product doc): questions get answers, change requests get checkpoints; writes still only after Approve and Write | Unit test (one prompt); smoke test builds without a mode switch; real Claude routed 6 mixed requests correctly | done |
 | 6.29 | **Bug hunt** and **heap objects** reviewed by Fable twice; test windows invisible | Release check 7/7 on 95ea4740 | done |
+| 6.30 | Proof: the reviewer note says when an answer was **mostly pasted in** (measured by the editor's answer box) | Unit test; real check: a pasted answer marked, a typed one not | done |
+| 6.31 | First impression: Get Started, the Guide panel and the empty editor lead with Ask and understanding; the chat starts wider | Real app screenshots | done |
 
 ## Later
 

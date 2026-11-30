@@ -352,6 +352,7 @@ export class Producers implements vscode.Disposable {
 				question: stop.question!.text, file: stop.file, line: stop.start,
 				answer: s.states[i].answer ?? '', read: s.states[i].read,
 				neededTour: s.states[i].neededTour || undefined,
+				pasted: s.states[i].pasted,
 				skipped: s.states[i].answer === undefined || undefined,
 				guesses: (d => d && {
 					right: Object.values(d.moves).filter(m => m === 'right').length,

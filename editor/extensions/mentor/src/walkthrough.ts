@@ -6,6 +6,7 @@
 
 import * as vscode from 'vscode';
 import * as path from 'path';
+import { mostlyPasted } from './diff';
 import { logEvents } from './familiarity';
 import { MentorAi } from './mentorAi';
 import { Stop, VERDICT_LABEL, Verdict, Walkthrough, occurrences, parseRead, readAnswerPrompt, snapStops, trail } from './walk';
@@ -28,6 +29,8 @@ export interface StopState {
 	diagram?: { beforeAnswer: boolean; moves: Record<number, 'right' | 'wrong' | 'seen'> };
 	/** A tour of this part is being prepared. */
 	explaining?: boolean;
+	/** Characters of the answer that were pasted or dropped in, not typed (measured by the editor). */
+	pasted?: number;
 	/** The explanation given when they asked for that tour. */
 	extra?: Stop;
 	extraSource?: 'agent' | 'guess';
@@ -118,7 +121,7 @@ export class Walker implements vscode.Disposable {
 					seen.moves[step as number] = outcome;
 				}
 			}),
-			vscode.commands.registerCommand('mentor.walk.answer', (index: unknown, text: unknown) => typeof index === 'number' && typeof text === 'string' ? this.answer(index, text) : undefined),
+			vscode.commands.registerCommand('mentor.walk.answer', (index: unknown, text: unknown, meta: unknown) => typeof index === 'number' && typeof text === 'string' ? this.answer(index, text, Number((meta as { pasted?: unknown } | undefined)?.pasted) || 0) : undefined),
 			vscode.commands.registerCommand('mentor.walk.showMe', (index: unknown) => typeof index === 'number' ? this.showMe(index) : undefined),
 			vscode.commands.registerCommand('mentor.walk.skip', (index: unknown) => typeof index === 'number' ? this.skip(index) : undefined),
 			vscode.commands.registerCommand('mentor.walk.retry', (index: unknown) => typeof index === 'number' ? this.retry(index) : undefined),
@@ -375,7 +378,7 @@ export class Walker implements vscode.Disposable {
 		}
 	}
 
-	private async answer(index: number, text: string): Promise<void> {
+	private async answer(index: number, text: string, pasted = 0): Promise<void> {
 		const s = this.state;
 		const answer = text.trim();
 		if (!s || !answer || !s.walk.stops[index]?.question || s.states[index].answer !== undefined) {
@@ -384,6 +387,7 @@ export class Walker implements vscode.Disposable {
 		const st = s.states[index];
 		const stop = s.walk.stops[index];
 		st.answer = answer.slice(0, 2000);
+		st.pasted = Math.min(pasted, st.answer.length) || undefined;
 		st.skipped = false;
 		st.revealed = true;
 		st.reading = !this.ai.off();
@@ -429,7 +433,8 @@ export class Walker implements vscode.Disposable {
 		// Only the first answer to a question counts towards familiarity: a second try has seen "a good answer says"
 		if (!st.counted) {
 			st.counted = true;
-			logEvents(s.root, [{ file: stop.file, kind, ok: st.read ? { well: 1, partly: 0.5, missed: 0 }[st.read.verdict] : undefined }]);
+			// An answer mostly pasted in is a try, not knowledge shown: it doesn't move the map
+			logEvents(s.root, [{ file: stop.file, kind, ok: mostlyPasted(st.answer ?? '', st.pasted) ? 0 : st.read ? { well: 1, partly: 0.5, missed: 0 }[st.read.verdict] : undefined }]);
 		}
 		s.handlers.answered?.(s);
 		if (this.state === s && s.index === index) {

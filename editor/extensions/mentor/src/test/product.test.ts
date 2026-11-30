@@ -354,6 +354,21 @@ test('a planted bug is one real line change inside the function, and a fix is ch
 	});
 });
 
+test('an answer mostly pasted in is said so in the reviewer note, and is where the review starts', () => {
+	const note = reviewerNote({
+		kind: 'check', title: 'T', startedAt: '2026-12-01T00:00:00Z', files: ['a.py'], aiPaused: true,
+		answers: [
+			{ question: 'Q1', file: 'a.py', line: 1, answer: 'Because the loop needs a starting value of zero for the sum.', read: { verdict: 'well', why: '' }, pasted: 58 },
+			{ question: 'Q2', file: 'a.py', line: 5, answer: 'It stops bad input early.', read: { verdict: 'well', why: '' } },
+		],
+	});
+	assert.deepStrictEqual({
+		start: note.includes('**Start your review at `a.py` line 1:** this answer was mostly pasted in'),
+		line: note.includes('**Mostly pasted in, not typed** (58 of 60 characters; noted by the editor, not AI)'),
+		countsWell: note.includes('an AI read 1 of them as explained well'),
+	}, { start: true, line: true, countsWell: true });
+});
+
 test('Claude Code failures are said in words a person can act on', () => {
 	assert.deepStrictEqual([
 		friendlyError('There\'s an issue with the selected model (sonnet-typo-9). It may not exist or you may not have access to it. Run --model to pick a different model.'),

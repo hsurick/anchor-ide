@@ -92,6 +92,8 @@ const SVG_NS = 'http://www.w3.org/2000/svg';
 const active = new Map<ICodeEditor, DisposableStore>();
 /** What is typed in a card, by card id: it survives the visuals being drawn again. */
 const typed = new Map<string, string>();
+/** Characters pasted or dropped into a card's answer box: the reviewer note says when an answer was mostly pasted in. */
+const pasted = new Map<string, number>();
 
 /** Text with `code` and **bold** in it, as nodes. Never innerHTML: the text comes from a model. */
 function fillRich(node: HTMLElement, text: string): void {
@@ -130,7 +132,7 @@ function buildCallout(doc: Document, callout: IMentorCallout): HTMLElement {
 	return node;
 }
 
-function buildCard(doc: Document, card: IMentorCard, run: (action: IMentorAction, value?: string) => void, backToCode: () => void): { node: HTMLElement; input?: HTMLTextAreaElement } {
+function buildCard(doc: Document, card: IMentorCard, run: (action: IMentorAction, value?: string, meta?: { pasted: number }) => void, backToCode: () => void): { node: HTMLElement; input?: HTMLTextAreaElement } {
 	const node = el(doc, 'div', `mentor-card mentor-tone-${card.tone ?? 'question'}`);
 	node.setAttribute('role', 'group');
 	node.setAttribute('aria-label', `${card.label}: ${card.title}`);
@@ -148,6 +150,8 @@ function buildCard(doc: Document, card: IMentorCard, run: (action: IMentorAction
 		input.value = typed.get(card.id) ?? '';
 		const box = input;
 		box.addEventListener('input', () => typed.set(card.id, box.value));
+		box.addEventListener('paste', e => pasted.set(card.id, (pasted.get(card.id) ?? 0) + (e.clipboardData?.getData('text/plain').length ?? 0)));
+		box.addEventListener('drop', e => pasted.set(card.id, (pasted.get(card.id) ?? 0) + (e.dataTransfer?.getData('text/plain').length ?? 0)));
 		// Enter sends, Shift+Enter makes a new line, Esc goes back to the code. Typing never reaches the code,
 		// but Alt shortcuts (next and back stop), F1 and Cmd/Ctrl+P still work from here.
 		box.addEventListener('keydown', e => {
@@ -165,7 +169,8 @@ function buildCard(doc: Document, card: IMentorCard, run: (action: IMentorAction
 			if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && primary && box.value.trim()) {
 				e.preventDefault();
 				typed.delete(card.id);
-				run(primary, box.value);
+				run(primary, box.value, { pasted: pasted.get(card.id) ?? 0 });
+				pasted.delete(card.id);
 			}
 		});
 		for (const type of ['keyup', 'keypress', 'paste', 'cut', 'copy', 'mousedown', 'contextmenu']) {
@@ -186,7 +191,8 @@ function buildCard(doc: Document, card: IMentorCard, run: (action: IMentorAction
 					return;
 				}
 				typed.delete(card.id);
-				run(b, value);
+				run(b, value, input ? { pasted: pasted.get(card.id) ?? 0 } : undefined);
+				pasted.delete(card.id);
 			});
 		}
 	}
@@ -321,8 +327,8 @@ function apply(editor: ICodeEditor, visuals: IMentorVisuals, commands: ICommandS
 	const lineCount = editor.getModel().getLineCount();
 
 	const doc = container.ownerDocument;
-	const run = (action: IMentorAction, value?: string) => {
-		void commands.executeCommand(action.command, ...(action.args ?? []), ...(value !== undefined ? [value] : [])).then(undefined, () => undefined);
+	const run = (action: IMentorAction, value?: string, meta?: { pasted: number }) => {
+		void commands.executeCommand(action.command, ...(action.args ?? []), ...(value !== undefined ? [value] : []), ...(value !== undefined && meta ? [meta] : [])).then(undefined, () => undefined);
 	};
 	// One layer over the code for everything that can be clicked: callout, card, bar.
 	// In the page from the start, so everything in it can be measured; taken out again if it stays empty.
