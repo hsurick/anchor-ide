@@ -13,7 +13,7 @@ import { URI, UriComponents } from '../../../../base/common/uri.js';
 import { ICodeEditor } from '../../../../editor/browser/editorBrowser.js';
 import { ICodeEditorService } from '../../../../editor/browser/services/codeEditorService.js';
 import { EditorOption } from '../../../../editor/common/config/editorOptions.js';
-import { CommandsRegistry } from '../../../../platform/commands/common/commands.js';
+import { CommandsRegistry, ICommandService } from '../../../../platform/commands/common/commands.js';
 
 /** A small table shown between two lines of code. */
 interface IMentorBlock {
@@ -34,13 +34,197 @@ interface IMentorArrow {
 	label?: string;
 }
 
+/** A command the extension wants run when something drawn here is clicked. */
+interface IMentorAction {
+	command: string;
+	args?: unknown[];
+}
+
+/** An explanation pinned beside a line of code (or under it when there is no room beside). */
+interface IMentorCallout {
+	line: number;
+	endLine: number;
+	label: string;
+	text: string;
+}
+
+/** A card under a line: a question with a box to answer in, or a note with buttons. */
+interface IMentorCard {
+	/** Cards with the same id keep what was typed when the visuals are drawn again. */
+	id: string;
+	afterLine: number;
+	label: string;
+	title: string;
+	text?: string;
+	tone?: 'question' | 'check' | 'done';
+	input?: { placeholder: string; label: string };
+	/** Each button runs its command with its args, then what was typed. */
+	buttons?: (IMentorAction & { label: string; primary?: boolean })[];
+}
+
+/** The bar at the bottom of the editor during a walkthrough: where you are, back and next, the files visited. */
+interface IMentorBar {
+	label: string;
+	index: number;
+	total: number;
+	prev?: IMentorAction;
+	next?: IMentorAction & { label: string };
+	close: IMentorAction;
+	trail?: (Partial<IMentorAction> & { label: string; current?: boolean; visited?: boolean })[];
+}
+
+/** A chip in the top corner with a dashed line to it: "continues in auth/password.ts". */
+interface IMentorFar extends IMentorAction {
+	fromLine: number;
+	label: string;
+}
+
 interface IMentorVisuals {
 	blocks?: IMentorBlock[];
 	arrows?: IMentorArrow[];
+	callout?: IMentorCallout;
+	card?: IMentorCard;
+	bar?: IMentorBar;
+	far?: IMentorFar;
 }
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const active = new Map<ICodeEditor, DisposableStore>();
+/** What is typed in a card, by card id: it survives the visuals being drawn again. */
+const typed = new Map<string, string>();
+
+/** Text with `code` and **bold** in it, as nodes. Never innerHTML: the text comes from a model. */
+function fillRich(node: HTMLElement, text: string): void {
+	const doc = node.ownerDocument;
+	let at = 0;
+	for (const m of text.matchAll(/`([^`]+)`|\*\*([^*]+)\*\*/g)) {
+		if (m.index > at) {
+			node.appendChild(doc.createTextNode(text.slice(at, m.index)));
+		}
+		const part = doc.createElement(m[1] !== undefined ? 'code' : 'strong');
+		part.textContent = m[1] ?? m[2];
+		node.appendChild(part);
+		at = m.index + m[0].length;
+	}
+	if (at < text.length) {
+		node.appendChild(doc.createTextNode(text.slice(at)));
+	}
+}
+
+function el<K extends keyof HTMLElementTagNameMap>(doc: Document, tag: K, className: string, text?: string): HTMLElementTagNameMap[K] {
+	const node = doc.createElement(tag);
+	node.className = className;
+	if (text !== undefined) {
+		node.textContent = text;
+	}
+	return node;
+}
+
+function buildCallout(doc: Document, callout: IMentorCallout): HTMLElement {
+	const node = el(doc, 'div', 'mentor-callout');
+	node.setAttribute('role', 'note');
+	node.appendChild(el(doc, 'div', 'mentor-label', callout.label));
+	for (const para of callout.text.split(/\n{2,}/)) {
+		fillRich(node.appendChild(el(doc, 'p', '')), para.replace(/\n/g, ' '));
+	}
+	return node;
+}
+
+function buildCard(doc: Document, card: IMentorCard, run: (action: IMentorAction, value?: string) => void): { node: HTMLElement; input?: HTMLTextAreaElement } {
+	const node = el(doc, 'div', `mentor-card mentor-tone-${card.tone ?? 'question'}`);
+	node.setAttribute('role', 'group');
+	node.setAttribute('aria-label', `${card.label}: ${card.title}`);
+	node.appendChild(el(doc, 'div', 'mentor-label', card.label));
+	fillRich(node.appendChild(el(doc, 'div', 'mentor-card-title')), card.title);
+	for (const para of (card.text ?? '').split(/\n{2,}/).filter(Boolean)) {
+		fillRich(node.appendChild(el(doc, 'p', '')), para.replace(/\n/g, ' '));
+	}
+	let input: HTMLTextAreaElement | undefined;
+	if (card.input) {
+		input = el(doc, 'textarea', 'mentor-card-input');
+		input.rows = 2;
+		input.placeholder = card.input.placeholder;
+		input.setAttribute('aria-label', card.input.label);
+		input.value = typed.get(card.id) ?? '';
+		const box = input;
+		box.addEventListener('input', () => typed.set(card.id, box.value));
+		// Enter sends, Shift+Enter makes a new line; keys typed here never reach the code
+		box.addEventListener('keydown', e => {
+			e.stopPropagation();
+			const primary = card.buttons?.find(b => b.primary);
+			if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && primary && box.value.trim()) {
+				e.preventDefault();
+				typed.delete(card.id);
+				run(primary, box.value);
+			}
+		});
+		for (const type of ['keyup', 'keypress', 'paste', 'cut', 'copy', 'mousedown', 'contextmenu']) {
+			box.addEventListener(type, e => e.stopPropagation());
+		}
+		node.appendChild(box);
+	}
+	if (card.buttons?.length) {
+		const row = node.appendChild(el(doc, 'div', 'mentor-card-buttons'));
+		for (const b of card.buttons) {
+			const button = row.appendChild(el(doc, 'button', b.primary ? 'mentor-button mentor-primary' : 'mentor-button', b.label));
+			button.type = 'button';
+			button.addEventListener('click', () => {
+				const value = input?.value;
+				// A button that sends the answer needs one; the others (Show me, Skip) don't
+				if (b.primary && input && !value?.trim()) {
+					input.focus();
+					return;
+				}
+				typed.delete(card.id);
+				run(b, value);
+			});
+		}
+	}
+	return { node, input };
+}
+
+function buildBar(doc: Document, bar: IMentorBar, run: (action: IMentorAction) => void): HTMLElement {
+	const node = el(doc, 'div', 'mentor-bar');
+	node.setAttribute('role', 'toolbar');
+	node.setAttribute('aria-label', 'Walkthrough');
+	const button = (className: string, label: string, title: string, action?: IMentorAction) => {
+		const b = el(doc, 'button', className, label);
+		b.type = 'button';
+		b.title = title;
+		b.setAttribute('aria-label', title);
+		if (action) {
+			b.addEventListener('click', () => run(action));
+		} else {
+			b.disabled = true;
+		}
+		return b;
+	};
+	node.appendChild(button('mentor-button mentor-bar-prev', '\u2039', 'Previous stop (Alt+[)', bar.prev));
+	const middle = node.appendChild(el(doc, 'div', 'mentor-bar-middle'));
+	const label = middle.appendChild(el(doc, 'div', 'mentor-bar-label', bar.label));
+	label.setAttribute('aria-live', 'polite');
+	const progress = middle.appendChild(el(doc, 'div', 'mentor-bar-progress'));
+	progress.setAttribute('aria-hidden', 'true');
+	for (let i = 0; i < bar.total; i++) {
+		progress.appendChild(el(doc, 'span', i < bar.index ? 'mentor-seg mentor-seg-done' : i === bar.index ? 'mentor-seg mentor-seg-now' : 'mentor-seg'));
+	}
+	if (bar.trail && bar.trail.length > 1) {
+		const trail = node.appendChild(el(doc, 'div', 'mentor-trail'));
+		trail.setAttribute('aria-label', 'Files visited');
+		bar.trail.forEach((t, i) => {
+			if (i) {
+				trail.appendChild(el(doc, 'span', 'mentor-trail-arrow', '\u2192'));
+			}
+			const chip = button(`mentor-trail-chip${t.current ? ' mentor-trail-current' : t.visited ? '' : ' mentor-trail-ahead'}`, t.label, t.current ? `${t.label} (you are here)` : t.label, t.command ? { command: t.command, args: t.args } : undefined);
+			trail.appendChild(chip);
+		});
+	}
+	if (bar.next) {
+		node.appendChild(button('mentor-button mentor-primary mentor-bar-next', bar.next.label, `${bar.next.label} (Alt+])`, bar.next));
+	}
+	node.appendChild(button('mentor-button mentor-bar-close', '\u00d7', 'End the walkthrough (Esc)', bar.close));
+	return node;
+}
 
 function clear(editor: ICodeEditor): void {
 	active.get(editor)?.dispose();
@@ -113,7 +297,9 @@ function blockHeight(block: IMentorBlock, lineHeight: number): number {
 
 let nextArrowId = 0;
 
-function apply(editor: ICodeEditor, visuals: IMentorVisuals): number {
+function apply(editor: ICodeEditor, visuals: IMentorVisuals, commands: ICommandService): number {
+	// Focus moves back into a card's box after a redraw only if it was there before
+	const hadFocus = !!editor.getDomNode()?.querySelector('.mentor-card-input:focus');
 	clear(editor);
 	const container = editor.getDomNode();
 	if (!container || !editor.hasModel()) {
@@ -123,6 +309,75 @@ function apply(editor: ICodeEditor, visuals: IMentorVisuals): number {
 	active.set(editor, store);
 	const lineHeight = editor.getOption(EditorOption.lineHeight);
 	const lineCount = editor.getModel().getLineCount();
+
+	const doc = container.ownerDocument;
+	const run = (action: IMentorAction, value?: string) => {
+		void commands.executeCommand(action.command, ...(action.args ?? []), ...(value !== undefined ? [value] : [])).then(undefined, () => undefined);
+	};
+	// One layer over the code for everything that can be clicked: callout, card, bar
+	const layer = el(doc, 'div', 'mentor-layer');
+	let extras = 0;
+	const info = editor.getLayoutInfo();
+	const rightEdge = info.width - info.minimap.minimapWidth - info.verticalScrollbarWidth;
+	const clampLine = (line: number) => Math.min(Math.max(1, line), lineCount);
+
+	// Things placed under a line: each gets a view zone of its own height, and follows it as the code scrolls
+	const placed: { node: HTMLElement; afterLine: number }[] = [];
+	let calloutBeside: { node: HTMLElement; line: number } | undefined;
+	if (visuals.callout) {
+		const c = visuals.callout;
+		const node = buildCallout(doc, c);
+		const model = editor.getModel();
+		let lineEnd = 0;
+		for (let l = clampLine(c.line); l <= clampLine(c.endLine); l++) {
+			lineEnd = Math.max(lineEnd, editor.getOffsetForColumn(l, model.getLineMaxColumn(l)));
+		}
+		const left = info.contentLeft + lineEnd + 28;
+		const room = rightEdge - left - 16;
+		if (room >= 280) {
+			node.style.left = `${left}px`;
+			node.style.width = `${Math.min(400, room)}px`;
+			node.classList.add('mentor-callout-beside');
+			calloutBeside = { node, line: clampLine(c.line) };
+			layer.appendChild(node);
+		} else {
+			placed.push({ node, afterLine: clampLine(c.endLine) });
+		}
+		extras++;
+	}
+	let cardInput: HTMLTextAreaElement | undefined;
+	if (visuals.card) {
+		const built = buildCard(doc, visuals.card, run);
+		cardInput = built.input;
+		placed.push({ node: built.node, afterLine: clampLine(visuals.card.afterLine) });
+		extras++;
+	}
+	for (const p of placed) {
+		const indent = Math.min(indentLeft(editor, p.afterLine), 160);
+		p.node.style.left = `${info.contentLeft + indent}px`;
+		p.node.style.width = `${Math.max(240, Math.min(640, rightEdge - info.contentLeft - indent - 24))}px`;
+		p.node.classList.add('mentor-placed');
+		layer.appendChild(p.node);
+	}
+	if (visuals.bar) {
+		const bar = buildBar(doc, visuals.bar, run);
+		bar.style.left = '0';
+		bar.style.right = `${info.width - rightEdge}px`;
+		bar.style.bottom = `${info.horizontalScrollbarHeight}px`;
+		layer.appendChild(bar);
+		extras++;
+	}
+	if (layer.childElementCount) {
+		container.appendChild(layer);
+		store.add({ dispose: () => layer.remove() });
+		// The wheel over a card scrolls the code, as it would anywhere else in the editor
+		layer.addEventListener('wheel', e => {
+			const target = e.target as HTMLElement;
+			if (!(target instanceof doc.defaultView!.HTMLTextAreaElement && target.scrollHeight > target.clientHeight)) {
+				editor.setScrollTop(editor.getScrollTop() + e.deltaY);
+			}
+		}, { passive: true });
+	}
 
 	// Blocks between lines (view zones)
 	const zoneIds: string[] = [];
@@ -134,14 +389,34 @@ function apply(editor: ICodeEditor, visuals: IMentorVisuals): number {
 				domNode: buildBlock(editor, block),
 			}));
 		}
+		for (const p of placed) {
+			// Measured now that it is in the page at its real width
+			zoneIds.push(accessor.addZone({
+				afterLineNumber: p.afterLine,
+				heightInPx: p.node.offsetHeight + 12,
+				domNode: doc.createElement('div'),
+				onDomNodeTop: top => p.node.style.top = `${top + 6}px`,
+			}));
+		}
 	});
 	store.add({ dispose: () => editor.changeViewZones(accessor => zoneIds.forEach(id => accessor.removeZone(id))) });
+	if (calloutBeside) {
+		const beside = calloutBeside;
+		const place = () => beside.node.style.top = `${editor.getTopForLineNumber(beside.line) - editor.getScrollTop()}px`;
+		place();
+		store.add(editor.onDidScrollChange(place));
+		store.add(editor.onDidChangeViewZones(place));
+	}
+	if (cardInput && hadFocus) {
+		cardInput.focus();
+		cardInput.setSelectionRange(cardInput.value.length, cardInput.value.length);
+	}
 
 	// Arrows: one SVG laid over the editor, redrawn whenever the code moves
 	let arrowsDrawn = 0;
 	const arrows = (visuals.arrows ?? []).filter(a => a.fromLine >= 1 && a.toLine >= 1 && a.fromLine <= lineCount && a.toLine <= lineCount && a.fromLine !== a.toLine);
-	if (arrows.length) {
-		const doc = container.ownerDocument;
+	const far = visuals.far && visuals.far.fromLine >= 1 && visuals.far.fromLine <= lineCount ? visuals.far : undefined;
+	if (arrows.length || far) {
 		const svg = doc.createElementNS(SVG_NS, 'svg');
 		svg.setAttribute('class', 'mentor-arrows');
 		svg.setAttribute('aria-hidden', 'true'); // the Mentor panel lists the calls in progress as text
@@ -169,8 +444,24 @@ function apply(editor: ICodeEditor, visuals: IMentorVisuals): number {
 			}
 			return { arrow, path, label };
 		});
+		// "Continues in another file": a chip in the top corner, with a dashed line from the call to it
+		let farPath: SVGPathElement | undefined;
+		let farChip: HTMLButtonElement | undefined;
+		if (far) {
+			farPath = doc.createElementNS(SVG_NS, 'path');
+			farPath.setAttribute('class', 'mentor-arrow-line');
+			farPath.setAttribute('marker-end', `url(#${markerId})`);
+			svg.appendChild(farPath);
+			farChip = el(doc, 'button', 'mentor-far-chip', far.label);
+			farChip.type = 'button';
+			farChip.style.right = `${info.width - rightEdge + 16}px`;
+			farChip.addEventListener('click', () => run(far));
+			const chipLayer = layer.isConnected ? layer : container.appendChild(el(doc, 'div', 'mentor-layer'));
+			chipLayer.appendChild(farChip);
+			store.add({ dispose: () => { farChip?.remove(); if (chipLayer !== layer) { chipLayer.remove(); } } });
+		}
 		container.appendChild(svg);
-		arrowsDrawn = drawn.length;
+		arrowsDrawn = drawn.length + (far ? 1 : 0);
 		store.add({ dispose: () => svg.remove() });
 
 		const render = () => {
@@ -195,6 +486,16 @@ function apply(editor: ICodeEditor, visuals: IMentorVisuals): number {
 					label.setAttribute('y', String((from.y + to.y) / 2));
 				}
 			}
+			if (far && farPath && farChip) {
+				const model = editor.getModel();
+				const from = {
+					x: contentLeft + editor.getOffsetForColumn(far.fromLine, model.getLineMaxColumn(far.fromLine)) - scrollLeft + 8,
+					y: editor.getTopForLineNumber(far.fromLine) - scrollTop + lineHeight / 2,
+				};
+				const to = { x: farChip.offsetLeft - 4, y: farChip.offsetTop + farChip.offsetHeight / 2 };
+				// Rises straight away, so it clears a callout sitting beside the line
+				farPath.setAttribute('d', `M${from.x},${from.y} C${from.x + 14},${Math.min(from.y, to.y) - 4} ${to.x - 90},${to.y} ${to.x},${to.y}`);
+			}
 		};
 		render();
 		store.add(editor.onDidScrollChange(render));
@@ -205,16 +506,17 @@ function apply(editor: ICodeEditor, visuals: IMentorVisuals): number {
 
 	store.add(editor.onDidChangeModel(() => clear(editor)));
 	store.add(editor.onDidDispose(() => clear(editor)));
-	return zoneIds.length + arrowsDrawn;
+	return zoneIds.length - placed.length + arrowsDrawn + extras;
 }
 
 // Returns how many visuals were drawn, so the extension (and its tests) can tell it worked.
 CommandsRegistry.registerCommand('_mentor.setVisuals', (accessor, resource: UriComponents, visuals: IMentorVisuals): number => {
 	const target = URI.revive(resource).toString();
+	const commands = accessor.get(ICommandService);
 	let drawn = 0;
 	for (const editor of accessor.get(ICodeEditorService).listCodeEditors()) {
 		if (editor.getModel()?.uri.toString() === target) {
-			drawn += apply(editor, visuals ?? {});
+			drawn += apply(editor, visuals ?? {}, commands);
 		} else if (active.has(editor)) {
 			clear(editor); // visuals belong to the file on screen only
 		}
@@ -224,4 +526,17 @@ CommandsRegistry.registerCommand('_mentor.setVisuals', (accessor, resource: UriC
 
 CommandsRegistry.registerCommand('_mentor.clearVisuals', () => {
 	[...active.keys()].forEach(clear);
+	typed.clear();
+});
+
+// Puts the cursor in the card's answer box, for the keyboard
+CommandsRegistry.registerCommand('_mentor.focusCard', (): boolean => {
+	for (const editor of active.keys()) {
+		const input = editor.getDomNode()?.querySelector<HTMLTextAreaElement>('.mentor-card-input');
+		if (input) {
+			input.focus();
+			return true;
+		}
+	}
+	return false;
 });

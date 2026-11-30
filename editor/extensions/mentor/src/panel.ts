@@ -15,7 +15,7 @@ export class MentorPanel implements vscode.WebviewViewProvider {
 	private view?: vscode.WebviewView;
 	private state: PanelState = {};
 
-	constructor(private readonly extensionUri: vscode.Uri, private readonly onGoTo: (index: number) => void) { }
+	constructor(private readonly extensionUri: vscode.Uri, private readonly onGoTo: (index: number) => void, private readonly walk: () => unknown = () => undefined) { }
 
 	resolveWebviewView(view: vscode.WebviewView): void {
 		this.view = view;
@@ -47,15 +47,19 @@ export class MentorPanel implements vscode.WebviewViewProvider {
 	}
 
 	/** Brings the panel into view without taking focus from the code. */
-	reveal(): void {
+	async reveal(): Promise<void> {
+		if (this.view?.visible) {
+			return;
+		}
 		if (this.view) {
 			this.view.show(true);
 		} else {
-			void vscode.commands.executeCommand(`${MentorPanel.viewId}.focus`).then(() => vscode.commands.executeCommand('workbench.action.focusActiveEditorGroup'));
+			await vscode.commands.executeCommand(`${MentorPanel.viewId}.focus`).then(() => vscode.commands.executeCommand('workbench.action.focusActiveEditorGroup'), () => undefined);
 		}
 	}
 
 	private post(): void {
-		void this.view?.webview.postMessage(this.state);
+		// A walkthrough in progress takes the panel over
+		void this.view?.webview.postMessage({ ...this.state, walk: this.walk() });
 	}
 }

@@ -11,6 +11,10 @@ import { EXCLUDE, setupAgentHook, testsFor, watchAgentEdits } from './agent';
 import { copySummary, postSummary } from './share';
 import { continuePractice, openSample, setupPython } from './setup';
 import { AskPanel } from './chat';
+import { FamiliarityMap } from './map';
+import { MentorAi } from './mentorAi';
+import { Producers } from './produce';
+import { Walker } from './walkthrough';
 import { Provider, ask as askAi } from './ai';
 import { explainPrompt, failurePrompt, givesAway, numberedSource, parseTour, tourPrompt } from './prompts';
 import { historyMarkdown, loadRecords, newRecord, saveRecord, SessionRecord, totals } from './record';
@@ -66,9 +70,35 @@ export function activate(context: vscode.ExtensionContext) {
 	let lastAgentEdits: string[] = [];
 	const output = vscode.window.createOutputChannel('Code Mentor');
 	context.subscriptions.push(output);
-	const panel = new MentorPanel(context.extensionUri, index => void goTo(index));
-	// Ask is locked while predictions wait; files it changes in Build mode get the same replay offer as Claude Code's
-	const askPanel = new AskPanel(context, () => !!session && unanswered(session), files => void offerAfterAgentEdit(files));
+	const panel = new MentorPanel(context.extensionUri, index => void goTo(index), () => walker.panelState());
+	const mentorAi = new MentorAi(context);
+	// A walkthrough and a replay share the editor's drawing layer: starting one ends the other
+	const walker = new Walker(mentorAi, async () => {
+		if (session) {
+			await stop();
+		}
+	}, () => {
+		updatePanel();
+		askPanel.refresh();
+		familiarity.refresh();
+		// A new walkthrough brings the Mentor panel up once, then hands the keyboard back to its answer box
+		const now = walker.current();
+		if (now && now.id !== shownWalk) {
+			shownWalk = now.id;
+			void panel.reveal().then(() => walker.panelState()?.waiting ? vscode.commands.executeCommand('mentor.walk.focusAnswer') : undefined);
+		}
+	});
+	let shownWalk = 0;
+	const familiarity = new FamiliarityMap(context, () => mentorAi.root(), () => askPanel.refresh());
+	const producers = new Producers(mentorAi, walker);
+	// Ask is paused while predictions or an understanding check wait; files it changes in Build mode get a change tour and the replay offer
+	const askPanel = new AskPanel(context, mentorAi, {
+		locked: () => walker.checking() ? 'check' : session && unanswered(session) ? 'predict' : undefined,
+		onEdited: files => void offerAfterAgentEdit(files),
+		familiarityOf: (root, file) => familiarity.familiarityOf(root, file),
+		startWalkthrough: (root, walk) => producers.startChecked(root, walk),
+	});
+	context.subscriptions.push(walker, familiarity, producers);
 	let panelState: PanelState = {};
 
 	const updatePanel = () => {
@@ -326,6 +356,7 @@ export function activate(context: vscode.ExtensionContext) {
 				file: path.relative(root, a.question.file).split(path.sep).join('/'), line: a.question.line, variable: a.question.variable,
 				predicted: a.predicted, actual: a.question.actual, correct: a.correct, skipped: a.skipped,
 			})));
+			familiarity.refresh(); // a prediction answered moves the map's colors
 		} catch (err) {
 			void vscode.window.showErrorMessage(`Mentor: could not save your answers to ${s.saved.file}: ${err instanceof Error ? err.message : err}`);
 		}
@@ -396,6 +427,7 @@ export function activate(context: vscode.ExtensionContext) {
 	const start = async (uri: vscode.Uri, selector: string, replayOnly = false) => {
 		const token = ++starting;
 		await stop();
+		await walker.stop();
 		const recording = await recordTest(context, uri, selector);
 		if (!recording || token !== starting) {
 			return;
@@ -855,6 +887,10 @@ export function activate(context: vscode.ExtensionContext) {
 
 	// For tests: a read-only view of what the add-on is doing
 	return {
+		walk: () => walker.panelState() && { ...walker.panelState()!, drawn: walker.drawn },
+		ask: () => askPanel.state(),
+		sendToAsk: (text: string, write?: boolean) => askPanel.send(text, write),
+		map: (root: string) => familiarity.data(root),
 		lastAgentEdits: () => lastAgentEdits,
 		panel: () => panelState,
 		state: () => session && {

@@ -28,7 +28,8 @@ try:
             if "*" not in rules and "agent-edits.jsonl" not in rules:
                 with open(ignore, "a") as f:
                     f.write("\nagent-edits.jsonl\n")
-        line = {"file": os.path.abspath(os.path.join(project, edited)), "tool": event.get("tool_name", ""), "time": time.time()}
+        # The session id lets the editor ask that session why it made the change, instead of guessing
+        line = {"file": os.path.abspath(os.path.join(project, edited)), "tool": event.get("tool_name", ""), "time": time.time(), "session": str(event.get("session_id") or "")}
         with open(os.path.join(folder, "agent-edits.jsonl"), "a") as f:
             f.write(json.dumps(line) + "\n")
 except Exception:

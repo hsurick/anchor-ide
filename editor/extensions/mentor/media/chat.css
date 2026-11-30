@@ -67,3 +67,13 @@ details.steps ul { margin: 2px 0; padding-left: 18px; }
 .composer textarea { width: 100%; box-sizing: border-box; resize: vertical; min-height: 54px; font-family: inherit; font-size: inherit; color: var(--vscode-input-foreground); background: var(--vscode-input-background); border: 1px solid var(--vscode-input-border, var(--vscode-widget-border, transparent)); border-radius: 6px; padding: 6px 8px; margin-bottom: 6px; }
 .composer textarea:focus { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
 .lock { margin: 0 0 6px; padding: 6px 8px; font-size: 12px; border-left: 3px solid var(--vscode-editorWarning-foreground); background: var(--vscode-textBlockQuote-background); }
+button.chip.fam { cursor: pointer; }
+button.chip.fam0 { color: var(--vscode-charts-red); background: color-mix(in srgb, var(--vscode-charts-red) 16%, transparent); }
+button.chip.fam1 { color: var(--vscode-charts-orange); background: color-mix(in srgb, var(--vscode-charts-orange) 16%, transparent); }
+button.chip.fam2 { color: var(--vscode-charts-yellow); background: color-mix(in srgb, var(--vscode-charts-yellow) 16%, transparent); }
+button.chip.fam3 { color: var(--vscode-charts-green); background: color-mix(in srgb, var(--vscode-charts-green) 16%, transparent); }
+.walk-card { border: 1px solid var(--vscode-editorWarning-foreground); border-radius: 8px; padding: 10px 12px; margin-top: 8px; }
+.walk-title { font-weight: 600; }
+.walk-card button { margin-top: 8px; }
+button.tour { margin-top: 8px; border: 1px solid var(--vscode-testing-iconPassed); background: none; color: var(--vscode-testing-iconPassed); }
+button.tour:hover { background: color-mix(in srgb, var(--vscode-testing-iconPassed) 14%, transparent); }

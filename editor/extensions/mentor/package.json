@@ -144,6 +144,84 @@
         "command": "mentor.ask.open",
         "title": "Open Ask",
         "category": "Mentor"
+      },
+      {
+        "command": "mentor.walkthrough",
+        "title": "Walk Me Through…",
+        "category": "Mentor",
+        "icon": "$(compass)"
+      },
+      {
+        "command": "mentor.trace",
+        "title": "Trace This",
+        "category": "Mentor"
+      },
+      {
+        "command": "mentor.changeTour",
+        "title": "Tour My Changes",
+        "category": "Mentor",
+        "icon": "$(git-compare)"
+      },
+      {
+        "command": "mentor.whyChange",
+        "title": "Why Was This Changed?",
+        "category": "Mentor"
+      },
+      {
+        "command": "mentor.check",
+        "title": "Check My Understanding Before a Pull Request",
+        "category": "Mentor",
+        "icon": "$(verified)"
+      },
+      {
+        "command": "mentor.check.copy",
+        "title": "Copy the Reviewer Note",
+        "category": "Mentor"
+      },
+      {
+        "command": "mentor.check.post",
+        "title": "Post the Reviewer Note to the Pull Request",
+        "category": "Mentor"
+      },
+      {
+        "command": "mentor.exercise",
+        "title": "Write This Function Yourself",
+        "category": "Mentor"
+      },
+      {
+        "command": "mentor.exercise.compare",
+        "title": "Compare with the Original",
+        "category": "Mentor"
+      },
+      {
+        "command": "mentor.map",
+        "title": "Open the Familiarity Map",
+        "category": "Mentor",
+        "icon": "$(type-hierarchy)"
+      },
+      {
+        "command": "mentor.walk.next",
+        "title": "Next Stop",
+        "category": "Mentor",
+        "enablement": "mentor.walking"
+      },
+      {
+        "command": "mentor.walk.prev",
+        "title": "Previous Stop",
+        "category": "Mentor",
+        "enablement": "mentor.walking"
+      },
+      {
+        "command": "mentor.walk.stop",
+        "title": "End the Walkthrough",
+        "category": "Mentor",
+        "enablement": "mentor.walking"
+      },
+      {
+        "command": "mentor.walk.focusAnswer",
+        "title": "Go to the Answer Box",
+        "category": "Mentor",
+        "enablement": "mentor.walking"
       }
     ],
     "menus": {
@@ -206,8 +284,43 @@
           "command": "mentor.toggleUnrun",
           "when": "mentor.replaying",
           "group": "mentor@2"
+        },
+        {
+          "command": "mentor.trace",
+          "when": "editorTextFocus && resourceScheme == file",
+          "group": "mentor@2"
+        },
+        {
+          "command": "mentor.whyChange",
+          "when": "editorTextFocus && resourceScheme == file",
+          "group": "mentor@3"
+        },
+        {
+          "command": "mentor.exercise",
+          "when": "editorTextFocus && resourceScheme == file",
+          "group": "mentor@4"
         }
-      ]
+      ],
+      "scm/title": [
+        {
+          "command": "mentor.changeTour",
+          "when": "scmProvider == git",
+          "group": "navigation@90"
+        }
+      ],
+      "view/title": [
+        {
+          "command": "mentor.map",
+          "when": "view == mentor.panel",
+          "group": "navigation@1"
+        },
+        {
+          "command": "mentor.walkthrough",
+          "when": "view == mentor.panel",
+          "group": "navigation@2"
+        }
+      ],
+      "commandPalette": []
     },
     "keybindings": [
       {
@@ -239,6 +352,26 @@
         "command": "mentor.askAbout",
         "key": "ctrl+l",
         "mac": "cmd+l"
+      },
+      {
+        "command": "mentor.walk.next",
+        "key": "alt+]",
+        "when": "mentor.walking"
+      },
+      {
+        "command": "mentor.walk.prev",
+        "key": "alt+[",
+        "when": "mentor.walking"
+      },
+      {
+        "command": "mentor.walk.stop",
+        "key": "escape",
+        "when": "mentor.walking && editorTextFocus && !suggestWidgetVisible && !findWidgetVisible && !editorHoverVisible && !parameterHintsVisible && !inlineSuggestionVisible && !renameInputVisible && !editorHasMultipleSelections && !notificationToastsVisible"
+      },
+      {
+        "command": "mentor.walk.focusAnswer",
+        "key": "alt+a",
+        "when": "mentor.walking"
       }
     ],
     "configuration": {
@@ -311,6 +444,16 @@
           "type": "string",
           "default": "",
           "description": "Claude model for Ask. Empty: mentor.ai.model, then sonnet."
+        },
+        "mentor.whyHover": {
+          "type": "boolean",
+          "default": true,
+          "description": "Hovering over lines that changed recently offers \"Why was this changed?\"."
+        },
+        "mentor.map.explorerColors": {
+          "type": "boolean",
+          "default": true,
+          "description": "Mark files in the Explorer with how well you know them (only files you have earned a color on)."
         }
       }
     },
@@ -338,7 +481,7 @@
         {
           "type": "webview",
           "id": "mentor.panel",
-          "name": "Replay"
+          "name": "Guide"
         }
       ],
       "mentorAsk": [

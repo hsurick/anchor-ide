@@ -1,0 +1,19 @@
+[
+ ["wait", 7000],
+ ["key", "p", "KeyP", 80, 4], ["wait", 800], ["type", "routes/auth.ts"], ["wait", 900], ["key", "Enter", "Enter", 13], ["wait", 2000],
+ ["palette", "Mentor: Walk Me Through"], ["wait", 1500],
+ ["key", "a", "KeyA", 65, 4], ["type", "How login works"], ["key", "Enter", "Enter", 13],
+ ["waitFor", "!!document.querySelector('.mentor-bar')", 150000, "tour started"],
+ ["wait", 1500], ["shot", "/tmp/cmui/shots/tour-1.png"],
+ ["log", "document.querySelector('.mentor-bar-label')?.textContent", "bar"],
+ ["log", "document.querySelector('.mentor-callout')?.innerText", "callout"],
+ ["clickText", ".mentor-bar-next", "Next"], ["wait", 2500], ["shot", "/tmp/cmui/shots/tour-2.png"],
+ ["log", "document.querySelector('.mentor-bar-label')?.textContent", "bar"],
+ ["log", "[...document.querySelectorAll('.mentor-trail-chip')].map(c => c.textContent + (c.className.includes('current') ? '*' : '')).join(' > ')", "trail"],
+ ["log", "document.querySelector('.mentor-card')?.innerText ?? document.querySelector('.mentor-callout')?.innerText", "card or callout"],
+ ["clickText", ".mentor-bar-next", "Next"], ["wait", 2500], ["shot", "/tmp/cmui/shots/tour-3.png"],
+ ["log", "document.querySelector('.mentor-bar-label')?.textContent", "bar"],
+ ["log", "document.querySelector('.mentor-card')?.innerText ?? document.querySelector('.mentor-callout')?.innerText", "card or callout"],
+ ["clickText", ".mentor-bar-next", "Next"], ["wait", 2500], ["shot", "/tmp/cmui/shots/tour-4.png"],
+ ["log", "document.querySelector('.mentor-card')?.innerText ?? document.querySelector('.mentor-callout')?.innerText", "card or callout"]
+]

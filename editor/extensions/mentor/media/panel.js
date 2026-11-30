@@ -23,6 +23,12 @@
 			el('p', { text: 'Replay a test to see what your code really does, line by line, and predict values before they are revealed.' }),
 			el('p', { class: 'muted', text: 'Open a test file and click "Replay with Mentor" above a test, or:' }),
 			el('div', { class: 'controls' }, button('Replay Test at Cursor', 'mentor.record', undefined, true), button('Tests for This File', 'mentor.sessionForFile')),
+			...section('Understand the code', el('div', { class: 'controls' },
+				button('Walk Me Through…', 'mentor.walkthrough', 'A guided walkthrough of the code, one stop at a time'),
+				button('Tour My Changes', 'mentor.changeTour', 'Your uncommitted changes (or the last commit), sorted by intent, with the reasoning for each'),
+				button('Open the Map', 'mentor.map', 'The codebase as a map, colored by how well you know it'))),
+			...section('Before a pull request', el('div', { class: 'controls' },
+				button('Check My Understanding', 'mentor.check', '3 to 5 questions about your own change, and a note for your reviewer'))),
 			...(data && data.summary ? section('Your sessions in this folder', el('div', {},
 				el('div', { text: data.summary }),
 				el('div', { class: 'recent stack' }, ...data.recent.map(r => el('button', {
@@ -84,7 +90,58 @@
 		return svg;
 	}
 
+	// A walkthrough: its stops, where you are, and the reasoning card for the stop on screen
+	function walk(w) {
+		const check = w.kind === 'check';
+		const kind = { tour: 'Walkthrough', change: 'Change tour', trace: 'Trace', check: 'Understanding check' }[w.kind];
+		const parts = [
+			el('div', { class: 'position', text: w.title }),
+			el('div', { class: 'muted', role: 'status', text: `${kind} · ${check ? 'question' : 'stop'} ${w.index + 1} of ${w.stops.length}` }),
+			el('div', { class: 'controls' },
+				button('◀', 'mentor.walk.prev', 'Previous stop (Alt+[)'),
+				button(w.last ? (check ? 'Finish Check' : 'Finish') : 'Next ▶', 'mentor.walk.next', 'Next stop (Alt+])', true),
+				button('End', 'mentor.walk.stop', 'End the walkthrough (Esc)')),
+		];
+		if (w.waiting) {
+			parts.push(el('div', { class: 'question' },
+				el('div', { class: 'q', text: check ? 'Answer in your own words, in the box under the code.' : 'A question is waiting under the code.' }),
+				el('div', { class: 'controls' }, button('Go to the Answer Box', 'mentor.walk.focusAnswer', 'Put the cursor in the answer box', true))));
+		}
+		if (w.text && !w.reasoning) {
+			parts.push(...section('This stop', el('div', { class: 'narration', text: w.text })));
+		}
+		if (w.reasoning) {
+			const r = w.reasoning;
+			parts.push(el('div', { class: 'card' },
+				el('div', { class: 'card-head' }, el('span', { class: 'card-name', text: 'Reasoning card' }),
+					el('span', { class: w.source === 'agent' ? 'badge agent' : 'badge guess', title: w.source === 'agent' ? 'Asked of the Claude Code session that wrote this change' : 'Nobody recorded why this change was made: this is an AI reading the code', text: w.source === 'agent' ? 'From the agent\'s reasoning' : 'AI\'s best guess' })),
+				el('h2', { text: 'Why' }), el('div', { text: r.why }),
+				...(r.options ? [el('h2', { text: 'Options considered' }), ...r.options.map(o => el('div', { class: o.chosen ? 'option chosen' : 'option' }, el('span', { text: o.name }), el('span', { class: 'muted', text: o.chosen ? ' · chosen' : o.note ? ` · ${o.note}` : '' })))] : []),
+				...(r.practice ? [el('h2', { text: 'Good practice' }), el('div', { text: r.practice })] : []),
+				...(r.needed ? [el('h2', { text: 'Was it needed?' }), el('div', { text: r.needed })] : [])));
+		}
+		const list = el('div', { class: 'stack stops' });
+		let group;
+		w.stops.forEach((stop, i) => {
+			if (stop.groupTitle && stop.group !== group) {
+				group = stop.group;
+				list.appendChild(el('div', { class: 'group', text: `${stop.group + 1}. ${stop.groupTitle}` }));
+			}
+			const mark = stop.skipped ? '–' : stop.verdict === 'well' ? '✓' : stop.verdict ? '~' : stop.answered ? '✓' : stop.visited ? '·' : ' ';
+			const state = stop.skipped ? 'skipped' : stop.verdict === 'well' ? 'explained well' : stop.verdict === 'partly' ? 'partly explained' : stop.verdict === 'missed' ? 'missed the point' : stop.answered ? 'answered' : stop.asks && !check ? 'has a question' : stop.visited ? 'visited' : 'not visited yet';
+			list.appendChild(el('button', {
+				class: 'link' + (i === w.index ? ' current' : '') + (stop.verdict === 'well' ? ' right' : stop.verdict === 'missed' ? ' wrong' : ''),
+				'aria-label': `${check ? 'Question' : 'Stop'} ${i + 1}: ${stop.title}, ${stop.where}, ${state}${i === w.index ? ', on screen now' : ''}`,
+				'aria-current': i === w.index ? 'step' : undefined,
+				onclick: () => send('command', { command: 'mentor.walk.goTo', args: [i] }),
+			}, document.createTextNode(`${mark} ${stop.groupTitle ? '' : `${i + 1}. `}${stop.groupTitle ? stop.where : stop.title} `), el('span', { class: 'muted', text: stop.groupTitle ? (stop.neededTour ? 'needed a tour' : '') : stop.where })));
+		});
+		parts.push(...section(check ? 'Questions' : w.kind === 'change' ? 'Grouped diff' : 'Stops', list));
+		root.replaceChildren(...parts);
+	}
+
 	function render(s) {
+		if (s && s.walk) { walk(s.walk); return; }
 		if (!s || !s.test) { idle(s); return; }
 		const parts = [];
 		parts.push(el('div', { class: 'position', text: s.test }));

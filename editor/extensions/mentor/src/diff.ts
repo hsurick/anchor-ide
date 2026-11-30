@@ -1,0 +1,307 @@
+/*---------------------------------------------------------------------------------------------
+ *  Changes: reading a git diff into hunks, asking Claude to sort them by intent, and turning its
+ *  groups into the stops of a change tour or the questions of an understanding check.
+ *  Pure: no vscode, no git. Unit tested.
+ *--------------------------------------------------------------------------------------------*/
+
+import { Reasoning, Stop, Verdict, VERDICT_LABEL, Walkthrough, jsonIn, parseReasoning } from './walk';
+
+export interface Hunk {
+	/** 1-based, in the order of the diff. */
+	id: number;
+	file: string;
+	/** Where the hunk sits in the file as it is now. */
+	start: number;
+	end: number;
+	/** Runs of added or changed lines, in the file as it is now. */
+	added: [number, number][];
+	removed: number;
+	/** The hunk's text, with + and - markers. */
+	text: string;
+	newFile?: boolean;
+}
+
+const SKIP = /(^|\/)(package-lock\.json|pnpm-lock\.yaml|yarn\.lock|Cargo\.lock|poetry\.lock|.*\.min\.(js|css)|.*\.(png|jpe?g|gif|ico|pdf|zip|woff2?|ttf|lockb?))$/i;
+
+/** Reads `git diff` output. Binary files, lock files and deleted files are left out. */
+export function parseDiff(diff: string): Hunk[] {
+	const hunks: Hunk[] = [];
+	let file: string | undefined;
+	let newFile = false;
+	let current: { start: number; lines: string[] } | undefined;
+	const close = () => {
+		if (!file || !current) {
+			current = undefined;
+			return;
+		}
+		const added: [number, number][] = [];
+		let line = current.start;
+		let removed = 0;
+		for (const l of current.lines) {
+			if (l.startsWith('+')) {
+				const last = added[added.length - 1];
+				if (last && last[1] === line - 1) {
+					last[1] = line;
+				} else {
+					added.push([line, line]);
+				}
+				line++;
+			} else if (l.startsWith('-')) {
+				removed++;
+			} else {
+				line++;
+			}
+		}
+		const first = added[0]?.[0] ?? current.start;
+		const last = added[added.length - 1]?.[1] ?? Math.max(current.start, line - 1);
+		hunks.push({ id: hunks.length + 1, file, start: first, end: Math.max(first, last), added, removed, text: current.lines.join('\n'), newFile: newFile || undefined });
+		current = undefined;
+	};
+	for (const line of diff.split('\n')) {
+		if (line.startsWith('diff --git ')) {
+			close();
+			file = undefined;
+			newFile = false;
+		} else if (line.startsWith('new file mode')) {
+			newFile = true;
+		} else if (line.startsWith('+++ ')) {
+			const name = line.slice(4).trim().replace(/^"|"$/g, '');
+			file = name === '/dev/null' || SKIP.test(name) ? undefined : name.replace(/^b\//, '');
+		} else if (line.startsWith('@@')) {
+			close();
+			const m = /^@@ -\d+(?:,\d+)? \+(?<start>\d+)(?:,(?<count>\d+))? @@/.exec(line);
+			current = m && file ? { start: Number(m.groups!.start) || 1, lines: [] } : undefined;
+		} else if (current && /^[ +-]/.test(line)) {
+			current.lines.push(line);
+		}
+	}
+	close();
+	return hunks;
+}
+
+/** A file git doesn't track yet, as one hunk of added lines. */
+export function wholeFileHunk(file: string, content: string, id: number): Hunk | undefined {
+	if (SKIP.test(file) || content.includes('\u0000')) {
+		return undefined;
+	}
+	const lines = content.replace(/\n$/, '').split('\n').slice(0, 400);
+	return { id, file, start: 1, end: lines.length, added: [[1, lines.length]], removed: 0, text: lines.map(l => '+' + l).join('\n'), newFile: true };
+}
+
+/** Hides values that look like credentials before a diff is sent anywhere. */
+export function redactDiff(text: string): string {
+	return text
+		.replace(/((?:api[_-]?key|secret|token|passw(?:or)?d|credential|private[_-]?key|auth)\w*["']?\s*[:=]\s*)(["'`])[^"'`\n]{6,}\2/gi, '$1$2<hidden>$2')
+		.replace(/\b(sk|pk|ghp|gho|xox[abp]|AKIA)[-_A-Za-z0-9]{12,}\b/g, '<hidden>')
+		.replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g, '<hidden private key>');
+}
+
+/** The hunks as text for a prompt, each under a heading the model can refer to. Long diffs are cut, and say so. */
+export function hunksForPrompt(hunks: Hunk[], maxChars = 48_000): { text: string; sent: number } {
+	let out = '';
+	let sent = 0;
+	for (const h of hunks) {
+		const body = redactDiff(h.text.split('\n').slice(0, 120).join('\n'));
+		const part = `### H${h.id} ${h.file} lines ${h.start}-${h.end}${h.newFile ? ' (new file)' : ''}\n${body}\n\n`;
+		if (out.length + part.length > maxChars && sent > 0) {
+			break;
+		}
+		out += part;
+		sent++;
+	}
+	return { text: out, sent };
+}
+
+const REASONING_SHAPE = '"why": "why this change was made, 1 to 3 plain sentences", "options": [{"name": "the approach taken", "chosen": true}, {"name": "another approach", "note": "why not, a few words"}], "practice": "the good-practice point, one sentence", "needed": "was it needed, or could it be simpler? one sentence"';
+
+export function groupPrompt(hunks: string, level: string, fromAgent: boolean, total: number, sent: number): string {
+	return [
+		`A ${level} developer needs to understand this change before they ship it. Sort it into a few groups by intent, in the order that makes the story easiest to follow, not file by file.`,
+		fromAgent
+			? 'You wrote these changes earlier in this conversation. Give your real reasoning from then: why you wrote each one this way and what else you considered. If a hunk is not yours or you do not remember why, set "unknown": true on its group instead of guessing.'
+			: 'You did not write these changes and nobody recorded why they were made. Give your best reading of why, and write it as a reading ("This looks like...").',
+		sent < total ? `Only the first ${sent} of ${total} changed places are shown.` : '',
+		'You may read the surrounding files to understand them.',
+		'Reply with only one JSON object. No prose before or after it, no code fence.',
+		`Shape: {"title": "what the whole change does, at most 8 words", "groups": [{"title": "at most 6 words", "hunks": [1, 3], "text": "what this group does, 1 or 2 sentences", ${REASONING_SHAPE}, "question": {"text": "a question to answer before reading why", "covers": "what a good answer says"}}]}`,
+		'Rules: 1 to 6 groups. Every hunk number appears in exactly one group. 2 or 3 options at most, one of them chosen. "question" is optional, on at most half the groups.',
+		'', hunks,
+	].filter(l => l !== '').join('\n');
+}
+
+export function whyPrompt(hunk: string, fromAgent: boolean): string {
+	return [
+		fromAgent
+			? 'You wrote this change earlier in this conversation. Explain your real reasoning from then. If it is not yours or you do not remember, reply {"unknown": true}.'
+			: 'Nobody recorded why this change was made. Read the surrounding code and give your best reading of why, written as a reading ("This looks like...").',
+		'Reply with only one JSON object. No prose before or after it, no code fence.',
+		`Shape: {"title": "at most 6 words", "text": "what the change does, 1 or 2 sentences", ${REASONING_SHAPE}}`,
+		'', hunk,
+	].join('\n');
+}
+
+export function checkPrompt(hunks: string, level: string, total: number, sent: number): string {
+	return [
+		`A ${level} developer is about to open a pull request with this change. Write questions that show whether they understand it, for them to answer in their own words.`,
+		sent < total ? `Only the first ${sent} of ${total} changed places are shown.` : '',
+		'You may read the surrounding files.',
+		'Reply with only one JSON object. No prose before or after it, no code fence.',
+		'Shape: {"title": "what the change does, at most 8 words", "questions": [{"hunk": 2, "line": 14, "text": "the question", "covers": "what a good answer says, one sentence"}]}',
+		'Rules: 3 to 5 questions (fewer if the change is tiny, at least 1). Each is about one specific place: "hunk" is its number and "line" a changed line in it. Ask why a choice was made, what would break if a line moved or went away, what calls it, or how it was tested. No questions a generic answer fits, none answerable by reading one line aloud, and none about style.',
+		'', hunks,
+	].filter(l => l !== '').join('\n');
+}
+
+/** Turns Claude's groups into the stops of a change tour: one stop per changed place, grouped. Unknown hunks get a group of their own. */
+export function changeTour(reply: string, hunks: Hunk[], source: 'agent' | 'guess'): Walkthrough | undefined {
+	const data = jsonIn(reply) as any;
+	if (!data || !Array.isArray(data.groups)) {
+		return undefined;
+	}
+	const byId = new Map(hunks.map(h => [h.id, h]));
+	const used = new Set<number>();
+	const stops: Stop[] = [];
+	let group = 0;
+	let anyKnown = false;
+	const str = (v: unknown, max: number) => typeof v === 'string' ? v.trim().slice(0, max) : '';
+	for (const g of data.groups.slice(0, 8)) {
+		const ids = [...new Set<number>((Array.isArray(g?.hunks) ? g.hunks : []).map(Number))];
+		const mine = ids.map(n => byId.get(n)).filter((h): h is Hunk => !!h && !used.has(h.id));
+		if (!mine.length) {
+			continue;
+		}
+		const reasoning: Reasoning | undefined = g.unknown === true ? undefined : parseReasoning(g);
+		anyKnown = anyKnown || !!reasoning;
+		const title = str(g.title, 90) || `Group ${group + 1}`;
+		mine.forEach((h, i) => {
+			used.add(h.id);
+			stops.push({
+				file: h.file, start: h.start, end: Math.min(h.end, h.start + 39), title, groupTitle: title, group,
+				text: str(g.text, 600) || title,
+				reasoning,
+				question: i === 0 && typeof g.question?.text === 'string' && str(g.question.text, 300) ? { text: str(g.question.text, 300), covers: str(g.question.covers, 400) || undefined } : undefined,
+				added: h.added,
+			});
+		});
+		group++;
+	}
+	const rest = hunks.filter(h => !used.has(h.id));
+	rest.forEach(h => stops.push({ file: h.file, start: h.start, end: Math.min(h.end, h.start + 39), title: 'Other changes', groupTitle: 'Other changes', group, text: 'Claude did not sort this change into a group.', added: h.added }));
+	// "agent" only when the session that wrote it actually explained something
+	return stops.length ? { kind: 'change', title: str(data.title, 90) || 'What changed', stops, source: source === 'agent' && anyKnown ? 'agent' : 'guess' } : undefined;
+}
+
+/** One changed place explained: a single stop with its reasoning card. Undefined when the writing session says it isn't its change. */
+export function whyStop(reply: string, hunk: Hunk): Stop | undefined {
+	const data = jsonIn(reply) as any;
+	const reasoning = data?.unknown === true ? undefined : parseReasoning(data);
+	if (!reasoning) {
+		return undefined;
+	}
+	const str = (v: unknown, max: number) => typeof v === 'string' ? v.trim().slice(0, max) : '';
+	return { file: hunk.file, start: hunk.start, end: Math.min(hunk.end, hunk.start + 39), title: str(data.title, 90) || 'Why this change', text: str(data.text, 600) || reasoning.why, reasoning, added: hunk.added };
+}
+
+/** The questions of an understanding check, each pinned to a changed line. */
+export function checkStops(reply: string, hunks: Hunk[]): Walkthrough | undefined {
+	const data = jsonIn(reply) as any;
+	if (!data || !Array.isArray(data.questions)) {
+		return undefined;
+	}
+	const byId = new Map(hunks.map(h => [h.id, h]));
+	const stops: Stop[] = [];
+	for (const q of data.questions.slice(0, 5)) {
+		const h = byId.get(Number(q?.hunk));
+		const question = typeof q?.text === 'string' ? q.text.trim().slice(0, 300) : '';
+		if (!h || !question) {
+			continue;
+		}
+		const line = Number(q.line) >= h.start && Number(q.line) <= h.end ? Number(q.line) : h.start;
+		const run = h.added.find(([a, b]) => line >= a && line <= b) ?? [line, line];
+		stops.push({
+			file: h.file, start: Math.max(h.start, run[0]), end: Math.min(run[1], run[0] + 11),
+			title: question, text: '', added: h.added,
+			question: { text: question, covers: typeof q.covers === 'string' ? q.covers.trim().slice(0, 400) : undefined },
+		});
+	}
+	const title = typeof data.title === 'string' ? data.title.trim().slice(0, 90) : '';
+	return stops.length ? { kind: 'check', title: title || 'Your change', stops } : undefined;
+}
+
+/** A record of who wrote what: one line per file an agent session changed. */
+export interface AgentWrite { file: string; session: string; time: number; /** The text it wrote, when known (Build mode). */ text?: string }
+
+/**
+ * Which session wrote a changed place, if we can tell: the latest write to that file, and when the written
+ * text is known, only if the hunk's added lines are among it. Otherwise the reasoning is a best guess.
+ */
+export function writerOf(hunk: Hunk, writes: AgentWrite[], norm: (file: string) => string = f => f): string | undefined {
+	const added = hunk.text.split('\n').filter(l => l.startsWith('+')).map(l => l.slice(1).trim()).filter(l => l.length > 3);
+	const candidates = writes.filter(w => norm(w.file) === norm(hunk.file)).sort((a, b) => b.time - a.time);
+	for (const w of candidates) {
+		if (w.text === undefined) {
+			return w.session; // from the edit hook: it knows the file, not the text
+		}
+		const written = new Set(w.text.split('\n').map(l => l.trim()));
+		if (added.length && added.filter(l => written.has(l)).length >= Math.ceil(added.length / 2)) {
+			return w.session;
+		}
+	}
+	return undefined;
+}
+
+// ---- The reviewer note ----
+
+export interface CheckAnswer {
+	question: string;
+	file: string;
+	line: number;
+	/** The person's words, exactly as typed. */
+	answer: string;
+	/** An AI's read of the answer. Not a grade. */
+	read?: { verdict: Verdict; why: string };
+	/** They asked for a tour of this part before answering. */
+	neededTour?: boolean;
+	skipped?: boolean;
+}
+
+export interface CheckRecord {
+	kind: 'check';
+	title: string;
+	startedAt: string;
+	author?: string;
+	branch?: string;
+	commit?: string;
+	files: string[];
+	answers: CheckAnswer[];
+	/** Editor AI (chat, suggestions) was paused while answering. */
+	aiPaused: boolean;
+}
+
+const weakness = (a: CheckAnswer) => a.skipped ? 4 : a.read?.verdict === 'missed' ? 3 : a.neededTour ? 2 : a.read?.verdict === 'partly' ? 1 : 0;
+
+/** The Markdown a reviewer sees on the pull request: the person's own words, weak spots first. */
+export function reviewerNote(r: CheckRecord): string {
+	const answered = r.answers.filter(a => !a.skipped);
+	const well = answered.filter(a => a.read?.verdict === 'well' && !a.neededTour).length;
+	const sorted = [...r.answers].sort((a, b) => weakness(b) - weakness(a));
+	const weakest = sorted[0] && weakness(sorted[0]) > 0 ? sorted[0] : undefined;
+	const quote = (s: string) => s.split('\n').map(l => `> ${l}`).join('\n');
+	const how = (a: CheckAnswer) => a.skipped ? '**Skipped**'
+		: `${a.neededTour ? '**Needed a tour, then answered.** ' : ''}${a.read ? `AI's read: **${VERDICT_LABEL[a.read.verdict]}**${a.read.why ? ` (${a.read.why})` : ''}` : 'No AI read (AI was off or failed)'}`;
+	return [
+		`### Understanding check: ${r.title}`,
+		'',
+		`${r.author ? `${r.author} answered` : 'Answered'} ${answered.length} of ${r.answers.length} questions about this change in their own words${r.answers.some(a => a.read) ? `; an AI read ${well} of them as explained well without help` : ''}.`,
+		weakest ? `**Start your review at \`${weakest.file}\` line ${weakest.line}:** ${weakest.skipped ? 'this question was skipped' : weakest.neededTour ? 'the author needed a tour to explain this part' : 'this answer was the weakest'}.` : '',
+		'',
+		...sorted.flatMap((a, i) => [
+			`**${i + 1}. ${a.question}** (\`${a.file}\` line ${a.line})`,
+			a.skipped ? '' : quote(a.answer),
+			'',
+			how(a),
+			'',
+		]),
+		`_Made with Code Mentor's understanding check. The answers are the author's own words; the "AI's read" lines are an AI's opinion of them, not a grade.${r.aiPaused ? ' Code Mentor\'s own chat was paused while they answered; it cannot see other tools.' : ''}_`,
+	].filter((l, i, all) => !(l === '' && all[i - 1] === '')).join('\n');
+}

@@ -1,0 +1,16 @@
+[
+ ["wait", 7000],
+ ["key", "p", "KeyP", 80, 4], ["wait", 800], ["type", "auth/login.ts"], ["wait", 900], ["key", "Enter", "Enter", 13], ["wait", 2000],
+ ["palette", "Mentor: Tour My Changes"],
+ ["waitFor", "!!document.querySelector('.mentor-bar')", 180000, "change tour started"],
+ ["wait", 2000], ["shot", "/tmp/cmui/shots/change-1.png"],
+ ["log", "document.querySelector('.mentor-bar-label')?.textContent", "bar"],
+ ["log", "(document.querySelector('.mentor-card') ?? document.querySelector('.mentor-callout'))?.innerText", "card or callout"],
+ ["clickText", ".mentor-bar-next", "Next"], ["wait", 2500], ["shot", "/tmp/cmui/shots/change-2.png"],
+ ["log", "(document.querySelector('.mentor-card') ?? document.querySelector('.mentor-callout'))?.innerText", "card or callout"],
+ ["clickText", ".mentor-bar-next", "Next"], ["wait", 2500], ["shot", "/tmp/cmui/shots/change-3.png"],
+ ["log", "(document.querySelector('.mentor-card') ?? document.querySelector('.mentor-callout'))?.innerText", "card or callout"],
+ ["webview", "doc.body.innerText.slice(0, 1500)", "mentor.panel"],
+ ["clickText", ".mentor-bar-close", "×"], ["wait", 1500],
+ ["palette", "Mentor: Open the Familiarity Map"], ["wait", 5000], ["shot", "/tmp/cmui/shots/map-1.png"]
+]

@@ -1,15 +1,21 @@
 /*---------------------------------------------------------------------------------------------
  *  Ask: a chat on the right, like Cursor's, run by the person's own Claude Code.
- *  It knows the open file and selection, points at the real code instead of pasting it,
- *  and in Build mode works the VibeWise way: the person decides the design, Claude writes it after approval.
+ *  It knows the open file, the selection and how well the person knows that area; it points at the
+ *  real code instead of pasting it; it can start a walkthrough in the code; and in Build mode it
+ *  works the VibeWise way: the person decides the design, Claude writes it after approval.
  *--------------------------------------------------------------------------------------------*/
 
 import * as vscode from 'vscode';
-import { ChildProcess, spawn } from 'child_process';
+import { ChildProcess } from 'child_process';
 import { randomUUID } from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
-import { Checkpoint, Level, Mode, Pointer, checkpointOf, codePointers, contextNote, editedFile, parseStreamLine, systemPrompt, toolFlags, toolLabel } from './chatParse';
+import { Checkpoint, Level, Mode, Pointer, checkpointOf, codePointers, contextNote, editedFile, systemPrompt, toolLabel, writtenText } from './chatParse';
+import { runClaude } from './claude';
+import { LEVEL_LABEL, Level as Familiarity, chatNote } from './familiarity';
+import { logWrites } from './gitio';
+import { MentorAi } from './mentorAi';
+import { Walkthrough, parseWalkthrough, withoutWalkthrough } from './walk';
 
 interface Message {
 	role: 'user' | 'assistant';
@@ -18,19 +24,33 @@ interface Message {
 	steps?: string[];
 	files?: string[];
 	error?: string;
+	/** A walkthrough this answer carries, to run in the code. */
+	walk?: Walkthrough;
 }
 
 interface Saved { sessionId?: string; messages: Message[]; mode: Mode; /** The folder the session runs in. */ root?: string }
 
+export interface AskHost {
+	/** Why Ask can't be used right now: a replay waits for a prediction, or an understanding check is being answered. */
+	locked(): 'predict' | 'check' | undefined;
+	/** Files Claude Code changed in Build mode. */
+	onEdited(files: string[]): void;
+	familiarityOf(root: string, file: string): { area: string; level: Familiarity } | undefined;
+	/** Checks a walkthrough against the files and runs it in the editor. */
+	startWalkthrough(root: string, walk: Walkthrough): Promise<boolean>;
+}
+
 const SAVE_KEY = 'mentor.ask';
 const LEVELS: Level[] = ['beginner', 'intermediate', 'advanced'];
+/** Commands the Ask page may run through its buttons. */
+const PAGE_COMMANDS = ['mentor.walkthrough', 'mentor.changeTour', 'mentor.check', 'mentor.map', 'mentor.trace'];
 
 export class AskPanel implements vscode.WebviewViewProvider {
 	static readonly viewId = 'mentor.ask';
 	private view?: vscode.WebviewView;
 	private saved: Saved;
 	private child?: ChildProcess;
-	/** A send waiting for consent: blocks a second send until it is resolved. */
+	/** A send waiting for consent, or starting: blocks a second send. */
 	private starting = false;
 	private stopped = false;
 	private postTimer?: NodeJS.Timeout;
@@ -45,20 +65,14 @@ export class AskPanel implements vscode.WebviewViewProvider {
 	});
 	private pointers: Pointer[] = [];
 
-	constructor(
-		private readonly context: vscode.ExtensionContext,
-		/** True while a replay waits for predictions: a chat answer could give them away. */
-		private readonly locked: () => boolean,
-		/** Files Claude Code changed in Build mode, for the replay offer. */
-		private readonly onEdited: (files: string[]) => void,
-	) {
+	constructor(private readonly context: vscode.ExtensionContext, private readonly ai: MentorAi, private readonly host: AskHost) {
 		this.saved = context.workspaceState.get<Saved>(SAVE_KEY) ?? { messages: [], mode: 'ask' };
 		context.subscriptions.push(
 			this.pointDeco, this.labelDeco,
 			vscode.window.onDidChangeActiveTextEditor(() => this.schedulePost()),
 			vscode.window.onDidChangeTextEditorSelection(e => e.textEditor === vscode.window.activeTextEditor ? this.schedulePost() : undefined),
 			vscode.window.onDidChangeVisibleTextEditors(() => this.drawPointers()),
-			vscode.workspace.onDidChangeConfiguration(e => e.affectsConfiguration('mentor.ask') ? this.schedulePost() : undefined),
+			vscode.workspace.onDidChangeConfiguration(e => e.affectsConfiguration('mentor.ask') || e.affectsConfiguration('mentor.ai') ? this.schedulePost() : undefined),
 			{ dispose: () => this.child?.kill() },
 		);
 	}
@@ -75,7 +89,7 @@ export class AskPanel implements vscode.WebviewViewProvider {
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${view.webview.cspSource}; script-src 'nonce-${nonce}';">
 <link rel="stylesheet" href="${css}">
 </head><body><div id="root"></div><script nonce="${nonce}" src="${js}"></script></body></html>`;
-		view.webview.onDidReceiveMessage((m: { type: string; text?: string; file?: string; start?: number; end?: number; mode?: Mode; action?: string }) => {
+		view.webview.onDidReceiveMessage((m: { type: string; text?: string; file?: string; start?: number; end?: number; mode?: Mode; action?: string; command?: string; index?: number; args?: unknown[] }) => {
 			switch (m.type) {
 				case 'ready': this.post(); break;
 				case 'send': if (m.text?.trim()) { void this.send(m.text.trim()); } break;
@@ -86,40 +100,54 @@ export class AskPanel implements vscode.WebviewViewProvider {
 				case 'level': void this.config().update('level', LEVELS[(LEVELS.indexOf(this.level()) + 1) % LEVELS.length], vscode.ConfigurationTarget.Global); break;
 				case 'point': if (m.file && m.start) { void this.reveal({ file: m.file, start: m.start, end: m.end ?? m.start }); } break;
 				case 'checkpoint': if (m.action) { void this.checkpointAction(m.action); } break;
+				case 'command': if (m.command && PAGE_COMMANDS.includes(m.command)) { void vscode.commands.executeCommand(m.command, ...(Array.isArray(m.args) ? m.args : [])); } break;
+				case 'walk': {
+					const walk = typeof m.index === 'number' ? this.saved.messages[m.index]?.walk : undefined;
+					const root = this.saved.root;
+					if (walk && root) {
+						void this.host.startWalkthrough(root, walk);
+					}
+					break;
+				}
+				case 'tourOfChange': {
+					const message = typeof m.index === 'number' ? this.saved.messages[m.index] : undefined;
+					const root = this.saved.root;
+					if (message?.files?.length && root) {
+						void vscode.commands.executeCommand('mentor.changeTour', { scope: 'working', files: message.files.map(f => path.resolve(root, f)), session: this.saved.sessionId });
+					}
+					break;
+				}
 			}
 		});
 		view.onDidDispose(() => this.view = undefined);
 	}
 
-	/** Opens Ask with a question already typed, for "Ask About This" on a selection. */
+	/** Opens Ask with a question about the selection already started. */
 	async askAbout(): Promise<void> {
-		const ctx = this.editorContext(this.root());
+		const ctx = this.editorContext(this.ai.root());
 		await vscode.commands.executeCommand(`${AskPanel.viewId}.focus`);
 		const text = ctx.file && ctx.selection ? `Explain ${ctx.selection[0] === ctx.selection[1] ? `line ${ctx.selection[0]}` : `lines ${ctx.selection[0]} to ${ctx.selection[1]}`} of ${ctx.file}: ` : '';
 		void this.view?.webview.postMessage({ type: 'focusInput', text });
 	}
 
-	/** Called when the replay's prediction state changes. */
+	/** Called when something Ask shows has changed: the replay's predictions, a check, the map's colors. */
 	refresh(): void {
 		this.schedulePost();
+	}
+
+	/** For tests: what the page is showing. */
+	state() {
+		return this.pageState();
 	}
 
 	private config() {
 		return vscode.workspace.getConfiguration('mentor.ask');
 	}
 	private level(): Level {
-		const level = this.config().get<string>('level', 'beginner');
-		return LEVELS.includes(level as Level) ? level as Level : 'beginner';
+		return this.ai.level() as Level;
 	}
 	private askFirst(): boolean {
 		return this.config().get<boolean>('askFirst', true);
-	}
-
-	/** The folder Claude Code works in: the open file's, else the first one. */
-	private root(): string | undefined {
-		const active = vscode.window.activeTextEditor?.document.uri;
-		const folder = (active && vscode.workspace.getWorkspaceFolder(active)) ?? vscode.workspace.workspaceFolders?.[0];
-		return folder?.uri.scheme === 'file' ? folder.uri.fsPath : undefined;
 	}
 
 	private editorContext(root: string | undefined): { file?: string; selection?: [number, number] } {
@@ -137,7 +165,7 @@ export class AskPanel implements vscode.WebviewViewProvider {
 
 	private lastCheckpoint(): Checkpoint | undefined {
 		const last = this.saved.messages[this.saved.messages.length - 1];
-		return !this.child && last?.role === 'assistant' && this.saved.mode === 'build' ? checkpointOf(last.text) : undefined;
+		return !this.child && !this.starting && last?.role === 'assistant' && !last.error && this.saved.mode === 'build' ? checkpointOf(last.text) : undefined;
 	}
 
 	private schedulePost(): void {
@@ -149,21 +177,36 @@ export class AskPanel implements vscode.WebviewViewProvider {
 		}
 	}
 
-	private post(): void {
-		const root = this.root();
-		void this.view?.webview.postMessage({
+	private pageState() {
+		const root = this.ai.root();
+		const context = this.editorContext(root);
+		const fam = root && context.file ? this.host.familiarityOf(root, context.file) : undefined;
+		const busy = !!this.child || this.starting;
+		return {
 			type: 'state',
-			messages: this.saved.messages,
-			busy: !!this.child || this.starting,
-			locked: this.locked(),
+			messages: this.saved.messages.map((m, i) => ({
+				role: m.role, steps: m.steps, files: m.files, error: m.error,
+				// A walkthrough's JSON is for the editor, not for reading
+				text: m.role === 'assistant' ? withoutWalkthrough(m.text) : m.text,
+				preparing: busy && i === this.saved.messages.length - 1 && /```walkthrough/.test(m.text),
+				walk: m.walk ? { title: m.walk.title, stops: m.walk.stops.length, files: new Set(m.walk.stops.map(s => s.file)).size } : undefined,
+				canTour: m.role === 'assistant' && !!m.files?.length,
+			})),
+			busy,
+			locked: this.host.locked(),
 			mode: this.saved.mode,
 			level: this.level(),
 			askFirst: this.askFirst(),
 			noFolder: !root,
-			context: this.editorContext(root),
+			context,
+			familiarity: fam ? { area: fam.area, level: fam.level, label: LEVEL_LABEL[fam.level].toLowerCase() } : undefined,
 			checkpoint: this.lastCheckpoint(),
-			off: vscode.workspace.getConfiguration('mentor.ai').get<string>('provider', 'claude') === 'off',
-		});
+			off: this.ai.off(),
+		};
+	}
+
+	private post(): void {
+		void this.view?.webview.postMessage(this.pageState());
 	}
 
 	private save(): void {
@@ -175,7 +218,6 @@ export class AskPanel implements vscode.WebviewViewProvider {
 	private newChat(): void {
 		this.stop();
 		this.saved = { messages: [], mode: this.saved.mode };
-		this.starting = false;
 		this.pointers = [];
 		this.drawPointers();
 		this.save();
@@ -188,20 +230,6 @@ export class AskPanel implements vscode.WebviewViewProvider {
 		}
 	}
 
-	private async allowed(): Promise<boolean> {
-		if (this.context.workspaceState.get<boolean>('mentor.askAllowed') || !vscode.workspace.getConfiguration('mentor.ai').get<boolean>('confirmBeforeSending', true)) {
-			return true;
-		}
-		const choice = await vscode.window.showWarningMessage('Start Ask with your Claude Code?', {
-			modal: true,
-			detail: 'Ask runs your own Claude Code login in this folder. To answer, it reads files here and sends them to Claude, which counts against your subscription. It can\'t run commands or hooks, or use the web, and it changes files only in Build mode after you click Approve and Write.',
-		}, 'Start Ask');
-		if (choice) {
-			await this.context.workspaceState.update('mentor.askAllowed', true);
-		}
-		return !!choice;
-	}
-
 	private async checkpointAction(action: string): Promise<void> {
 		switch (action) {
 			case 'confirm': return this.send('This approach makes sense to me; move to the next piece.');
@@ -210,133 +238,93 @@ export class AskPanel implements vscode.WebviewViewProvider {
 		}
 	}
 
-	private async send(text: string, write = false): Promise<void> {
+	/** Sends a message. `write` lets Claude edit files this turn: only in Build mode, only from an approval button. */
+	async send(text: string, write = false): Promise<void> {
 		if (this.child || this.starting) {
 			return;
 		}
-		if (this.locked()) {
-			void vscode.window.showInformationMessage('Mentor: answer the waiting prediction first. Ask could give it away.');
-			return;
-		}
-		const root = this.root();
-		if (!root) {
-			void vscode.window.showInformationMessage('Mentor: open a folder first, so Ask knows which code you mean.');
-			return;
-		}
-		// Claude Code reads the project's files and CLAUDE.md, which an untrusted folder may have written to steer it
-		if (!vscode.workspace.isTrusted) {
-			void vscode.commands.executeCommand('workbench.trust.manage');
-			void vscode.window.showInformationMessage('Mentor: trust this folder first. Ask lets Claude Code read the project\'s files.');
-			return;
-		}
-		if (vscode.workspace.getConfiguration('mentor.ai').get<string>('provider', 'claude') === 'off') {
-			void vscode.window.showInformationMessage('Mentor: AI is switched off (mentor.ai.provider).');
+		const locked = this.host.locked();
+		if (locked) {
+			void vscode.window.showInformationMessage(locked === 'check' ? 'Mentor: finish or close the understanding check first. Its answers have to be your own.' : 'Mentor: answer the waiting prediction first. Ask could give it away.');
 			return;
 		}
 		this.starting = true;
 		this.schedulePost();
-		const ok = await this.allowed();
+		const ok = await this.ai.allowed();
+		const root = this.ai.root();
 		this.starting = false;
-		// A replay may have started while the consent box was open
-		if (!ok || this.child || this.locked()) {
+		// A replay or a check may have started while the consent box was open
+		if (!ok || !root || this.child || this.host.locked()) {
 			this.schedulePost();
 			return;
 		}
 		// Edits only in Build mode, and only on a turn the person approved
 		write = write && this.saved.mode === 'build';
+		const mode = this.saved.mode;
 		const ctx = this.editorContext(root);
+		const fam = ctx.file ? this.host.familiarityOf(root, ctx.file) : undefined;
 		this.saved.messages.push({ role: 'user', text });
 		const answer: Message = { role: 'assistant', text: '', steps: [] };
 		this.saved.messages.push(answer);
 		this.pointers = [];
 		this.drawPointers();
-		this.save();
-
 		// A session belongs to one folder; switching folders starts a new one
 		if (this.saved.root !== root) {
 			this.saved.sessionId = undefined;
 			this.saved.root = root;
 		}
-		const first = !this.saved.sessionId;
-		const sessionId = this.saved.sessionId ?? randomUUID();
-		const model = this.config().get<string>('model', '') || vscode.workspace.getConfiguration('mentor.ai').get<string>('model', '') || 'sonnet';
-		const args = [
-			'-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages',
-			'--model', model,
-			// No settings files, hooks or MCP servers: nothing can run a command. CLAUDE.md still guides it.
-			'--setting-sources', '', '--settings', '{"disableAllHooks":true}', '--strict-mcp-config',
-			'--append-system-prompt', systemPrompt({ mode: this.saved.mode, level: this.level(), askFirst: this.askFirst() }),
-			...(first ? ['--session-id', sessionId] : ['--resume', sessionId]),
-			...toolFlags(write),
-		];
+		this.save();
+
+		const resume = this.saved.sessionId;
 		this.stopped = false;
-		const edited = new Set<string>();
-		let buffer = '';
-		let stderr = '';
-		let done: { isError: boolean; result: string; denied: string[] } | undefined;
-		const child = spawn('claude', args, { cwd: root, env: process.env });
-		this.child = child;
-		const onLine = (line: string) => {
-			const event = parseStreamLine(line);
-			if (!event) {
-				return;
-			}
-			if (event.kind === 'session') {
-				// Saved only once Claude Code has started the session, so a failed first try starts fresh next time
-				this.saved.sessionId = event.sessionId;
-			} else if (event.kind === 'text') {
-				answer.text += event.text;
-			} else if (event.kind === 'tools') {
-				for (const tool of event.tools) {
-					answer.steps!.push(toolLabel(tool.name, tool.input, root));
-					const file = editedFile(tool.name, tool.input);
-					if (file) {
-						edited.add(path.resolve(root, file));
+		this.starting = true; // until the process exists
+		const edited = new Map<string, string>(); // absolute file -> the text written
+		const result = await runClaude({
+			cwd: root,
+			prompt: contextNote(ctx) + text,
+			system: systemPrompt({ mode, level: this.level(), askFirst: this.askFirst(), familiarity: chatNote(fam?.area, fam?.level) }),
+			model: this.ai.model(),
+			resume, sessionId: resume ? undefined : randomUUID(),
+			write,
+			timeoutMs: 600_000,
+			onStart: child => {
+				this.child = child;
+				this.starting = false;
+			},
+			onEvent: event => {
+				if (event.kind === 'session') {
+					// Saved only once Claude Code has started the session, so a failed first try starts fresh next time
+					this.saved.sessionId = event.sessionId;
+				} else if (event.kind === 'text') {
+					answer.text += event.text;
+				} else if (event.kind === 'tools') {
+					for (const tool of event.tools) {
+						answer.steps!.push(toolLabel(tool.name, tool.input, root));
+						const file = editedFile(tool.name, tool.input);
+						if (file) {
+							const full = path.resolve(root, file);
+							edited.set(full, `${edited.get(full) ?? ''}${writtenText(tool.input)}\n`);
+						}
 					}
 				}
-			} else if (event.kind === 'done') {
-				done = event;
-				if (!answer.text.trim() && event.result) {
-					answer.text = event.result;
-				}
-			}
-			this.schedulePost();
-		};
-		child.stdout!.setEncoding('utf8');
-		child.stdout!.on('data', (chunk: string) => {
-			buffer += chunk;
-			let nl: number;
-			while ((nl = buffer.indexOf('\n')) >= 0) {
-				onLine(buffer.slice(0, nl));
-				buffer = buffer.slice(nl + 1);
-			}
-		});
-		child.stderr!.on('data', chunk => stderr += chunk);
-		child.stdin!.end(contextNote(ctx) + text);
-		await new Promise<void>(resolve => {
-			child.on('error', err => {
-				answer.error = `Could not start Claude Code ("claude"). Is it installed and logged in? (${err.message})`;
-				resolve();
-			});
-			child.on('close', code => {
-				if (buffer.trim()) {
-					onLine(buffer);
-				}
-				if (this.stopped) {
-					answer.error = 'Stopped.';
-				} else if (!answer.error && (code !== 0 || done?.isError)) {
-					const why = (done?.result || stderr).trim().split('\n').slice(-2).join(' ');
-					answer.error = `Claude Code stopped with an error${why ? `: ${why}` : ''}.`;
-				}
-				if (done?.denied.length) {
-					answer.steps!.push(`Not allowed here: ${[...new Set(done.denied)].join(', ')}`);
-				}
-				resolve();
-			});
+				this.schedulePost();
+			},
 		});
 		this.child = undefined;
+		this.starting = false;
+		if (!answer.text.trim() && result.text) {
+			answer.text = result.text;
+		}
+		if (this.stopped) {
+			answer.error = 'Stopped.';
+		} else if (result.error) {
+			answer.error = result.error;
+		}
+		if (result.denied.length) {
+			answer.steps!.push(`Not allowed here: ${[...new Set(result.denied)].join(', ')}`);
+		}
 		if (edited.size) {
-			answer.files = [...edited].map(f => path.relative(root, f));
+			answer.files = [...edited.keys()].map(f => path.relative(root, f));
 			// The approval covered the plan it was shown; say so when Claude touched a file the plan never named
 			const plan = [...this.saved.messages].reverse().find(m => m.role === 'assistant' && m !== answer && checkpointOf(m.text) === 'implementation')?.text ?? '';
 			const unplanned = answer.files.filter(f => !plan.includes(path.basename(f)));
@@ -344,18 +332,26 @@ export class AskPanel implements vscode.WebviewViewProvider {
 				answer.steps!.push(`Not in the approved plan: ${unplanned.join(', ')}`);
 				void vscode.window.showWarningMessage(`Mentor: Claude also changed ${unplanned.join(', ')}, which the approved plan didn't name. Check it in Source Control.`);
 			}
-			this.onEdited([...edited]);
+			// Remembered so a reasoning card on these lines can ask this session why, instead of guessing
+			if (this.saved.sessionId) {
+				logWrites(root, [...edited.entries()].map(([file, written]) => ({ file: path.relative(root, file).split(path.sep).join('/'), session: this.saved.sessionId!, time: Date.now(), text: written })));
+			}
+			this.host.onEdited([...edited.keys()]);
 		}
-		this.pointers = codePointers(answer.text);
+		// A walkthrough in the answer runs in the code
+		answer.walk = /```walkthrough/.test(answer.text) && !answer.error ? parseWalkthrough(answer.text, 'tour') : undefined;
+		this.pointers = answer.walk ? [] : codePointers(answer.text);
 		this.drawPointers();
 		this.save();
-		if (this.pointers[0]) {
+		if (answer.walk) {
+			await this.host.startWalkthrough(root, answer.walk);
+		} else if (this.pointers[0]) {
 			void this.reveal(this.pointers[0], true);
 		}
 	}
 
 	private resolvePointer(p: Pointer): vscode.Uri | undefined {
-		const root = this.root();
+		const root = this.saved.root ?? this.ai.root();
 		if (!root) {
 			return undefined;
 		}

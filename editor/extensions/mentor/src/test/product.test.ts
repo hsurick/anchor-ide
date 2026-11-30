@@ -1,0 +1,265 @@
+// Unit tests for the Product doc features' pure logic: walkthroughs, changes, the reviewer note, the familiarity map.
+
+import * as assert from 'assert';
+import * as fs from 'fs';
+import * as path from 'path';
+import { test } from 'node:test';
+import { claudeArgs } from '../claude';
+import { CheckRecord, changeTour, checkStops, hunksForPrompt, parseDiff, redactDiff, reviewerNote, whyStop, wholeFileHunk, writerOf } from '../diff';
+import { FamEvent, areaScore, areasOf, chatNote, edgesOf, fileScore, importsOf, layout, recentChanges, resolveImport, suggestNext } from '../familiarity';
+import { functionRange, jsonIn, occurrences, parseRead, parseWalkthrough, snapStops, trail, withoutWalkthrough } from '../walk';
+
+const shop = path.join(__dirname, '..', '..', 'tools', 'fixtures', 'shop');
+const read = (file: string) => fs.existsSync(path.join(shop, file)) ? fs.readFileSync(path.join(shop, file), 'utf8').split('\n') : undefined;
+
+test('a walkthrough is read from a reply, and its stops are checked against the real files', () => {
+	const reply = 'Here it is.\n```walkthrough\n' + JSON.stringify({
+		title: 'How login works',
+		stops: [
+			{ file: 'routes/auth.ts', start: 6, end: 6, anchor: 'authRoutes.post(\'/login\', handleLogin)', title: 'The route', text: 'A POST to /login runs `handleLogin`.' },
+			// line numbers 3 too high: the anchor finds the real line
+			{ file: 'auth/login.ts', start: 14, end: 15, anchor: '  const ok = await checkPassword(password, user.hash)', title: 'Check the password', text: 'Compares with the hash.', question: { text: 'Why the same message?', covers: 'So an attacker can\'t tell which was wrong.' }, arrowTo: 99 },
+			{ file: 'auth/password.ts', start: 9, end: 14, anchor: 'export async function checkPassword(password: string, stored: string): Promise<boolean> {', title: 'checkPassword', text: 'Hashes and compares.', highlight: 'password', table: { title: 'Cases', header: ['input', 'result'], rows: [['right', 'true'], ['wrong', 'false']] } },
+			{ file: 'auth/login.ts', start: 3, anchor: 'this line is not in the file at all', title: 'Invented', text: 'A hallucinated stop.' },
+			{ file: '../../etc/passwd', start: 1, title: 'Outside', text: 'Never.' },
+			{ file: 'auth/missing.ts', start: 1, title: 'No such file', text: 'Dropped.' },
+			{ file: 'auth/session.ts', start: 13, title: 'No text' },
+		],
+		exercise: { file: 'auth/password.ts', line: 9 },
+	}) + '\n```\nEnjoy.';
+	const walk = parseWalkthrough(reply, 'tour')!;
+	const snapped = snapStops(walk.stops, read);
+	assert.deepStrictEqual({
+		chat: withoutWalkthrough(reply),
+		title: walk.title,
+		parsed: walk.stops.map(s => s.file),
+		dropped: snapped.dropped,
+		stops: snapped.stops.map(s => ({ file: s.file, start: s.start, end: s.end, asks: !!s.question, arrowTo: s.arrowTo, highlight: s.highlight, table: s.table?.rows.length })),
+		exercise: walk.exercise,
+		trail: trail(snapped.stops, 1).map(t => `${t.file}${t.current ? '*' : ''}${t.visited ? '' : '?'}`),
+		passwordUses: occurrences(read('auth/password.ts')!, 'password').length,
+		notJson: parseWalkthrough('Sorry, I can\'t.', 'tour'),
+		read: [parseRead('{"verdict": "partly", "why": "You missed the hash."}'), parseRead('{"verdict": "great"}')],
+		json: jsonIn('prose {"a": 1} prose'),
+	}, {
+		chat: 'Here it is.\n\nEnjoy.',
+		title: 'How login works',
+		parsed: ['routes/auth.ts', 'auth/login.ts', 'auth/password.ts', 'auth/login.ts', 'auth/missing.ts'],
+		dropped: 2,
+		stops: [
+			{ file: 'routes/auth.ts', start: 6, end: 6, asks: false, arrowTo: undefined, highlight: undefined, table: undefined },
+			{ file: 'auth/login.ts', start: 11, end: 12, asks: true, arrowTo: undefined, highlight: undefined, table: undefined },
+			{ file: 'auth/password.ts', start: 8, end: 13, asks: false, arrowTo: undefined, highlight: 'password', table: 2 },
+		],
+		exercise: { file: 'auth/password.ts', line: 9 },
+		trail: ['routes/auth.ts', 'auth/login.ts*', 'auth/password.ts?'],
+		passwordUses: 4,
+		notJson: undefined,
+		read: [{ verdict: 'partly', why: 'You missed the hash.' }, undefined],
+		json: { a: 1 },
+	});
+});
+
+test('a function is found around a line without a language server', () => {
+	const py = ['def a():', '    return 1', '', 'class C:', '    def total(self, items):', '        """Adds up."""', '        t = 0', '        for i in items:', '            t += i', '        return t', '', 'x = 1'];
+	assert.deepStrictEqual({
+		python: [functionRange(py, 8, true), functionRange(py, 2, true), functionRange(py, 12, true)],
+		typescript: [functionRange(read('auth/password.ts')!, 10, false), functionRange(read('billing/checkout.ts')!, 13, false), functionRange(read('auth/session.ts')!, 4, false)],
+	}, {
+		python: [[5, 10], [1, 2], undefined],
+		typescript: [[8, 13], [10, 16], undefined],
+	});
+});
+
+const DIFF = `diff --git a/auth/login.ts b/auth/login.ts
+index 111..222 100644
+--- a/auth/login.ts
++++ b/auth/login.ts
+@@ -5,6 +5,8 @@ import { Request, Response } from '../lib/http'
+ export async function handleLogin(req: Request, res: Response) {
+   const { email, password } = req.body
++  const tries = limiter.count(email)
++  if (tries >= 5) return res.status(429).send('Try again later')
+   const user = await db.users.findByEmail(email)
+   if (!user) return res.status(401).send('Invalid login')
+ 
+@@ -12,3 +14,4 @@ export async function handleLogin(req: Request, res: Response) {
+   const ok = await checkPassword(password, user.hash)
+-  if (!ok) return res.status(401).send('Invalid login')
++  if (!ok) limiter.hit(email)
++  if (!ok) return res.status(401).send('Invalid login')
+ 
+diff --git a/package-lock.json b/package-lock.json
+--- a/package-lock.json
++++ b/package-lock.json
+@@ -1,1 +1,1 @@
+-old
++new
+diff --git a/config.ts b/config.ts
+new file mode 100644
+--- /dev/null
++++ b/config.ts
+@@ -0,0 +1,2 @@
++export const API_KEY = "sk-live-abcdefghijklmnop"
++export const LIMIT = 5
+`;
+
+test('a diff becomes hunks, secrets are hidden, and Claude\'s groups become a change tour with honest provenance', () => {
+	const hunks = [...parseDiff(DIFF), wholeFileHunk('lib/limiter.ts', 'const a = 1\nconst b = 2\n', 4)!];
+	const prompt = hunksForPrompt(hunks);
+	const groups = JSON.stringify({
+		title: 'Rate-limit failed logins',
+		groups: [
+			{ title: 'Add a limiter', hunks: [4], text: 'A counter per email.', why: 'Stops password guessing.', options: [{ name: 'Per email', chosen: true }, { name: 'Per IP', note: 'shared Wi-Fi' }], practice: 'Check the limit first.' },
+			{ title: 'Use it at login', hunks: [1, 2, 1, 77], text: 'Counts failures.', why: 'So lockout happens before the password check.', question: { text: 'What if lines 7 and 8 went away?', covers: 'No lockout.' } },
+			{ title: 'Not mine', hunks: [3], unknown: true, why: 'ignored' },
+		],
+	});
+	const tour = changeTour(groups, hunks, 'agent')!;
+	const writes = [{ file: 'auth/login.ts', session: 'build-1', time: 2, text: '  const tries = limiter.count(email)\n  if (tries >= 5) return res.status(429).send(\'Try again later\')' }, { file: 'config.ts', session: 'hook-9', time: 1 }];
+	assert.deepStrictEqual({
+		hunks: hunks.map(h => ({ id: h.id, file: h.file, start: h.start, end: h.end, added: h.added, removed: h.removed, newFile: h.newFile })),
+		secretHidden: !prompt.text.includes('abcdefghijklmnop') && prompt.text.includes('<hidden>'),
+		redacted: redactDiff('+password = "hunter2hunter2"\n+name = "Sam"'),
+		sent: prompt.sent,
+		tour: { title: tour.title, source: tour.source, stops: tour.stops.map(s => `${s.group}:${s.groupTitle}:${s.file}:${s.start}-${s.end}:${s.reasoning ? 'why' : 'none'}:${s.question ? 'q' : ''}`) },
+		// The label comes from what the session actually explained, never from the caller's hope
+		allUnknownIsAGuess: changeTour(JSON.stringify({ groups: [{ title: 'x', hunks: [1], unknown: true }] }), hunks, 'agent')!.source,
+		why: [whyStop('{"unknown": true}', hunks[0]), whyStop('{"title": "Lock out guessers", "text": "Counts tries.", "why": "Guessing."}', hunks[0])?.reasoning?.why],
+		writers: hunks.map(h => writerOf(h, writes)),
+		check: checkStops(JSON.stringify({ title: 'Rate limit', questions: [{ hunk: 1, line: 8, text: 'Why 429 and not 401?', covers: 'Too many tries.' }, { hunk: 99, text: 'No such hunk' }, { hunk: 2, line: 500, text: 'Why count only failures?' }] }), hunks)!.stops.map(s => `${s.file}:${s.start}-${s.end}:${s.question!.text}`),
+	}, {
+		hunks: [
+			{ id: 1, file: 'auth/login.ts', start: 7, end: 8, added: [[7, 8]], removed: 0, newFile: undefined },
+			{ id: 2, file: 'auth/login.ts', start: 15, end: 16, added: [[15, 16]], removed: 1, newFile: undefined },
+			{ id: 3, file: 'config.ts', start: 1, end: 2, added: [[1, 2]], removed: 0, newFile: true },
+			{ id: 4, file: 'lib/limiter.ts', start: 1, end: 2, added: [[1, 2]], removed: 0, newFile: true },
+		],
+		secretHidden: true,
+		redacted: '+password = "<hidden>"\n+name = "Sam"',
+		sent: 4,
+		tour: {
+			title: 'Rate-limit failed logins', source: 'agent',
+			stops: ['0:Add a limiter:lib/limiter.ts:1-2:why:', '1:Use it at login:auth/login.ts:7-8:why:q', '1:Use it at login:auth/login.ts:15-16:why:', '2:Not mine:config.ts:1-2:none:'],
+		},
+		allUnknownIsAGuess: 'guess',
+		why: [undefined, 'Guessing.'],
+		writers: ['build-1', undefined, 'hook-9', undefined],
+		check: ['auth/login.ts:7-8:Why 429 and not 401?', 'auth/login.ts:15-16:Why count only failures?'],
+	});
+});
+
+test('the reviewer note shows the author\'s own words, weak spots first', () => {
+	const record: CheckRecord = {
+		kind: 'check', title: 'Rate-limit failed logins', startedAt: '2026-11-30T10:00:00.000Z', author: 'Sam', files: ['auth/login.ts'], aiPaused: true,
+		answers: [
+			{ question: 'Why limit by email, not IP?', file: 'lib/limiter.ts', line: 5, answer: 'IP would block a whole office on shared wifi', read: { verdict: 'well', why: 'Names the shared-network problem.' } },
+			{ question: 'What does the 15-minute window do?', file: 'lib/limiter.ts', line: 2, answer: 'old failures stop counting', read: { verdict: 'well', why: 'Right.' }, neededTour: true },
+			{ question: 'How did you test the lockout?', file: 'auth/login.ts', line: 8, answer: '', skipped: true },
+		],
+	};
+	assert.strictEqual(reviewerNote(record), [
+		'### Understanding check: Rate-limit failed logins',
+		'',
+		'Sam answered 2 of 3 questions about this change in their own words; an AI read 1 of them as explained well without help.',
+		'**Start your review at `auth/login.ts` line 8:** this question was skipped.',
+		'',
+		'**1. How did you test the lockout?** (`auth/login.ts` line 8)',
+		'',
+		'**Skipped**',
+		'',
+		'**2. What does the 15-minute window do?** (`lib/limiter.ts` line 2)',
+		'> old failures stop counting',
+		'',
+		'**Needed a tour, then answered.** AI\'s read: **Explained well** (Right.)',
+		'',
+		'**3. Why limit by email, not IP?** (`lib/limiter.ts` line 5)',
+		'> IP would block a whole office on shared wifi',
+		'',
+		'AI\'s read: **Explained well** (Names the shared-network problem.)',
+		'',
+		'_Made with Code Mentor\'s understanding check. The answers are the author\'s own words; the "AI\'s read" lines are an AI\'s opinion of them, not a grade. Code Mentor\'s own chat was paused while they answered; it cannot see other tools._',
+	].join('\n'));
+});
+
+test('familiarity is earned by what was shown, never by looking alone, and it cools', () => {
+	const DAY = 86_400_000;
+	const now = 1_800_000_000_000;
+	const ev = (file: string, kind: FamEvent['kind'], ok?: number, daysAgo = 0): FamEvent => ({ t: now - daysAgo * DAY, file, kind, ok });
+	const toursOnly = Array.from({ length: 20 }, () => ev('auth/login.ts', 'tour'));
+	const shown = [ev('auth/login.ts', 'tour'), ev('auth/login.ts', 'question', 1), ev('auth/login.ts', 'predict', 1), ev('auth/login.ts', 'wrote')];
+	const files = ['auth/login.ts', 'auth/password.ts', 'auth/session.ts'];
+	const strong = [...shown, ev('auth/password.ts', 'question', 1), ev('auth/password.ts', 'wrote'), ev('auth/password.ts', 'check', 1), ev('auth/session.ts', 'question', 1), ev('auth/session.ts', 'wrote'), ev('auth/session.ts', 'check', 1)];
+	assert.deepStrictEqual({
+		nothing: fileScore([], now).level,
+		twentyToursNeverGoGreen: fileScore(toursOnly, now).level,
+		oneTour: fileScore([ev('a', 'tour')], now).level,
+		shown: fileScore(shown, now).level,
+		wrongAnswersCountALittle: fileScore([ev('a', 'question', 0), ev('a', 'question', 0)], now).level,
+		areaNew: areaScore(files, [], now),
+		areaAfterOneTour: areaScore(files, [ev('auth/login.ts', 'tour'), ev('auth/password.ts', 'tour')], now).level,
+		areaStrong: areaScore(files, strong, now).level,
+		areaStrongAYearLater: areaScore(files, strong.map(e => ({ ...e, t: e.t - 365 * DAY })), now).level,
+		why: areaScore(files, [ev('auth/login.ts', 'tour', undefined, 2), ev('auth/login.ts', 'question', 1, 2), ev('auth/login.ts', 'question', 0, 2)], now).why,
+		recent: recentChanges([{ id: 'auth', name: 'Auth', files }], strong, now),
+		note: chatNote('Auth', 0).includes('new to you'),
+	}, {
+		nothing: 0,
+		twentyToursNeverGoGreen: 2,
+		oneTour: 1,
+		shown: 3,
+		wrongAnswersCountALittle: 1,
+		areaNew: { level: 0, fraction: 0, why: ['You have not been here yet'], lastVisit: undefined },
+		areaAfterOneTour: 1,
+		areaStrong: 3,
+		areaStrongAYearLater: 0,
+		why: ['1 walkthrough here', '1 of 2 answers right', 'No code written here yet', 'Last visit 2 days ago'],
+		recent: ['Auth: new to you → know it well'],
+		note: true,
+	});
+});
+
+test('the map groups files into areas and draws which area uses which', () => {
+	const files: string[] = [];
+	const walk = (dir: string) => fs.readdirSync(path.join(shop, dir)).forEach(name => fs.statSync(path.join(shop, dir, name)).isDirectory() ? walk(path.posix.join(dir, name)) : name.endsWith('.ts') ? files.push(path.posix.join(dir, name)) : undefined);
+	walk('');
+	const areas = areasOf(files.sort(), 'shop');
+	const imports = new Map(files.map(f => [f, importsOf(fs.readFileSync(path.join(shop, f), 'utf8'), f)]));
+	const edges = edgesOf(areas, imports);
+	const placed = layout(areas, edges);
+	const x = (id: string) => placed.find(p => p.id === id)!.x;
+	const set = new Set(['src/app/billing/checkout.py', 'src/app/billing/__init__.py', 'src/app/auth/login.py', 'src/app/db.py']);
+	assert.deepStrictEqual({
+		areas: areas.map(a => `${a.id}:${a.name}:${a.files.length}`).sort(),
+		edges: edges.map(e => `${e.from}>${e.to}`).sort(),
+		leftToRight: x('routes') < x('auth') && x('auth') < x('lib'),
+		sameEveryTime: JSON.stringify(layout(areas, edges)) === JSON.stringify(placed),
+		wrapperFolderLookedThrough: areasOf([...set, 'src/app/main.py', 'README.py'].sort(), 'proj').map(a => a.id).sort(),
+		python: importsOf('import os, sys\nfrom app.billing import checkout\nfrom . import db\nfrom ..auth.login import handle\n', 'src/app/billing/x.py'),
+		resolved: [resolveImport('app.billing.checkout', 'src/app/main.py', set), resolveImport('..auth.login', 'src/app/billing/checkout.py', set), resolveImport('.db', 'src/app/main.py', set), resolveImport('os', 'src/app/main.py', set)],
+		next: suggestNext(areas, edges, new Map(areas.map(a => [a.id, areaScore(a.files, [], 0)])), 'auth')?.id,
+	}, {
+		areas: ['auth:Auth:3', 'billing:Billing:1', 'lib:Lib:2', 'routes:Routes:1'],
+		edges: ['auth>lib', 'billing>lib', 'routes>auth', 'routes>lib'],
+		leftToRight: true,
+		sameEveryTime: true,
+		wrapperFolderLookedThrough: ['.', 'src/app/auth', 'src/app/billing'],
+		python: ['os', 'sys', 'app.billing', 'app.billing.checkout', '.', '.db', '..auth.login', '..auth.login.handle'],
+		resolved: ['src/app/billing/checkout.py', 'src/app/auth/login.py', 'src/app/db.py', undefined],
+		next: 'lib',
+	});
+});
+
+test('Claude Code always starts locked down: no settings, no hooks, no MCP, no commands', () => {
+	const read = claudeArgs({ cwd: '/p', prompt: 'x' });
+	const write = claudeArgs({ cwd: '/p', prompt: 'x', write: true, resume: 's1', fork: true });
+	const after = (args: string[], flag: string) => args.slice(args.indexOf(flag) + 1, args.findIndex((a, i) => i > args.indexOf(flag) && a.startsWith('--')));
+	assert.deepStrictEqual({
+		noSettings: read[read.indexOf('--setting-sources') + 1],
+		hooksOff: read[read.indexOf('--settings') + 1],
+		strictMcp: read.includes('--strict-mcp-config'),
+		readOnlyCannotEdit: after(read, '--disallowedTools').includes('Edit') && !after(read, '--allowedTools').includes('Edit'),
+		neverBashOrWeb: ['Bash', 'WebFetch', 'WebSearch'].every(t => after(read, '--disallowedTools').includes(t) && after(write, '--disallowedTools').includes(t)),
+		forked: write.includes('--fork-session') && write[write.indexOf('--resume') + 1] === 's1',
+	}, { noSettings: '', hooksOff: '{"disableAllHooks":true}', strictMcp: true, readOnlyCannotEdit: true, neverBashOrWeb: true, forked: true });
+});

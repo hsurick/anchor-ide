@@ -45,19 +45,22 @@ export async function copySummary(file?: unknown): Promise<string | undefined> {
 
 export async function postSummary(file?: unknown): Promise<void> {
 	const picked = await pickRecord(file);
-	if (!picked) {
-		return;
+	if (picked) {
+		await postMarkdown(picked.root, recordMarkdown(picked.record), 'this session summary');
 	}
-	const markdown = recordMarkdown(picked.record);
-	const choice = await vscode.window.showWarningMessage('Post this session summary as a comment on the pull request for the current branch?', {
+}
+
+/** Posts Markdown as a comment on the current branch's pull request, after showing exactly what will be posted. */
+export async function postMarkdown(root: string, markdown: string, what: string): Promise<void> {
+	const choice = await vscode.window.showWarningMessage(`Post ${what} as a comment on the pull request for the current branch?`, {
 		modal: true,
-		detail: `It is posted on GitHub under your account, with the "gh" command-line tool. Everyone who can see the pull request can read it, including every value below.\n\n${markdown.length > 1500 ? markdown.slice(0, 1500) + '\n…' : markdown}`,
+		detail: `It is posted on GitHub under your account, with the "gh" command-line tool. Everyone who can see the pull request can read it, including everything below.\n\n${markdown.length > 1500 ? markdown.slice(0, 1500) + '\n…' : markdown}`,
 	}, 'Post');
 	if (!choice) {
 		return;
 	}
 	await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: 'Mentor: posting…' }, () => new Promise<void>(resolve => {
-		const child = execFile('gh', ['pr', 'comment', '--body-file', '-'], { cwd: picked.root, timeout: 60_000 }, (err, stdout, stderr) => {
+		const child = execFile('gh', ['pr', 'comment', '--body-file', '-'], { cwd: root, timeout: 60_000 }, (err, stdout, stderr) => {
 			if (err) {
 				const reason = (err as NodeJS.ErrnoException).code === 'ENOENT' ? 'The GitHub CLI ("gh") is not installed.' : (stderr || err.message).trim().split('\n').pop();
 				void vscode.window.showErrorMessage(`Mentor: could not post. ${reason}`);

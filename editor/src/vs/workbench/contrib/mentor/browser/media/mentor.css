@@ -69,3 +69,267 @@
 	fill: var(--vscode-editorInfo-foreground);
 	font-size: 11px;
 }
+
+/* Code Mentor walkthroughs: everything that can be clicked sits in one layer over the code */
+.monaco-editor .mentor-layer {
+	position: absolute;
+	top: 0;
+	left: 0;
+	width: 100%;
+	height: 100%;
+	pointer-events: none;
+	z-index: 6;
+	overflow: hidden;
+	font-family: var(--vscode-font-family);
+	font-size: 13px;
+	line-height: 1.45;
+	--mentor-amber: var(--vscode-editorWarning-foreground, #e2b340);
+	--mentor-blue: var(--vscode-editorInfo-foreground, #5aa7f0);
+}
+
+.monaco-editor .mentor-layer > * {
+	pointer-events: auto;
+	position: absolute;
+	box-sizing: border-box;
+}
+
+.monaco-editor .mentor-label {
+	font-size: 10.5px;
+	font-weight: 700;
+	letter-spacing: .07em;
+	text-transform: uppercase;
+	margin-bottom: 4px;
+}
+
+.monaco-editor .mentor-layer p {
+	margin: 0 0 6px;
+}
+
+.monaco-editor .mentor-layer p:last-child {
+	margin-bottom: 0;
+}
+
+.monaco-editor .mentor-layer code {
+	font-family: var(--vscode-editor-font-family);
+	font-size: .93em;
+	color: var(--mentor-blue);
+}
+
+.monaco-editor .mentor-callout {
+	color: var(--vscode-editorWidget-foreground, var(--vscode-foreground));
+	background: var(--vscode-editorWidget-background);
+	border: 1px solid var(--vscode-editorWidget-border, var(--vscode-widget-border));
+	border-radius: 8px;
+	padding: 10px 14px;
+	box-shadow: 0 4px 14px var(--vscode-widget-shadow, rgba(0, 0, 0, .3));
+}
+
+.monaco-editor .mentor-callout .mentor-label {
+	color: var(--mentor-amber);
+}
+
+.monaco-editor .mentor-card {
+	color: var(--vscode-editorWidget-foreground, var(--vscode-foreground));
+	background: color-mix(in srgb, var(--mentor-blue) 9%, var(--vscode-editorWidget-background));
+	border: 1px solid color-mix(in srgb, var(--mentor-blue) 55%, transparent);
+	border-radius: 8px;
+	padding: 10px 14px 12px;
+}
+
+.monaco-editor .mentor-card .mentor-label {
+	color: var(--mentor-blue);
+}
+
+.monaco-editor .mentor-card.mentor-tone-check {
+	--mentor-blue: var(--vscode-charts-purple, #b180d7);
+}
+
+.monaco-editor .mentor-card.mentor-tone-done {
+	--mentor-blue: var(--vscode-testing-iconPassed, #73c991);
+}
+
+.monaco-editor .mentor-card.mentor-tone-done code,
+.monaco-editor .mentor-card.mentor-tone-check code {
+	color: var(--vscode-editorInfo-foreground, #5aa7f0);
+}
+
+.monaco-editor .mentor-card-title {
+	font-size: 14px;
+	margin-bottom: 8px;
+}
+
+.monaco-editor .mentor-card-input {
+	display: block;
+	width: 100%;
+	box-sizing: border-box;
+	resize: vertical;
+	min-height: 44px;
+	max-height: 160px;
+	font-family: inherit;
+	font-size: 13px;
+	color: var(--vscode-input-foreground);
+	background: var(--vscode-input-background);
+	border: 1px solid var(--vscode-input-border, var(--vscode-editorWidget-border, transparent));
+	border-radius: 6px;
+	padding: 6px 8px;
+	margin: 2px 0 8px;
+}
+
+.monaco-editor .mentor-card-input:focus,
+.monaco-editor .mentor-layer button:focus-visible {
+	outline: 1px solid var(--vscode-focusBorder);
+	outline-offset: 1px;
+}
+
+.monaco-editor .mentor-card-buttons {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+
+.monaco-editor .mentor-button {
+	font-family: inherit;
+	font-size: 13px;
+	color: var(--vscode-button-secondaryForeground);
+	background: var(--vscode-button-secondaryBackground);
+	border: 1px solid var(--vscode-button-border, transparent);
+	border-radius: 5px;
+	padding: 4px 12px;
+	cursor: pointer;
+	white-space: nowrap;
+}
+
+.monaco-editor .mentor-button:hover:not(:disabled) {
+	background: var(--vscode-button-secondaryHoverBackground);
+}
+
+.monaco-editor .mentor-button:disabled {
+	opacity: .4;
+	cursor: default;
+}
+
+.monaco-editor .mentor-button.mentor-primary {
+	color: var(--vscode-button-foreground);
+	background: var(--vscode-button-background);
+	font-weight: 600;
+}
+
+.monaco-editor .mentor-button.mentor-primary:hover:not(:disabled) {
+	background: var(--vscode-button-hoverBackground);
+}
+
+.monaco-editor .mentor-bar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px 12px;
+	padding: 8px 12px;
+	color: var(--vscode-editorWidget-foreground, var(--vscode-foreground));
+	background: var(--vscode-editorWidget-background);
+	border-top: 1px solid var(--vscode-editorWidget-border, var(--vscode-widget-border));
+	box-shadow: 0 -4px 12px var(--vscode-widget-shadow, rgba(0, 0, 0, .25));
+}
+
+.monaco-editor .mentor-bar-middle {
+	flex: 1 1 200px;
+	min-width: 120px;
+	overflow: hidden;
+}
+
+.monaco-editor .mentor-bar-label {
+	font-weight: 600;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.monaco-editor .mentor-bar-progress {
+	display: flex;
+	gap: 4px;
+	margin-top: 5px;
+}
+
+.monaco-editor .mentor-seg {
+	width: 26px;
+	height: 3px;
+	border-radius: 2px;
+	background: var(--vscode-editorWidget-border, rgba(128, 128, 128, .4));
+}
+
+.monaco-editor .mentor-seg-done {
+	background: color-mix(in srgb, var(--mentor-amber) 60%, transparent);
+}
+
+.monaco-editor .mentor-seg-now {
+	background: var(--mentor-amber);
+}
+
+.monaco-editor .mentor-bar-prev,
+.monaco-editor .mentor-bar-close {
+	font-size: 16px;
+	line-height: 1;
+	padding: 5px 11px;
+}
+
+.monaco-editor .mentor-bar-close {
+	background: none;
+	border-color: transparent;
+	color: var(--vscode-descriptionForeground);
+}
+
+.monaco-editor .mentor-trail {
+	display: flex;
+	align-items: center;
+	gap: 5px;
+	/* A row of its own, above the buttons */
+	order: -1;
+	flex: 1 0 100%;
+	min-width: 0;
+	overflow: hidden;
+	font-family: var(--vscode-editor-font-family);
+	font-size: 11.5px;
+}
+
+.monaco-editor .mentor-trail-arrow {
+	color: var(--vscode-descriptionForeground);
+}
+
+.monaco-editor .mentor-trail-chip {
+	font-family: inherit;
+	font-size: inherit;
+	color: var(--vscode-descriptionForeground);
+	background: var(--vscode-badge-background);
+	border: 1px solid transparent;
+	border-radius: 5px;
+	padding: 2px 7px;
+	cursor: pointer;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	max-width: 26ch;
+	flex: 0 1 auto;
+	min-width: 6ch;
+}
+
+.monaco-editor .mentor-trail-chip.mentor-trail-current {
+	color: var(--mentor-amber);
+	background: color-mix(in srgb, var(--mentor-amber) 14%, transparent);
+	border-color: var(--mentor-amber);
+}
+
+.monaco-editor .mentor-trail-chip.mentor-trail-ahead {
+	background: none;
+	border: 1px dashed var(--vscode-editorWidget-border, rgba(128, 128, 128, .5));
+}
+
+.monaco-editor .mentor-far-chip {
+	top: 10px;
+	font-family: var(--vscode-font-family);
+	font-size: 12px;
+	color: var(--mentor-blue);
+	background: color-mix(in srgb, var(--mentor-blue) 12%, var(--vscode-editorWidget-background));
+	border: 1px solid var(--mentor-blue);
+	border-radius: 5px;
+	padding: 3px 9px;
+	cursor: pointer;
+}

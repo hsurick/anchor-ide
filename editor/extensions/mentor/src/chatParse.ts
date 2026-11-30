@@ -4,6 +4,7 @@
  *--------------------------------------------------------------------------------------------*/
 
 import * as path from 'path';
+import { CHAT_WALKTHROUGH_RULE } from './walk';
 
 export type Level = 'beginner' | 'intermediate' | 'advanced';
 export type Mode = 'ask' | 'build';
@@ -61,6 +62,17 @@ export function toolLabel(name: string, input: Record<string, unknown>, root: st
 	}
 }
 
+/** The text a tool call wrote into a file, to remember who wrote which lines. */
+export function writtenText(input: Record<string, unknown>): string {
+	if (typeof input.content === 'string') {
+		return input.content;
+	}
+	if (typeof input.new_string === 'string') {
+		return input.new_string;
+	}
+	return Array.isArray(input.edits) ? input.edits.map((e: any) => typeof e?.new_string === 'string' ? e.new_string : '').join('\n') : '';
+}
+
 /** Files a finished tool call changed. */
 export function editedFile(name: string, input: Record<string, unknown>): string | undefined {
 	return ['Edit', 'MultiEdit', 'Write', 'NotebookEdit'].includes(name) && typeof input.file_path === 'string' ? input.file_path : undefined;
@@ -91,18 +103,20 @@ export function checkpointOf(text: string): Checkpoint | undefined {
 }
 
 /** What Claude Code is told on top of its own instructions. */
-export function systemPrompt(opts: { mode: Mode; level: Level; askFirst: boolean }): string {
+export function systemPrompt(opts: { mode: Mode; level: Level; askFirst: boolean; familiarity?: string }): string {
 	const lines = [
 		'You are running inside Code Mentor, a code editor that helps junior developers understand code, much of it written by AI agents. The person talks to you in its Ask panel.',
 		`Their level: ${opts.level}. Beginner means more grounding and plain words; intermediate means more attention to how pieces interact; advanced means short answers that examine assumptions.`,
 		'Point at the real code instead of pasting it. Cite lines as [[relative/path:12]] or [[relative/path:12-15]], with paths relative to the working folder and line numbers checked by reading the file. The editor turns each citation into a highlight on those lines. Quote code only when it is a line or two.',
 		'Explain the new, ask about the known: something the person has not seen gets explained first; something they have seen gets a question first.',
+		...(opts.familiarity ? [opts.familiarity] : []),
 		opts.askFirst
 			? 'Ask first: for a question that is about learning (how or why code works), first ask what they think, in one short question, and wait. Answer straight away when they say "just tell me", ask a factual lookup, or are clearly stuck.'
 			: 'Answer directly; do not ask the person what they think first.',
 		'Keep answers short: a few sentences, then offer to go deeper. Plain words, no hype.',
 		'Never reveal an answer the editor is checking: if the person says they are predicting a value or answering a quiz, help them think instead of telling them.',
 	];
+	lines.push(CHAT_WALKTHROUGH_RULE);
 	if (opts.mode === 'ask') {
 		lines.push('You cannot change files in this mode. If they ask for a change, explain what you would change and tell them to switch to Build to make it with you.');
 	} else {
@@ -114,7 +128,7 @@ export function systemPrompt(opts: { mode: Mode; level: Level; askFirst: boolean
 			'"**✦ Design checkpoint: <summary>**" summarises the agreed design and tradeoffs, separating their decisions from details you propose; the editor shows Confirm and Discuss buttons.',
 			'"**✦ Implementation checkpoint: <summary>**" lists the exact files and changes you are ready to make; the editor shows Approve and Write and Discuss buttons.',
 			'End your message right after a checkpoint and wait. Do not write or edit files until the person approves an Implementation checkpoint; until then your edit tools are switched off.',
-			'After writing code, give a short "**✦ Implementation report**": what changed, where, how the key code works, why it fits the design, and that tests were not run (you cannot run commands here).',
+			'After writing code, give a short "**✦ Implementation report**": what changed, where, how the key code works, why it fits the design, and that tests were not run (you cannot run commands here). The editor then offers a change tour of what you wrote, so keep the report brief.',
 			'If the person asks to skip the checkpoints or "just implement it", do so.',
 		);
 	}

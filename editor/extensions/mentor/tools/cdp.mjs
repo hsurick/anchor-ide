@@ -34,11 +34,26 @@ for (const [action, ...args] of script) {
 	else if (action === 'webview') {
 		// A webview is its own target; its page sits in an inner frame of the same origin
 		const frame = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find(t => t.type === 'iframe' && t.url.startsWith('vscode-webview://') && (!args[1] || t.url.includes(args[1])));
+		if (!frame) { console.log('webview', 'not found'); continue; }
 		const fws = new WebSocket(frame.webSocketDebuggerUrl);
 		await new Promise(r => fws.onopen = r);
 		const v = await new Promise(r => { fws.onmessage = e => r(JSON.parse(e.data).result?.result?.value); fws.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression: `(() => { const doc = document.querySelector('iframe')?.contentDocument ?? document; return (${args[0]}); })()`, returnByValue: true } })); });
 		fws.close();
 		console.log('webview', JSON.stringify(v));
+	}
+	else if (action === 'palette') {
+		// Runs a command by its title through the command palette, as a person would (F1, type, Enter)
+		for (const type of ['rawKeyDown', 'keyUp']) await send('Input.dispatchKeyEvent', { type, key: 'F1', code: 'F1', windowsVirtualKeyCode: 112, nativeVirtualKeyCode: 112 });
+		await new Promise(r => setTimeout(r, 700));
+		await send('Input.insertText', { text: args[0] });
+		await new Promise(r => setTimeout(r, 900));
+		for (const type of ['rawKeyDown', 'keyUp']) await send('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13 });
+	}
+	else if (action === 'waitFor') {
+		// Waits until js is truthy in the workbench page, up to args[1] ms
+		const until = Date.now() + (args[1] ?? 60000); let ok = false;
+		while (Date.now() < until && !(ok = await evaluate(args[0]))) await new Promise(r => setTimeout(r, 500));
+		console.log('waitFor', args[2] ?? '', ok ? 'ok' : 'TIMED OUT');
 	}
 	else if (action === 'wait') await new Promise(r => setTimeout(r, args[0]));
 	else if (action === 'shot') { const r = await send('Page.captureScreenshot', { format: 'png' }); fs.writeFileSync(args[0], Buffer.from(r.result.data, 'base64')); console.log('shot', args[0]); }

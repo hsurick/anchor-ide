@@ -89,6 +89,7 @@
 		return el('div', { class: 'chips' },
 			c.file ? el('span', { class: 'chip', title: 'Ask knows which file you have open' }, c.file.split('/').pop()) : el('span', { class: 'chip muted' }, 'no file open'),
 			c.selection ? el('span', { class: 'chip' }, c.selection[0] === c.selection[1] ? `line ${c.selection[0]} selected` : `lines ${c.selection[0]} to ${c.selection[1]} selected`) : undefined,
+			s.familiarity ? el('button', { class: `chip fam fam${s.familiarity.level}`, title: 'How well you know this area, from what you have answered and toured. Ask adapts to it. Click to open the map.', onclick: () => send('command', { command: 'mentor.map' }) }, `${s.familiarity.area}: ${s.familiarity.label}`) : undefined,
 			el('button', { class: 'chip level', title: 'How much Ask explains. Click to change.', onclick: () => send('level') }, `Level: ${s.level}`),
 		);
 	}
@@ -107,26 +108,30 @@
 		const c = s.context || {};
 		const file = c.file ? c.file.split('/').pop() : undefined;
 		const ask = text => () => send('send', { text });
+		const run = (command, ...args) => () => send('command', { command, args });
+		// Walkthroughs and tours run in the code itself; the rest are chat
 		const items = s.mode === 'build'
-			? [['Build something with me', 'I want to build something new. Ask me what it is, then how I would approach it.'],
-				file && ['Change this file with me', `I want to change ${file}. Ask me what I want to change and how I would do it.`]]
-			: [file && ['Walk me through this file', `Walk me through ${c.file}, one part at a time.`],
-				c.selection && ['Explain the selected lines', `Explain lines ${c.selection[0]} to ${c.selection[1]} of ${c.file}.`],
-				['Explain my last change', 'Explain my uncommitted changes (or the last commit if there are none): what changed and why it might have been done that way. Use git through the files you can read; if you can\'t see the diff, say so.'],
-				file && ['Quiz me on this', `Quiz me on ${c.file}: ask me one question at a time about what the code does, and wait for my answer.`]];
+			? [['Build something with me', ask('I want to build something new. Ask me what it is, then how I would approach it.')],
+				file && ['Change this file with me', ask(`I want to change ${file}. Ask me what I want to change and how I would do it.`)]]
+			: [file && ['Walk me through this file', run('mentor.walkthrough', `How ${c.file} works`)],
+				c.selection && ['Explain the selected lines', ask(`Explain lines ${c.selection[0]} to ${c.selection[1]} of ${c.file}.`)],
+				['Explain my last change', run('mentor.changeTour')],
+				file && ['Quiz me on this', ask(`Quiz me on ${c.file}: ask me one question at a time about what the code does, and wait for my answer.`)],
+				['Check my change before a pull request', run('mentor.check')],
+				['Show me the map', run('mentor.map')]];
 		return el('div', { class: 'empty' },
 			el('p', { class: 'muted' }, s.mode === 'build'
 				? 'Build mode: you decide how it works, Claude writes the code after you approve, then explains what it wrote.'
 				: 'Ask anything about this code. Answers point at the real lines instead of pasting them.'),
 			el('div', { class: 'section-label' }, 'Start something'),
-			el('div', { class: 'starters' }, items.filter(Boolean).map(([label, text]) => el('button', { onclick: ask(text) }, label))),
+			el('div', { class: 'starters' }, items.filter(Boolean).map(([label, action]) => el('button', { onclick: action }, label))),
 			el('label', { class: 'askfirst' },
 				el('input', { type: 'checkbox', checked: s.askFirst, onchange: () => send('askFirst') }),
 				'Ask me first',
 				el('span', { class: 'muted' }, ': on learning questions, Ask asks what you think before answering')));
 	}
 
-	function message(m, last, s) {
+	function message(m, last, s, index) {
 		if (m.role === 'user') { return el('div', { class: 'msg user' }, m.text); }
 		const body = el('div', { class: 'msg assistant' });
 		if (m.steps && m.steps.length) {
@@ -138,6 +143,16 @@
 		else if (last && s.busy && !(m.steps && m.steps.length)) { body.appendChild(el('p', { class: 'muted thinking' }, 'Thinking…')); }
 		if (m.files && m.files.length) {
 			body.appendChild(el('div', { class: 'files' }, 'Changed: ', m.files.map(f => el('button', { class: 'pointer', onclick: () => send('point', { file: f, start: 1, end: 1 }) }, f.split(/[\\/]/).pop()))));
+		}
+		if (m.preparing) { body.appendChild(el('p', { class: 'muted thinking' }, 'Preparing a walkthrough in the code…')); }
+		if (m.walk) {
+			body.appendChild(el('div', { class: 'walk-card' },
+				el('div', { class: 'walk-title' }, `Walkthrough: ${m.walk.title}`),
+				el('div', { class: 'muted small' }, `${m.walk.stops} stops in ${m.walk.files} file${m.walk.files === 1 ? '' : 's'}, shown in the code itself`),
+				el('button', { class: 'primary', onclick: () => send('walk', { index }) }, 'Start the Walkthrough')));
+		}
+		if (m.canTour && !(last && s.busy)) {
+			body.appendChild(el('button', { class: 'tour', title: 'A change tour of what Claude just wrote: grouped by intent, with its reasoning for each part', onclick: () => send('tourOfChange', { index }) }, 'Walk Me Through What Claude Wrote'));
 		}
 		if (m.error) { body.appendChild(el('p', { class: 'error' }, m.error)); }
 		return body;
@@ -169,7 +184,7 @@
 		const disabled = s.busy || s.locked || s.noFolder || s.off;
 		const box = el('textarea', {
 			rows: 3, 'aria-label': 'Message to Ask',
-			placeholder: s.locked ? 'Answer the waiting prediction first' : s.noFolder ? 'Open a folder to ask about its code' : s.off ? 'AI is switched off (mentor.ai.provider)' : s.mode === 'build' ? 'Describe what to build, or answer the checkpoint' : 'Ask anything, or say "just tell me"',
+			placeholder: s.locked === 'check' ? 'Finish the understanding check first' : s.locked ? 'Answer the waiting prediction first' : s.noFolder ? 'Open a folder to ask about its code' : s.off ? 'AI is switched off (mentor.ai.provider)' : s.mode === 'build' ? 'Describe what to build, or answer the checkpoint' : 'Ask anything, or say "just tell me"',
 			oninput: e => { draft = e.target.value; vscode.setState({ draft }); },
 			onkeydown: e => {
 				if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
@@ -181,7 +196,7 @@
 		box.value = draft;
 		if (disabled) { box.setAttribute('disabled', ''); }
 		return el('div', { class: 'composer' },
-			s.locked ? el('p', { class: 'lock' }, 'A replay is waiting for your prediction. Ask is paused so it can\'t give the answer away.') : undefined,
+			s.locked ? el('p', { class: 'lock' }, s.locked === 'check' ? 'An understanding check is open. Ask is paused so the answers are your own.' : 'A replay is waiting for your prediction. Ask is paused so it can\'t give the answer away.') : undefined,
 			box,
 			el('div', { class: 'row' },
 				el('span', { class: 'muted small' }, s.mode === 'build' ? 'Build · Claude writes only after you approve' : 'Ask · reads files, changes nothing'),
@@ -195,7 +210,7 @@
 		const atBottom = !list || list.scrollHeight - list.scrollTop - list.clientHeight < 40;
 		const focused = document.activeElement && document.activeElement.tagName === 'TEXTAREA';
 		const messages = el('div', { class: 'messages', role: 'log', 'aria-live': 'polite' },
-			s.messages.length ? s.messages.map((m, i) => message(m, i === s.messages.length - 1, s)) : starters(s),
+			s.messages.length ? s.messages.map((m, i) => message(m, i === s.messages.length - 1, s, i)) : starters(s),
 			s.checkpoint ? checkpointCard(s.checkpoint) : undefined);
 		root.replaceChildren(el('div', { class: 'ask' }, header(s), messages, composer(s)));
 		if (atBottom) { messages.scrollTop = messages.scrollHeight; } else if (list) { messages.scrollTop = list.scrollTop; }

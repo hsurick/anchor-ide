@@ -72,21 +72,21 @@ The spec is the [Product doc](https://claude.ai/artifact/YUE3DJLQcc6cnq9yYa2z1K)
 |---|---|---|---|
 | 6.1 | **Chat: Ask panel** (file, selection, level; points at code) | Real-app run: an answer highlights its lines | done |
 | 6.2 | **Building: Checkpoint cards** (VibeWise) | Real-app run: writes only after Approve and Write | done |
-| 6.3 | Walkthrough engine: **Step bar**, **Spotlight**, **Callout**, **Cross-file trail** | Smoke test walks a tour with a fake `claude` | todo |
-| 6.4 | **Arrow** between stops, in a file and across files | Smoke test sees it drawn | todo |
-| 6.5 | **Inline question** at a stop | Smoke test answers one | todo |
-| 6.6 | **Between-line panel** at a stop | Smoke test sees it drawn | todo |
-| 6.7 | **Codebase tour** ("walk me through login") | Real-app run on the TypeScript fixture | todo |
-| 6.8 | **Change tour**: **Grouped diff** with a **Reasoning card** per group | Real-app run on uncommitted changes | todo |
-| 6.9 | **Reasoning card** on any changed chunk, labelled agent's reasoning or best guess | Unit test of the label; real-app run | todo |
-| 6.10 | **Trace**: **Highlight** every use of a value; **Inline values** when the code can run | Real-app run | todo |
-| 6.11 | **Hidden-code exercise** | Smoke test opens and compares one | todo |
-| 6.12 | Chat starts walkthroughs; Build ends in a change tour | Real-app run | todo |
-| 6.13 | **Familiarity map**: **Codebase map** with "you are here", zoom into files | Real-app screenshot on both fixtures | todo |
-| 6.14 | **Familiarity colors**, earned by answers and tours, cooling over time, with a "why" | Unit test of the scoring | todo |
-| 6.15 | Chat adapts to the area's familiarity | Unit test of the prompt | todo |
-| 6.16 | **Understanding check**: 3 to 5 questions about your own diff | Smoke test with a fake `claude` | todo |
-| 6.17 | **Reviewer note** for the pull request, weak spots first | Unit test of the note | todo |
+| 6.3 | Walkthrough engine: **Step bar**, **Spotlight**, **Callout**, **Cross-file trail** | Smoke test walks a tour with a fake `claude` | partly: works in a real-app run on the TypeScript fixture; no smoke test yet |
+| 6.4 | **Arrow** between stops, in a file and across files | Smoke test sees it drawn | partly: works in a real-app run on the TypeScript fixture; no smoke test yet |
+| 6.5 | **Inline question** at a stop | Smoke test answers one | partly: code written and compiles; not yet run in the app |
+| 6.6 | **Between-line panel** at a stop | Smoke test sees it drawn | partly: code written and compiles; not yet run in the app |
+| 6.7 | **Codebase tour** ("walk me through login") | Real-app run on the TypeScript fixture | partly: works in a real-app run on the TypeScript fixture; no smoke test yet |
+| 6.8 | **Change tour**: **Grouped diff** with a **Reasoning card** per group | Real-app run on uncommitted changes | partly: code written and compiles; not yet run in the app |
+| 6.9 | **Reasoning card** on any changed chunk, labelled agent's reasoning or best guess | Unit test of the label; real-app run | partly: code written and compiles; not yet run in the app |
+| 6.10 | **Trace**: **Highlight** every use of a value; **Inline values** when the code can run | Real-app run | partly: code written and compiles; not yet run in the app |
+| 6.11 | **Hidden-code exercise** | Smoke test opens and compares one | partly: code written and compiles; not yet run in the app |
+| 6.12 | Chat starts walkthroughs; Build ends in a change tour | Real-app run | partly: code written and compiles; not yet run in the app |
+| 6.13 | **Familiarity map**: **Codebase map** with "you are here", zoom into files | Real-app screenshot on both fixtures | partly: code written and compiles; not yet run in the app |
+| 6.14 | **Familiarity colors**, earned by answers and tours, cooling over time, with a "why" | Unit test of the scoring | partly: unit tested; not yet run in the app |
+| 6.15 | Chat adapts to the area's familiarity | Unit test of the prompt | partly: code written and compiles; not yet run in the app |
+| 6.16 | **Understanding check**: 3 to 5 questions about your own diff | Smoke test with a fake `claude` | partly: code written and compiles; not yet run in the app |
+| 6.17 | **Reviewer note** for the pull request, weak spots first | Unit test of the note | partly: unit tested; not yet run in the app |
 | 6.18 | Works on any language, without running the code | Tours, map and check run on the TypeScript fixture | todo |
 | 6.19 | Packaged app rebuilt with all of it; release check green | `tools/release-check.sh` | todo |
 
