@@ -1,0 +1,273 @@
+[
+[
+"wait",
+7000
+],
+[
+"key",
+"p",
+"KeyP",
+80,
+4
+],
+[
+"wait",
+800
+],
+[
+"type",
+"billing/checkout.ts"
+],
+[
+"wait",
+900
+],
+[
+"key",
+"Enter",
+"Enter",
+13
+],
+[
+"wait",
+2000
+],
+[
+"key",
+"l",
+"KeyL",
+76,
+4
+],
+[
+"wait",
+1500
+],
+[
+"type",
+"How does data move through checkout, from the cart to the saved order?"
+],
+[
+"key",
+"Enter",
+"Enter",
+13
+],
+[
+"webviewWaitFor",
+"!!doc.querySelector('.diagram-card') || (!!doc.querySelector('.msg .error')) || (doc.querySelector('.composer button')?.textContent === 'Send' && doc.querySelectorAll('.msg.assistant').length > 0 && !doc.querySelector('.thinking'))",
+"purpose=webviewView",
+300000,
+"flow diagram"
+],
+[
+"wait",
+2500
+],
+[
+"shot",
+"/tmp/cmui/shots/diagram-flow-1.png"
+],
+[
+"webview",
+"JSON.stringify({ title: doc.querySelector('.dg-title')?.textContent, kind: doc.querySelector('.dg-kind')?.textContent, step: doc.querySelector('.dg-text')?.innerText, dots: doc.querySelectorAll('.dg-dot').length, prose: doc.querySelector('.msg.assistant:last-of-type')?.innerText.slice(0, 400) })",
+"purpose=webviewView"
+],
+[
+"log",
+"!!document.querySelector('.mentor-bar')",
+"walkthrough started (should be false)"
+],
+[
+"webview",
+"doc.querySelector('[data-key$=\":next\"]').click() || 'next'",
+"purpose=webviewView"
+],
+[
+"wait",
+1500
+],
+[
+"webview",
+"doc.querySelector('[data-key$=\":next\"]').click() || 'next'",
+"purpose=webviewView"
+],
+[
+"wait",
+2500
+],
+[
+"shot",
+"/tmp/cmui/shots/diagram-flow-3.png"
+],
+[
+"webview",
+"doc.querySelector('.dg-text')?.innerText",
+"purpose=webviewView"
+],
+[
+"log",
+"[...document.querySelectorAll('.monaco-editor .view-line')].length && document.activeElement?.className",
+"focus"
+],
+[
+"webview",
+"doc.querySelector('.dg-open').click() || 'open'",
+"purpose=webviewView"
+],
+[
+"wait",
+3000
+],
+[
+"shot",
+"/tmp/cmui/shots/diagram-big.png"
+],
+[
+"webview",
+"doc.querySelector('.dg-text')?.innerText",
+"purpose=webviewPanel"
+],
+[
+"webview",
+"[...doc.querySelectorAll('button')].find(b => b.textContent === '+ New').click() || 'new'",
+"purpose=webviewView"
+],
+[
+"wait",
+800
+],
+[
+"webview",
+"doc.querySelector('textarea').focus() || 'focused'",
+"purpose=webviewView"
+],
+[
+"type",
+"What happens in memory when orderTotal runs on a cart with two lines?"
+],
+[
+"key",
+"Enter",
+"Enter",
+13
+],
+[
+"webviewWaitFor",
+"!!doc.querySelector('.diagram-card') || (!!doc.querySelector('.msg .error')) || (doc.querySelector('.composer button')?.textContent === 'Send' && doc.querySelectorAll('.msg.assistant').length > 0 && !doc.querySelector('.thinking'))",
+"purpose=webviewView",
+300000,
+"memory diagram"
+],
+[
+"wait",
+2500
+],
+[
+"shot",
+"/tmp/cmui/shots/diagram-mem-1.png"
+],
+[
+"webview",
+"JSON.stringify({ title: doc.querySelector('.dg-title')?.textContent, kind: doc.querySelector('.dg-kind')?.textContent, step: doc.querySelector('.dg-text')?.innerText, dots: doc.querySelectorAll('.dg-dot').length, prose: doc.querySelector('.msg.assistant:last-of-type')?.innerText.slice(0, 400) })",
+"purpose=webviewView"
+],
+[
+"webview",
+"doc.querySelector('[data-key$=\":next\"]').click() || 'next'",
+"purpose=webviewView"
+],
+[
+"wait",
+1200
+],
+[
+"webview",
+"doc.querySelector('[data-key$=\":next\"]').click() || 'next'",
+"purpose=webviewView"
+],
+[
+"wait",
+1200
+],
+[
+"webview",
+"doc.querySelector('[data-key$=\":next\"]').click() || 'next'",
+"purpose=webviewView"
+],
+[
+"wait",
+2000
+],
+[
+"shot",
+"/tmp/cmui/shots/diagram-mem-4.png"
+],
+[
+"webview",
+"doc.querySelector('.dg-text')?.innerText",
+"purpose=webviewView"
+],
+[
+"webview",
+"[...doc.querySelectorAll('button')].find(b => b.textContent === '+ New').click() || 'new'",
+"purpose=webviewView"
+],
+[
+"wait",
+800
+],
+[
+"webview",
+"doc.querySelector('textarea').focus() || 'focused'",
+"purpose=webviewView"
+],
+[
+"type",
+"Show me as a sequence diagram who calls whom when a checkout request comes in"
+],
+[
+"key",
+"Enter",
+"Enter",
+13
+],
+[
+"webviewWaitFor",
+"!!doc.querySelector('.diagram-card') || !!doc.querySelector('.msg .error')",
+"purpose=webviewView",
+300000,
+"sequence diagram"
+],
+[
+"wait",
+2000
+],
+[
+"webview",
+"doc.querySelector('[data-key$=\":next\"]').click() || 'next'",
+"purpose=webviewView"
+],
+[
+"wait",
+1500
+],
+[
+"webview",
+"doc.querySelector('[data-key$=\":next\"]').click() || 'next'",
+"purpose=webviewView"
+],
+[
+"wait",
+2500
+],
+[
+"shot",
+"/tmp/cmui/shots/diagram-seq-3.png"
+],
+[
+"webview",
+"JSON.stringify({ kind: doc.querySelector('.dg-kind')?.textContent, text: doc.querySelector('.dg-text').innerText, edges: [...doc.querySelectorAll('.dg-edge')].map(g => g.getAttribute('class')), hiddenish: [...doc.querySelectorAll('.dg-node')].filter(g => getComputedStyle(g).opacity < 0.9).map(g => g.getAttribute('class')) })",
+"purpose=webviewView"
+]
+]

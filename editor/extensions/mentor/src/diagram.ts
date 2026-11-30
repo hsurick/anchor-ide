@@ -244,7 +244,8 @@ export function layoutDiagram(d: Diagram): DiagramView {
 	const byId = new Map(d.nodes.map(n => [n.id, n]));
 	// Values a box ever shows, to size it once for every step
 	const valueLines = new Map<string, number>();
-	const W = d.kind === 'sequence' ? 92 : d.kind === 'memory' ? 132 : 120;
+	// Sized for the narrow Ask panel, about 230px of room: the bigger view is there for more
+	const W = d.kind === 'sequence' ? 84 : d.kind === 'memory' ? 96 : 120;
 	for (const s of d.steps) {
 		for (const [id, v] of Object.entries(s.set)) {
 			valueLines.set(id, Math.max(valueLines.get(id) ?? 0, wrap(v, W - 12, 2, MONO).length));
@@ -271,7 +272,7 @@ export function layoutDiagram(d: Diagram): DiagramView {
 
 	if (d.kind === 'sequence') {
 		// One column per box, arrows top to bottom in step order
-		const gap = 8;
+		const gap = 6;
 		all.forEach((n, i) => { n.x = PAD + i * (W + gap); n.y = PAD; });
 		const top = PAD + Math.max(...all.map(n => n.h));
 		const rows = d.steps.filter(s => s.arrow).length;
@@ -285,7 +286,7 @@ export function layoutDiagram(d: Diagram): DiagramView {
 		const pointedAt = new Set([...d.edges, ...d.steps.map(s => s.arrow)].filter(Boolean).map(a => a!.to));
 		const laneOf = (id: string) => byId.get(id)?.lane ?? (pointedAt.has(id) ? 'heap' : 'stack');
 		const columns = (['stack', 'heap'] as const).filter(l => all.some(n => laneOf(n.id) === l));
-		const gap = 44;
+		const gap = 24;
 		width = PAD * 2 + columns.length * W + (columns.length - 1) * gap;
 		height = 0;
 		columns.forEach((lane, c) => {
@@ -300,7 +301,7 @@ export function layoutDiagram(d: Diagram): DiagramView {
 			height = Math.max(height, y + PAD - 10);
 		});
 	} else {
-		// Flow: top to bottom, each box one row below the boxes that lead to it, at most 3 side by side
+		// Flow: top to bottom, each box one row below the boxes that lead to it, at most 2 side by side
 		const rank = new Map(order.map(id => [id, 0]));
 		const at = new Map(order.map((id, i) => [id, i]));
 		const links = [...d.edges, ...d.steps.flatMap(s => s.arrow ? [s.arrow] : [])].filter(e => at.get(e.from)! < at.get(e.to)!); // forward only: no loops
@@ -314,9 +315,10 @@ export function layoutDiagram(d: Diagram): DiagramView {
 			const r = rank.get(n.id)!;
 			(rows[r] ??= []).push(n);
 		}
-		const split = rows.filter(Boolean).flatMap(row => Array.from({ length: Math.ceil(row.length / 3) }, (_, i) => row.slice(i * 3, i * 3 + 3)));
+		const split = rows.filter(Boolean).flatMap(row => Array.from({ length: Math.ceil(row.length / 2) }, (_, i) => row.slice(i * 2, i * 2 + 2)));
 		const gapX = 14, gapY = 30;
-		width = PAD * 2 + Math.max(2, ...split.map(r => r.length)) * W + (Math.max(2, ...split.map(r => r.length)) - 1) * gapX;
+		const across = Math.max(...split.map(r => r.length));
+		width = PAD * 2 + across * W + (across - 1) * gapX;
 		let y = PAD;
 		for (const row of split) {
 			const rowW = row.length * W + (row.length - 1) * gapX;

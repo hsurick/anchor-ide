@@ -78,8 +78,11 @@
 			nodes[n.id] = { g, value, n };
 		}
 		// Sequence arrows go over the lifelines but under nothing; flow arrows go under the boxes
+		// Arrow labels go on top, so a box never covers one
+		const labelLayer = svg('g');
 		pic.appendChild(edgeLayer);
 		pic.appendChild(nodeLayer);
+		pic.appendChild(labelLayer);
 
 		const counter = el('span', { class: 'dg-count' });
 		const words = el('div', { class: 'dg-words' });
@@ -88,19 +91,29 @@
 		const next = el('button', { class: 'primary', 'data-key': `${id}:next`, 'aria-label': 'Next step', onclick: () => go(step + 1 < view.frames.length ? step + 1 : 0) }, 'Next ›');
 		const dots = el('div', { class: 'dg-dots' }, view.frames.map((_, i) => el('button', { class: 'dg-dot', 'data-key': `${id}:dot${i}`, 'aria-label': `Step ${i + 1}`, title: `Step ${i + 1}`, onclick: () => go(i) })));
 
+		let settle;
 		function show(animate) {
 			const f = view.frames[step];
+			// Animations stop in a window that isn't on screen: whatever happened, each step ends looking finished
+			clearTimeout(settle);
+			if (animate) { settle = setTimeout(() => pic.querySelectorAll('.dg-node, .dg-edge').forEach(n => n.classList.add('still')), 800); }
 			for (const [nid, s] of Object.entries(f.nodes)) {
 				const node = nodes[nid];
 				if (!node) { continue; }
 				node.g.setAttribute('class', `dg-node ${s.state}${animate ? '' : ' still'}`);
 				node.value.replaceChildren(...(s.value || []).map((line, i) => svg('text', { x: node.n.x + node.n.w / 2, y: node.n.y + 15 + (node.n.lines.length + i) * 14, 'text-anchor': 'middle', class: 'dg-val' }, line)));
 			}
+			const edgeClass = e => `dg-edge ${e.state}${animate ? '' : ' still'}`;
 			edgeLayer.replaceChildren(...f.edges.map(e => {
-				const g = svg('g', { class: `dg-edge ${e.state}${animate ? '' : ' still'}` });
+				const g = svg('g', { class: edgeClass(e) });
 				g.appendChild(svg('polyline', { points: e.points.map(p => p.join(',')).join(' '), pathLength: 1 }));
 				g.appendChild(svg('polygon', { points: e.head.map(p => p.join(',')).join(' ') }));
-				if (e.label) { g.appendChild(svg('text', { x: e.lx, y: e.ly, 'text-anchor': 'middle', class: 'dg-elabel' }, e.label)); }
+				return g;
+			}));
+			// In memory, arrows between the columns are short: only the step's own arrow is labelled
+			labelLayer.replaceChildren(...f.edges.filter(e => e.label && (view.kind !== 'memory' || e.state === 'new')).map(e => {
+				const g = svg('g', { class: edgeClass(e) });
+				g.appendChild(svg('text', { x: e.lx, y: e.ly, 'text-anchor': 'middle', class: 'dg-elabel' }, e.label));
 				return g;
 			}));
 			pic.setAttribute('aria-label', `${view.title}, step ${step + 1} of ${view.frames.length}: ${f.text}`);
@@ -125,7 +138,11 @@
 			else if (e.key === 'ArrowLeft') { e.preventDefault(); go(step - 1); }
 		});
 
-		box.append(
+		// Drawn near its natural size: a small diagram doesn't blow up to fill a wide view
+		pic.style.maxWidth = `${Math.round(view.width * (opts.big ? 2 : 1.25))}px`;
+		// ...and a wide one scrolls sideways in the narrow chat rather than shrinking past reading
+		if (!opts.big) { pic.style.minWidth = `${Math.round(view.width * 0.8)}px`; }
+		box.append(...[
 			el('div', { class: 'dg-head' },
 				el('span', { class: 'dg-kind' }, KIND[view.kind] || 'Diagram'),
 				el('span', { class: 'dg-title', text: view.title }),
@@ -133,8 +150,10 @@
 			el('div', { class: 'dg-pic' }, pic),
 			text,
 			el('div', { class: 'dg-nav' }, back, dots, next),
-			view.kind === 'memory' ? el('p', { class: 'dg-note' }, 'The values are an example Claude picked to explain it, not from running your code.') : undefined);
+			view.kind === 'memory' ? el('p', { class: 'dg-note' }, 'The values are an example Claude picked to explain it, not from running your code.') : undefined].filter(Boolean));
 		show(false);
+		// Too wide for the chat: say it scrolls, once it is on the page and can be measured
+		requestAnimationFrame(() => { const area = box.querySelector('.dg-pic'); if (area && area.scrollWidth > area.clientWidth + 2) { area.after(el('p', { class: 'dg-note dg-wide' }, opts.onOpen ? 'Scroll sideways to see all of it, or open it bigger with ⤢.' : 'Scroll sideways to see all of it.')); } });
 		return box;
 	}
 

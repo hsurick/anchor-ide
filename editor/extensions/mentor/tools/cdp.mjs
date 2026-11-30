@@ -15,6 +15,17 @@ ws.onmessage = e => { const m = JSON.parse(e.data); pending.get(m.id)?.(m); };
 const send = (method, params = {}) => new Promise(r => { pending.set(++id, r); ws.send(JSON.stringify({ id, method, params })); });
 const evaluate = async expr => (await send('Runtime.evaluate', { expression: expr, returnByValue: true, awaitPromise: true })).result?.result?.value;
 const click = async (x, y) => { for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 }); };
+/** Runs js in a webview: its own target, with its page in an inner frame of the same origin. `match` picks the webview by its URL. */
+async function inWebview(js, match) {
+	const frame = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find(t => t.type === 'iframe' && t.url.startsWith('vscode-webview://') && (!match || t.url.includes(match)));
+	if (!frame) { return 'not found'; }
+	const fws = new WebSocket(frame.webSocketDebuggerUrl);
+	await new Promise(r => fws.onopen = r);
+	const v = await new Promise(r => { fws.onmessage = e => r(JSON.parse(e.data).result?.result?.value); fws.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression: `(() => { const doc = document.querySelector('iframe')?.contentDocument ?? document; return (${js}); })()`, returnByValue: true } })); });
+	fws.close();
+	return v;
+}
+
 for (const [action, ...args] of script) {
 	if (action === 'eval' || action === 'log') { const v = await evaluate(args[0]); if (action === 'log') console.log(args[1] ?? 'value', JSON.stringify(v)); }
 	else if (action === 'key') { const [key, code, keyCode, modifiers = 0] = args; for (const type of ['keyDown', 'keyUp']) await send('Input.dispatchKeyEvent', { type: type === 'keyDown' ? 'rawKeyDown' : 'keyUp', key, code, windowsVirtualKeyCode: keyCode, nativeVirtualKeyCode: keyCode, modifiers }); }
@@ -32,14 +43,13 @@ for (const [action, ...args] of script) {
 		for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1, modifiers: 4 });
 	}
 	else if (action === 'webview') {
-		// A webview is its own target; its page sits in an inner frame of the same origin
-		const frame = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find(t => t.type === 'iframe' && t.url.startsWith('vscode-webview://') && (!args[1] || t.url.includes(args[1])));
-		if (!frame) { console.log('webview', 'not found'); continue; }
-		const fws = new WebSocket(frame.webSocketDebuggerUrl);
-		await new Promise(r => fws.onopen = r);
-		const v = await new Promise(r => { fws.onmessage = e => r(JSON.parse(e.data).result?.result?.value); fws.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression: `(() => { const doc = document.querySelector('iframe')?.contentDocument ?? document; return (${args[0]}); })()`, returnByValue: true } })); });
-		fws.close();
-		console.log('webview', JSON.stringify(v));
+		console.log('webview', JSON.stringify(await inWebview(args[0], args[1])));
+	}
+	else if (action === 'webviewWaitFor') {
+		// Waits until js is truthy in a webview, up to args[2] ms
+		const until = Date.now() + (args[2] ?? 60000); let ok = false;
+		while (Date.now() < until && !(ok = await inWebview(args[0], args[1]))) await new Promise(r => setTimeout(r, 1000));
+		console.log('webviewWaitFor', args[3] ?? '', ok ? 'ok' : 'TIMED OUT');
 	}
 	else if (action === 'palette') {
 		// Runs a command by its title through the command palette, as a person would (F1, type, Enter)

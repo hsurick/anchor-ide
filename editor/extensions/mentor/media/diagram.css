@@ -1,18 +1,19 @@
 /* Stepped diagrams, in the Ask chat and in the bigger view. Colors come from the theme. */
-.diagram-card { --dg-bg: var(--vscode-editorWidget-background, var(--vscode-editor-background)); border: 1px solid var(--vscode-widget-border, var(--vscode-panel-border)); border-radius: 8px; padding: 10px 12px; margin-top: 8px; background: var(--dg-bg); }
+.diagram-card { --dg-bg: var(--vscode-editorWidget-background, var(--vscode-editor-background)); border: 1px solid var(--vscode-widget-border, var(--vscode-panel-border)); border-radius: 8px; padding: 8px; margin: 8px -4px 0; background: var(--dg-bg); }
 .diagram-card.big { --dg-bg: var(--vscode-editor-background); border: none; max-width: 980px; margin: 0 auto; padding: 16px 20px; }
 .dg-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
 .dg-kind { font-size: 10px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; padding: 0 6px; border-radius: 8px; color: var(--vscode-charts-blue); background: color-mix(in srgb, var(--vscode-charts-blue) 15%, transparent); }
 .dg-title { font-weight: 600; flex: 1; }
 .dg-open { font-size: 15px; line-height: 1; padding: 2px 6px; }
-.dg-pic { display: flex; justify-content: center; }
-.diagram-svg { width: 100%; height: auto; max-width: 560px; overflow: visible; font-family: var(--vscode-font-family); }
+.dg-pic { display: flex; justify-content: safe center; overflow-x: auto; }
+.diagram-svg { width: 100%; height: auto; overflow: visible; font-family: var(--vscode-font-family); }
 .big .diagram-svg { max-width: none; max-height: calc(100vh - 200px); }
 .dg-lane { font-size: 10px; font-weight: 600; fill: var(--vscode-descriptionForeground); letter-spacing: .04em; }
-.dg-life { stroke: var(--vscode-widget-border, var(--vscode-descriptionForeground)); stroke-dasharray: 3 3; }
+.dg-life { stroke: var(--vscode-descriptionForeground); stroke-opacity: .45; stroke-dasharray: 3 3; }
 
 .dg-node rect { fill: var(--dg-bg); stroke: var(--vscode-descriptionForeground); stroke-opacity: .55; stroke-width: 1; transition: stroke .25s, fill .25s, opacity .25s; }
 .dg-node { transition: opacity .3s; }
+.dg-node.still, .dg-node.still rect { transition: none; }
 .dg-label { font-size: 11px; font-weight: 600; fill: var(--vscode-foreground); }
 .dg-val { font-size: 11px; font-family: var(--vscode-editor-font-family); fill: var(--vscode-charts-green); }
 .dg-node.focus rect { stroke: var(--vscode-focusBorder); stroke-opacity: 1; stroke-width: 2; fill: color-mix(in srgb, var(--vscode-focusBorder) 14%, var(--dg-bg)); }
@@ -36,13 +37,14 @@
 .dg-text { margin: 8px 0 6px; min-height: 2.6em; }
 .dg-count { display: block; font-size: 11px; color: var(--vscode-descriptionForeground); }
 .dg-nav { display: flex; align-items: center; gap: 8px; }
-.dg-dots { flex: 1; display: flex; justify-content: center; gap: 4px; flex-wrap: wrap; }
-button.dg-dot { width: 18px; height: 6px; padding: 0; border-radius: 3px; background: color-mix(in srgb, var(--vscode-descriptionForeground) 30%, transparent); }
+.dg-dots { flex: 1; display: flex; justify-content: center; gap: 3px; min-width: 0; }
+button.dg-dot { flex: 0 1 10px; min-width: 3px; height: 6px; padding: 0; border-radius: 3px; background: color-mix(in srgb, var(--vscode-descriptionForeground) 30%, transparent); }
 button.dg-dot.done { background: color-mix(in srgb, var(--vscode-focusBorder) 55%, transparent); }
 button.dg-dot.on { background: var(--vscode-focusBorder); }
 .dg-note { margin: 8px 0 0; font-size: 11px; color: var(--vscode-descriptionForeground); }
 .big .dg-text { font-size: 14px; max-width: 760px; margin: 12px auto 10px; }
 .big .dg-nav { max-width: 760px; margin: 0 auto; }
+.big button.dg-dot { flex-basis: 18px; }
 
 @keyframes dg-draw { to { stroke-dashoffset: 0; } }
 @keyframes dg-fade { to { opacity: 1; } }
@@ -51,3 +53,4 @@ button.dg-dot.on { background: var(--vscode-focusBorder); }
 	.dg-node, .dg-node rect { transition: none; }
 	.dg-node.new:not(.still), .dg-edge.new:not(.still) polyline, .dg-edge.new:not(.still) polygon, .dg-edge.new:not(.still) text { animation: none; stroke-dasharray: none; opacity: 1; }
 }
+.dg-note.dg-wide { margin: 2px 0 0; text-align: center; }
