@@ -22,6 +22,7 @@ What was built overnight and through the morning, on `overnight-1130` (not pushe
 
 - **"Explain what Claude wrote" really used Claude's own session for the first time.** The resumed session that wrote the code always refused the question ("Details: `[reasoning_extraction]`"), because it asked for "your real reasoning from then". The editor quietly fell back to a fresh guess, labelled "AI's best guess". It now asks what was decided in the conversation (the design choices, the plan, the options turned down), and the tour says **From the session that wrote it**. A unit test keeps the old wording out.
 - **Build in a JavaScript project** (real Claude, `node --test`): the plan said "I found no tests in the project" although `todos.test.js` was there, so a new chat now tells Claude where the test files are; the plan then added a test. A code block indented under a numbered step showed its backticks as text and restarted the numbering; both fixed.
+- **Release checks open the right app.** The source build and the packaged app share a bundle id, and macOS kept starting the source build, so the packaged checks hung. A packaged app now starts from its own binary (its windows still never take focus). Release check 7/7 on a48f42ee.
 - **Try Again** on failed walkthroughs, quizzes, traces, change tours and bug hunts; Get Started ticks a step only when it really started.
 
 ## Decided, not built
