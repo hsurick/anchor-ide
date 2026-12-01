@@ -181,7 +181,7 @@ test('the reviewer note shows the author\'s own words, weak spots first', () => 
 		'',
 		'AI\'s read: **Explained well** (Names the shared-network problem.)',
 		'',
-		'_Made with Code Mentor\'s understanding check. The answers are the author\'s own words; the "AI\'s read" lines are an AI\'s opinion of them, not a grade. Code Mentor\'s own chat was paused while they answered; it cannot see other tools._',
+		'_Made with Anchor IDE\'s understanding check. The answers are the author\'s own words; the "AI\'s read" lines are an AI\'s opinion of them, not a grade. Anchor IDE\'s own chat was paused while they answered; it cannot see other tools._',
 	].join('\n'));
 });
 

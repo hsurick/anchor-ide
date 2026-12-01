@@ -84,7 +84,7 @@ export function saveRecord(file: string, record: SessionRecord, answers: Recorde
 	// Records are private by default: the folder tells git to ignore it, unless the person removes this file
 	const ignore = path.join(folder, '.gitignore');
 	if (!fs.existsSync(ignore)) {
-		fs.writeFileSync(ignore, '# Code Mentor records stay on this machine unless you choose to share them.\n*\n');
+		fs.writeFileSync(ignore, '# Anchor IDE records stay on this machine unless you choose to share them.\n*\n');
 	}
 	// Write then rename, so quitting mid-write never leaves a half-written record
 	const temporary = `${file}.${process.pid}.tmp`;
@@ -136,7 +136,7 @@ export function recordMarkdown(r: SessionRecord): string {
 		`| \`${cell(a.file)}:${a.line}\` | ${a.variable === 'next line' ? 'which line runs next' : `\`${cell(a.variable === 'return' ? 'return value' : a.variable)}\``} | ${a.skipped ? '–' : `\`${cell(a.predicted)}\``} | \`${cell(a.actual)}\` | ${result(a)} |`);
 	const files = Object.entries(r.code).map(([file, hash]) => `\`${cell(file)}\` (\`${hash.slice(0, 8)}\`)`).join(', ');
 	return [
-		'### Code Mentor: comprehension check',
+		'### Anchor IDE: comprehension check',
 		'',
 		`Replayed \`${cell(r.test)}\`${r.commit ? ` at \`${r.commit}\`` : ''} on ${r.startedAt.slice(0, 10)}${r.author ? ` by ${cell(r.author)}` : ''}.`,
 		`Predicted **${r.correct} of ${r.questions}** correctly before seeing them${r.answered < r.questions ? ` (${r.answered} answered)` : ''}${r.aiSuggestionsOff ? ', with editor AI suggestions switched off' : ''}. Answers were checked against a recording of the test run, not by AI.`,
@@ -173,7 +173,7 @@ export function historyMarkdown(records: SessionRecord[]): string {
 	const pct = (correct: number, answered: number) => answered ? ` (${Math.round(100 * correct / answered)}%)` : '';
 	const cell = (text: string) => String(text).replace(/\|/g, '\\|');
 	return [
-		'# Code Mentor sessions in this folder',
+		'# Anchor IDE sessions in this folder',
 		'',
 		`${t.sessions} sessions, ${t.correct} of ${t.answered} predictions right${pct(t.correct, t.answered)}.`,
 		'',

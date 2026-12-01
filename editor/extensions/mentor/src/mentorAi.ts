@@ -35,17 +35,17 @@ export class MentorAi {
 	/** True once the person has agreed, in this folder, to Claude Code reading it. Says why not otherwise. */
 	async allowed(): Promise<boolean> {
 		if (!this.root()) {
-			void vscode.window.showInformationMessage('Mentor: open a folder first, so Claude knows which code you mean.');
+			void vscode.window.showInformationMessage('Anchor: open a folder first, so Claude knows which code you mean.');
 			return false;
 		}
 		// Claude Code reads the project's files and CLAUDE.md, which an untrusted folder may have written to steer it
 		if (!vscode.workspace.isTrusted) {
 			void vscode.commands.executeCommand('workbench.trust.manage');
-			void vscode.window.showInformationMessage('Mentor: trust this folder first. This lets Claude Code read the project\'s files.');
+			void vscode.window.showInformationMessage('Anchor: trust this folder first. This lets Claude Code read the project\'s files.');
 			return false;
 		}
 		if (this.off()) {
-			const choice = await vscode.window.showInformationMessage('Mentor: AI is switched off.', 'Choose an AI Tool');
+			const choice = await vscode.window.showInformationMessage('Anchor: AI is switched off.', 'Choose an AI Tool');
 			if (choice) {
 				await vscode.commands.executeCommand('workbench.action.openSettings', 'mentor.ai.provider');
 			}
@@ -85,7 +85,7 @@ export class MentorAi {
 		}
 		if (result.error || !result.text.trim()) {
 			if (!opts.quiet && !opts.noErrorToast) {
-				void vscode.window.showErrorMessage(`Mentor: ${result.error ?? 'Claude Code gave no answer.'}`);
+				void vscode.window.showErrorMessage(`Anchor: ${result.error ?? 'Claude Code gave no answer.'}`);
 			}
 			return undefined;
 		}

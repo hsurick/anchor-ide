@@ -13,7 +13,7 @@ E=$PWD/extensions/mentor; T=/tmp/cmui
 pkill -9 -f "user-data-dir=$T"; sleep 1; rm -rf $T; mkdir -p $T/ud/User; cp -R "$E/sample" $T/sample
 printf '{"mentor.pythonPath": "%s", "mentor.questionsPerSession": 3, "workbench.startupEditor": "none", "window.dialogStyle": "custom", "terminal.integrated.gpuAcceleration": "off"}' "${MENTOR_UI_PYTHON:-$E/.venv/bin/python}" > $T/ud/User/settings.json
 SCRIPT="${ARG:-$E/tools/ui-check.json}"; sed "s#EXTENSION#$E#g" "$SCRIPT" > $T/script.json
-# MENTOR_APP=<Code Mentor.app> drives the packaged app instead of the source build
+# MENTOR_APP=<Anchor IDE.app> drives the packaged app instead of the source build
 # In the background: the window never takes focus from what you're doing
 "$E/tools/launch.sh" $T/log.txt --user-data-dir=$T/ud --extensions-dir=$T/ed --disable-workspace-trust --remote-debugging-port=9337 $T/sample
 sleep 3

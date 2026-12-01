@@ -1,6 +1,6 @@
 # Replay a test and predict (Python)
 
-Above every test there is a **Replay with Mentor** link. Click it and Code Mentor runs the test, records every line, and steps through it with you, showing real values beside the code.
+Above every test there is a **Replay with Mentor** link. Click it and Anchor IDE runs the test, records every line, and steps through it with you, showing real values beside the code.
 
 | Key | Does |
 |---|---|

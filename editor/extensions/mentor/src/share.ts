@@ -13,12 +13,12 @@ async function pickRecord(file?: unknown): Promise<{ root: string; record: Sessi
 	// A record's own path says which project it belongs to: <root>/.mentor/records/<name>.json
 	const root = typeof file === 'string' ? path.resolve(file, '..', '..', '..') : vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
 	if (!root) {
-		void vscode.window.showErrorMessage('Mentor: open a project folder first.');
+		void vscode.window.showErrorMessage('Anchor: open a project folder first.');
 		return undefined;
 	}
 	const records = loadRecords(root).filter(r => r.record.answered > 0);
 	if (records.length === 0) {
-		void vscode.window.showInformationMessage('Mentor: no saved sessions yet. Replay a test and answer at least one prediction first.');
+		void vscode.window.showInformationMessage('Anchor: no saved sessions yet. Replay a test and answer at least one prediction first.');
 		return undefined;
 	}
 	const chosen = typeof file === 'string' ? records.find(r => r.file === file)
@@ -39,7 +39,7 @@ export async function copySummary(file?: unknown): Promise<string | undefined> {
 	}
 	const markdown = recordMarkdown(picked.record);
 	await vscode.env.clipboard.writeText(markdown);
-	void vscode.window.showInformationMessage('Mentor: summary copied. Paste it into your pull request description.');
+	void vscode.window.showInformationMessage('Anchor: summary copied. Paste it into your pull request description.');
 	return markdown;
 }
 
@@ -62,14 +62,14 @@ export async function postMarkdown(root: string, markdown: string, what: string)
 	if (!choice) {
 		return;
 	}
-	await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: 'Mentor: posting…' }, () => new Promise<void>(resolve => {
+	await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: 'Anchor: posting…' }, () => new Promise<void>(resolve => {
 		const child = execFile('gh', ['pr', 'comment', '--body-file', '-'], { cwd: root, timeout: 60_000 }, (err, stdout, stderr) => {
 			if (err) {
 				const reason = (err as NodeJS.ErrnoException).code === 'ENOENT' ? 'The GitHub CLI ("gh") is not installed.' : (stderr || err.message).trim().split('\n').pop();
-				void vscode.window.showErrorMessage(`Mentor: could not post. ${reason}`);
+				void vscode.window.showErrorMessage(`Anchor: could not post. ${reason}`);
 			} else {
 				const url = stdout.trim();
-				void vscode.window.showInformationMessage(`Mentor: posted.`, ...(url.startsWith('https://') ? ['Open'] : []))
+				void vscode.window.showInformationMessage(`Anchor: posted.`, ...(url.startsWith('https://') ? ['Open'] : []))
 					.then(open => open ? vscode.env.openExternal(vscode.Uri.parse(url)) : undefined);
 			}
 			resolve();

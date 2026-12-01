@@ -1,5 +1,5 @@
 /*---------------------------------------------------------------------------------------------
- *  Code Mentor: the built-in add-on. Everything the product does lives here, except drawing
+ *  Anchor IDE: the built-in add-on. Everything the product does lives here, except drawing
  *  between lines and over code, which needs the editor core (src/vs/workbench/contrib/mentor).
  *--------------------------------------------------------------------------------------------*/
 
@@ -71,7 +71,7 @@ export function activate(context: vscode.ExtensionContext) {
 	let session: Session | undefined;
 	let lastSession: Session | undefined;
 	let lastAgentEdits: string[] = [];
-	const output = vscode.window.createOutputChannel('Code Mentor');
+	const output = vscode.window.createOutputChannel('Anchor IDE');
 	context.subscriptions.push(output);
 	const panel = new MentorPanel(context.extensionUri, index => void goTo(index), () => walker.panelState());
 	const mentorAi = new MentorAi(context);
@@ -304,7 +304,7 @@ export function activate(context: vscode.ExtensionContext) {
 		editor.setDecorations(askDeco, pending ? [{ range: new vscode.Range(line.range.end, line.range.end), renderOptions: { after: { contentText: `❓ ${askText(pending)}  (Alt+] to answer)` } } }] : []);
 		editor.selection = new vscode.Selection(line.range.start, line.range.start);
 		editor.revealRange(line.range, vscode.TextEditorRevealType.InCenterIfOutsideViewport);
-		// Tables between lines and arrows need the Code Mentor editor; in plain VS Code the command is missing
+		// Tables between lines and arrows need the Anchor IDE editor; in plain VS Code the command is missing
 		const loop = visualsOn ? loopBlock(s.steps, s.index) : undefined;
 		const call = visualsOn ? callVisuals(s.steps, s.index) : {};
 		const blocks = [loop, call.label].filter((b): b is Block => !!b);
@@ -345,7 +345,7 @@ export function activate(context: vscode.ExtensionContext) {
 			const answers = [...s.answers.values()];
 			const saved = s.saved?.file;
 			// Not awaited: the message stays up until dismissed and must not hold up the next command
-			void vscode.window.showInformationMessage(`Mentor: you predicted ${answers.filter(a => a.correct).length} of ${answers.length} values right in ${s.recording.selector}.`, ...(saved ? ['Copy for Pull Request', 'Show Record'] : []))
+			void vscode.window.showInformationMessage(`Anchor: you predicted ${answers.filter(a => a.correct).length} of ${answers.length} values right in ${s.recording.selector}.`, ...(saved ? ['Copy for Pull Request', 'Show Record'] : []))
 				.then(async choice => {
 					if (choice === 'Show Record' && saved) {
 						await vscode.window.showTextDocument(vscode.Uri.file(saved));
@@ -368,7 +368,7 @@ export function activate(context: vscode.ExtensionContext) {
 			})));
 			familiarity.refresh(); // a prediction answered moves the map's colors
 		} catch (err) {
-			void vscode.window.showErrorMessage(`Mentor: could not save your answers to ${s.saved.file}: ${err instanceof Error ? err.message : err}`);
+			void vscode.window.showErrorMessage(`Anchor: could not save your answers to ${s.saved.file}: ${err instanceof Error ? err.message : err}`);
 		}
 	};
 
@@ -416,7 +416,7 @@ export function activate(context: vscode.ExtensionContext) {
 		}
 		if (index >= s.steps.length) {
 			const done = s.questions.size ? ` Predictions: ${[...s.answers.values()].filter(a => a.correct).length} of ${s.questions.size} right.` : '';
-			void vscode.window.showInformationMessage(`Mentor: end of the recording.${done} Press Esc to stop or Alt+[ to go back.`);
+			void vscode.window.showInformationMessage(`Anchor: end of the recording.${done} Press Esc to stop or Alt+[ to go back.`);
 			await show();
 			return;
 		}
@@ -449,7 +449,7 @@ export function activate(context: vscode.ExtensionContext) {
 		}
 		// A walkthrough started while the test was recording: the replay asked for first gives way
 		if (walker.current()) {
-			void vscode.window.showInformationMessage(`Mentor: the replay of ${selector} is ready, but a walkthrough is open. Replay it again when you're done.`);
+			void vscode.window.showInformationMessage(`Anchor: the replay of ${selector} is ready, but a walkthrough is open. Replay it again when you're done.`);
 			return;
 		}
 		const max = replayOnly ? 0 : vscode.workspace.getConfiguration('mentor', uri).get<number>('questionsPerSession', 5);
@@ -471,7 +471,7 @@ export function activate(context: vscode.ExtensionContext) {
 		const relative = (file: string) => path.relative(recording.root, file).split(path.sep).join('/');
 		const questions = findQuestions(recording.steps, max, lineOf, attempt, selector.split('::').pop(), q => seen.has(`${relative(q.file)}:${q.line}:${q.variable}:${q.actual}`));
 		if (max > 0 && questions.length === 0 && previous.length) {
-			void vscode.window.showInformationMessage('Mentor: you have seen all the answers for this test, so this replay has no predictions. Edit it, or try another test.');
+			void vscode.window.showInformationMessage('Anchor: you have seen all the answers for this test, so this replay has no predictions. Edit it, or try another test.');
 		}
 		const files = [...new Set(recording.steps.map(step => step.file))];
 		const saved = questions.length ? await newRecord(recording.root, recording.nodeId, files, recording.steps.length, recording.failed, questions.length, watched.includes(recording.nodeId)) : undefined;
@@ -491,14 +491,14 @@ export function activate(context: vscode.ExtensionContext) {
 		panel.reveal();
 		await show();
 		if (recording.timedOut) {
-			void vscode.window.showWarningMessage(`Mentor: ${selector} was still running after ${Math.round(RECORD_TIMEOUT_MS / 60_000)} minutes, so it was stopped. The replay shows what ran until then.`);
+			void vscode.window.showWarningMessage(`Anchor: ${selector} was still running after ${Math.round(RECORD_TIMEOUT_MS / 60_000)} minutes, so it was stopped. The replay shows what ran until then.`);
 		}
 		if (recording.truncated) {
-			void vscode.window.showWarningMessage('Mentor: this test runs a lot of code. Only its first 20,000 steps were recorded, so the replay stops early.');
+			void vscode.window.showWarningMessage('Anchor: this test runs a lot of code. Only its first 20,000 steps were recorded, so the replay stops early.');
 		}
 		if (recording.failed && !replayOnly) {
 			const why = session && !unanswered(session) ? pytestErrors(recording.output)[0] : undefined;
-			void vscode.window.showWarningMessage(`Mentor: ${selector} failed${why ? `: ${why}` : ''}. Step through to see how it got there.`, ...(failureStep(recording.steps) >= 0 ? ['Jump to the Failure'] : []))
+			void vscode.window.showWarningMessage(`Anchor: ${selector} failed${why ? `: ${why}` : ''}. Step through to see how it got there.`, ...(failureStep(recording.steps) >= 0 ? ['Jump to the Failure'] : []))
 				.then(choice => choice ? toFailure() : undefined);
 		}
 	};
@@ -508,7 +508,7 @@ export function activate(context: vscode.ExtensionContext) {
 		const s = session;
 		const at = s ? failureStep(s.steps) : -1;
 		if (!s || at === -1) {
-			void vscode.window.showInformationMessage('Mentor: nothing raised an exception in this run.');
+			void vscode.window.showInformationMessage('Anchor: nothing raised an exception in this run.');
 			return;
 		}
 		await goTo(at);
@@ -525,7 +525,7 @@ export function activate(context: vscode.ExtensionContext) {
 		}
 		const origin = valueOrigin(s.steps, s.index, name);
 		if (origin === -1) {
-			void vscode.window.showInformationMessage(`Mentor: ${name} has had this value since the run started here.`);
+			void vscode.window.showInformationMessage(`Anchor: ${name} has had this value since the run started here.`);
 			return;
 		}
 		await goTo(origin);
@@ -537,7 +537,7 @@ export function activate(context: vscode.ExtensionContext) {
 			return;
 		}
 		if (!s.showUnrun && unanswered(s)) {
-			void vscode.window.showInformationMessage('Mentor: make your predictions first. Showing the lines that never run would give away which way the code goes.');
+			void vscode.window.showInformationMessage('Anchor: make your predictions first. Showing the lines that never run would give away which way the code goes.');
 			return;
 		}
 		s.showUnrun = !s.showUnrun;
@@ -547,11 +547,11 @@ export function activate(context: vscode.ExtensionContext) {
 	const recordAgain = async () => {
 		const previous = session ?? lastSession;
 		if (!previous) {
-			void vscode.window.showErrorMessage('Mentor: replay a test first, then edit the code and run this.');
+			void vscode.window.showErrorMessage('Anchor: replay a test first, then edit the code and run this.');
 			return;
 		}
 		if (session && unanswered(session)) {
-			void vscode.window.showInformationMessage('Mentor: make your predictions first. Comparing with a new run would show what this one does.');
+			void vscode.window.showInformationMessage('Anchor: make your predictions first. Comparing with a new run would show what this one does.');
 			return;
 		}
 		const at = previous.index;
@@ -563,7 +563,7 @@ export function activate(context: vscode.ExtensionContext) {
 		s.comparison = compareRuns(previous.steps, s.steps);
 		s.index = matchingStep(previous.steps, at, s.steps);
 		await show();
-		void vscode.window.showInformationMessage(`Mentor: ${s.comparison}`);
+		void vscode.window.showInformationMessage(`Anchor: ${s.comparison}`);
 	};
 
 	// Editing a recorded file mid-replay: offer once to record again and compare
@@ -574,7 +574,7 @@ export function activate(context: vscode.ExtensionContext) {
 			return;
 		}
 		s.offeredAgain = true;
-		void vscode.window.showInformationMessage(`Mentor: ${path.basename(document.uri.fsPath)} changed since this run was recorded. Record again and compare?`, 'Record Again')
+		void vscode.window.showInformationMessage(`Anchor: ${path.basename(document.uri.fsPath)} changed since this run was recorded. Record again and compare?`, 'Record Again')
 			.then(choice => choice ? recordAgain() : undefined);
 	};
 
@@ -586,7 +586,7 @@ export function activate(context: vscode.ExtensionContext) {
 		const line = editor?.selection.active.line ?? 0;
 		const test = editor && testAt(editor.document.getText(), line);
 		if (!editor || !test) {
-			void vscode.window.showErrorMessage('Mentor: replay works on Python tests (pytest). Put the cursor inside a test function (def test_...), or click "Replay with Mentor" above one. For other languages, try a walkthrough or a quiz in Ask.');
+			void vscode.window.showErrorMessage('Anchor: replay works on Python tests (pytest). Put the cursor inside a test function (def test_...), or click "Replay with Mentor" above one. For other languages, try a walkthrough or a quiz in Ask.');
 			return;
 		}
 		await start(editor.document.uri, test);
@@ -611,12 +611,12 @@ export function activate(context: vscode.ExtensionContext) {
 	const sessionForFile = async (file?: unknown, selector?: unknown) => {
 		const target = typeof file === 'string' ? file : file instanceof vscode.Uri ? file.fsPath : vscode.window.activeTextEditor?.document.uri.fsPath;
 		if (!target || !target.endsWith('.py')) {
-			void vscode.window.showErrorMessage('Mentor: open a Python file first.');
+			void vscode.window.showErrorMessage('Anchor: open a Python file first.');
 			return;
 		}
 		const tests = (await testsFor(target)).filter(t => typeof selector !== 'string' || t.selector === selector);
 		if (tests.length === 0) {
-			void vscode.window.showInformationMessage(`Mentor: no test mentions ${path.basename(target)}. Write one, then click "Replay with Mentor" above it.`);
+			void vscode.window.showInformationMessage(`Anchor: no test mentions ${path.basename(target)}. Write one, then click "Replay with Mentor" above it.`);
 			return;
 		}
 		const pick = tests.length === 1 ? tests[0] : await vscode.window.showQuickPick(tests, { title: `Replay a test that uses ${path.basename(target)}`, placeHolder: 'Which test?', matchOnDescription: true });
@@ -671,7 +671,7 @@ export function activate(context: vscode.ExtensionContext) {
 	const runAi = async (title: string, prompt: string): Promise<string | undefined> => {
 		const provider = aiProvider();
 		if (provider === 'off') {
-			const choice = await vscode.window.showInformationMessage('Mentor: AI is switched off.', 'Choose an AI Tool');
+			const choice = await vscode.window.showInformationMessage('Anchor: AI is switched off.', 'Choose an AI Tool');
 			if (choice) {
 				await vscode.commands.executeCommand('workbench.action.openSettings', 'mentor.ai.provider');
 			}
@@ -685,7 +685,7 @@ export function activate(context: vscode.ExtensionContext) {
 			return await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title, cancellable: true }, (_progress, token) => askAi(prompt, provider, model, token));
 		} catch (err) {
 			if (!(err instanceof vscode.CancellationError)) {
-				void vscode.window.showErrorMessage(`Mentor: ${err instanceof Error ? err.message : err}`);
+				void vscode.window.showErrorMessage(`Anchor: ${err instanceof Error ? err.message : err}`);
 			}
 			return undefined;
 		}
@@ -694,7 +694,7 @@ export function activate(context: vscode.ExtensionContext) {
 	const explain = async (index?: unknown) => {
 		const s = session;
 		if (!s) {
-			void vscode.window.showErrorMessage('Mentor: replay a test first.');
+			void vscode.window.showErrorMessage('Anchor: replay a test first.');
 			return;
 		}
 		const at = typeof index === 'number' ? index : s.index;
@@ -711,7 +711,7 @@ export function activate(context: vscode.ExtensionContext) {
 		}
 		const wrong = answer && !answer.correct && !answer.skipped ? { variable: answer.question.variable, predicted: answer.predicted, actual: answer.question.actual } : undefined;
 		const prompt = explainPrompt(step, numberedSource(step.file, step.line), isPending ? (pending.variable === NEXT_LINE ? `which line runs after line ${pending.line}` : pending.variable === 'return' ? `what ${callName(pending.func)} ${pending.yields ? 'yields next' : 'returns'}` : `the value of ${pending.variable} after line ${pending.line} runs`) : undefined, wrong);
-		const text = await runAi(isPending ? 'Mentor: asking for a hint…' : 'Mentor: asking for an explanation…', prompt);
+		const text = await runAi(isPending ? 'Anchor: asking for a hint…' : 'Anchor: asking for an explanation…', prompt);
 		if (text && session === s) {
 			countHelp(s, isPending ? 'hints' : 'explanations');
 			if (isPending && givesAway(text, pending.actual, fs.readFileSync(step.file, 'utf8').split('\n')[step.line - 1] ?? '')) {
@@ -738,15 +738,15 @@ export function activate(context: vscode.ExtensionContext) {
 		const s = session;
 		const at = s ? failureStep(s.steps) : -1;
 		if (!s || !s.recording.failed || at === -1) {
-			void vscode.window.showInformationMessage('Mentor: this run did not fail.');
+			void vscode.window.showInformationMessage('Anchor: this run did not fail.');
 			return;
 		}
 		if (unanswered(s)) {
-			void vscode.window.showInformationMessage('Mentor: make your predictions first. Explaining the failure would show where the run goes.');
+			void vscode.window.showInformationMessage('Anchor: make your predictions first. Explaining the failure would show where the run goes.');
 			return;
 		}
 		const step = s.steps[at];
-		const text = await runAi('Mentor: asking why the test failed…', failurePrompt(step, numberedSource(step.file, step.line), pytestErrors(s.recording.output)));
+		const text = await runAi('Anchor: asking why the test failed…', failurePrompt(step, numberedSource(step.file, step.line), pytestErrors(s.recording.output)));
 		if (text && session === s) {
 			countHelp(s, 'explanations');
 			s.narration.set(s.index, `Failure: ${text}`);
@@ -758,11 +758,11 @@ export function activate(context: vscode.ExtensionContext) {
 	const tour = async () => {
 		const s = session;
 		if (!s) {
-			void vscode.window.showErrorMessage('Mentor: replay a test first.');
+			void vscode.window.showErrorMessage('Anchor: replay a test first.');
 			return;
 		}
 		if (unanswered(s)) {
-			void vscode.window.showInformationMessage('Mentor: the tour narrates the whole run, so it waits until you have made your predictions. Use Hint for help now.');
+			void vscode.window.showInformationMessage('Anchor: the tour narrates the whole run, so it waits until you have made your predictions. Use Hint for help now.');
 			return;
 		}
 		// The moments that matter: each call starting, each question, each return. At most 20.
@@ -773,7 +773,7 @@ export function activate(context: vscode.ExtensionContext) {
 			.map(({ step, i }) => ({ n: i + 1, step }));
 		const files = [...new Set(moments.map(m => m.step.file))];
 		const sources = files.map(file => `File ${path.basename(file)}:\n${numberedSource(file, moments.find(m => m.step.file === file)!.step.line)}`);
-		const text = await runAi('Mentor: writing a tour of this run…', tourPrompt(moments, sources));
+		const text = await runAi('Anchor: writing a tour of this run…', tourPrompt(moments, sources));
 		if (!text || session !== s) {
 			return;
 		}
@@ -787,7 +787,7 @@ export function activate(context: vscode.ExtensionContext) {
 		}
 		panel.reveal();
 		updatePanel();
-		void vscode.window.showInformationMessage(added ? `Mentor: tour ready, ${added} moments narrated in the Mentor panel. Step through to read them.` : 'Mentor: the AI reply could not be read as a tour. Try again.');
+		void vscode.window.showInformationMessage(added ? `Anchor: tour ready, ${added} moments narrated in the Mentor panel. Step through to read them.` : 'Anchor: the AI reply could not be read as a tour. Try again.');
 	};
 
 	// Hovering a variable during a replay shows every value it has held in this call so far
@@ -818,7 +818,7 @@ export function activate(context: vscode.ExtensionContext) {
 		const root = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
 		const records = root ? loadRecords(root).map(r => r.record) : [];
 		if (records.length === 0) {
-			void vscode.window.showInformationMessage('Mentor: no saved sessions in this folder yet. Replay a test and make a prediction first.');
+			void vscode.window.showInformationMessage('Anchor: no saved sessions in this folder yet. Replay a test and make a prediction first.');
 			return;
 		}
 		const document = await vscode.workspace.openTextDocument({ language: 'markdown', content: historyMarkdown(records) });
@@ -852,7 +852,7 @@ export function activate(context: vscode.ExtensionContext) {
 				file = (await vscode.workspace.findFiles(`**/${path.basename(link.file)}`, EXCLUDE, 50)).map(u => u.fsPath).find(f => f.endsWith(path.sep + suffix));
 			}
 			if (!file || !fs.existsSync(file)) {
-				void vscode.window.showErrorMessage(`Mentor: cannot find ${link.file} in the open folder.`);
+				void vscode.window.showErrorMessage(`Anchor: cannot find ${link.file} in the open folder.`);
 				return;
 			}
 			await start(vscode.Uri.file(file), link.selector);
@@ -901,16 +901,16 @@ export function activate(context: vscode.ExtensionContext) {
 		vscode.commands.registerCommand('mentor.replay.diagram', () => {
 			const s = session;
 			if (!s) {
-				void vscode.window.showInformationMessage('Mentor: replay a test first. The diagram shows one call from the run.');
+				void vscode.window.showInformationMessage('Anchor: replay a test first. The diagram shows one call from the run.');
 				return;
 			}
 			if (unanswered(s)) {
-				void vscode.window.showInformationMessage('Mentor: make your predictions first. The diagram shows the real values, so it would give them away.');
+				void vscode.window.showInformationMessage('Anchor: make your predictions first. The diagram shows the real values, so it would give them away.');
 				return;
 			}
 			const diagram = diagramFromRun(s.steps, s.index, s.recording.selector, file => path.relative(s.recording.root, file).split(path.sep).join('/'), randomUUID());
 			if (!diagram) {
-				void vscode.window.showInformationMessage('Mentor: this call doesn\'t change any variables, so there is nothing to draw. Step into a function that does.');
+				void vscode.window.showInformationMessage('Anchor: this call doesn\'t change any variables, so there is nothing to draw. Step into a function that does.');
 				return;
 			}
 			askPanel.openRecorded(diagram, s.recording.root);

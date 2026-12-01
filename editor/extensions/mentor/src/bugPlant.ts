@@ -19,7 +19,7 @@ export interface Plant {
 /** What Claude is asked: one realistic bug, on one line, and what it breaks. */
 export function bugHuntPrompt(file: string, start: number, body: string[], level: string): string {
 	return [
-		'You are helping a junior developer practise debugging in Code Mentor. Below is a function from their project.',
+		'You are helping a junior developer practise debugging in Anchor IDE. Below is a function from their project.',
 		'Plant ONE realistic bug that a developer could easily write: an off-by-one, a wrong comparison or operator, the wrong variable, a missing case, a wrong default, a mutated shared value. Change exactly one line, not the first (signature) line, and keep it valid code that still runs.',
 		`Their level: ${level}. Make it findable by reading and tracing the code by hand, without running it.`,
 		'Check the symptom\'s numbers against both the original and the changed line before you reply, and pick an input where they differ. The symptom is one finished sentence.',

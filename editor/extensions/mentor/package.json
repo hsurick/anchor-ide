@@ -1,6 +1,6 @@
 {
   "name": "mentor",
-  "displayName": "Code Mentor",
+  "displayName": "Anchor IDE",
   "description": "Understand the code you work in: ask your Claude Code about it, build with it the VibeWise way, take walkthroughs and quizzes, hunt bugs, replay tests, and show what you understood before a pull request.",
   "version": "0.0.1",
   "publisher": "codementor",
@@ -18,244 +18,244 @@
       {
         "command": "mentor.record",
         "title": "Replay Test at Cursor",
-        "category": "Mentor",
+        "category": "Anchor",
         "icon": "$(play-circle)"
       },
       {
         "command": "mentor.next",
         "title": "Next Step",
-        "category": "Mentor",
+        "category": "Anchor",
         "icon": "$(debug-step-into)",
         "enablement": "mentor.replaying"
       },
       {
         "command": "mentor.prev",
         "title": "Previous Step",
-        "category": "Mentor",
+        "category": "Anchor",
         "icon": "$(debug-step-back)",
         "enablement": "mentor.replaying"
       },
       {
         "command": "mentor.over",
         "title": "Next Line Here, Skipping Calls",
-        "category": "Mentor",
+        "category": "Anchor",
         "icon": "$(debug-step-over)",
         "enablement": "mentor.replaying"
       },
       {
         "command": "mentor.out",
         "title": "Finish This Function",
-        "category": "Mentor",
+        "category": "Anchor",
         "icon": "$(debug-step-out)",
         "enablement": "mentor.replaying"
       },
       {
         "command": "mentor.stop",
         "title": "Stop Replay",
-        "category": "Mentor",
+        "category": "Anchor",
         "icon": "$(debug-stop)",
         "enablement": "mentor.replaying"
       },
       {
         "command": "mentor.setupAgentHook",
         "title": "Offer a Replay After Claude Code Edits",
-        "category": "Mentor"
+        "category": "Anchor"
       },
       {
         "command": "mentor.sessionForFile",
         "title": "Replay a Test That Uses This File",
-        "category": "Mentor"
+        "category": "Anchor"
       },
       {
         "command": "mentor.copySummary",
         "title": "Copy Replay Summary for Pull Request",
-        "category": "Mentor"
+        "category": "Anchor"
       },
       {
         "command": "mentor.postSummary",
         "title": "Post Replay Summary to Pull Request",
-        "category": "Mentor"
+        "category": "Anchor"
       },
       {
         "command": "mentor.explain",
         "title": "Explain This Step with AI",
-        "category": "Mentor",
+        "category": "Anchor",
         "enablement": "mentor.replaying"
       },
       {
         "command": "mentor.tour",
         "title": "Narrate This Run with AI",
-        "category": "Mentor",
+        "category": "Anchor",
         "enablement": "mentor.replaying"
       },
       {
         "command": "mentor.recordAgain",
         "title": "Record Again and Compare",
-        "category": "Mentor",
+        "category": "Anchor",
         "icon": "$(refresh)"
       },
       {
         "command": "mentor.history",
         "title": "Show Past Sessions",
-        "category": "Mentor"
+        "category": "Anchor"
       },
       {
         "command": "mentor.toFailure",
         "title": "Jump to the Failure",
-        "category": "Mentor",
+        "category": "Anchor",
         "enablement": "mentor.replaying"
       },
       {
         "command": "mentor.whereSet",
         "title": "Go Back to Where This Value Was Set",
-        "category": "Mentor",
+        "category": "Anchor",
         "enablement": "mentor.replaying"
       },
       {
         "command": "mentor.toggleUnrun",
         "title": "Dim or Undim Lines This Test Never Ran",
-        "category": "Mentor",
+        "category": "Anchor",
         "enablement": "mentor.replaying",
         "icon": "$(eye-closed)"
       },
       {
         "command": "mentor.openSample",
         "title": "Open the Practice Project",
-        "category": "Mentor"
+        "category": "Anchor"
       },
       {
         "command": "mentor.setupPython",
         "title": "Set Up Python for This Project",
-        "category": "Mentor"
+        "category": "Anchor"
       },
       {
         "command": "mentor.explainFailure",
         "title": "Explain Why the Test Failed with AI",
-        "category": "Mentor",
+        "category": "Anchor",
         "enablement": "mentor.replaying"
       },
       {
         "command": "mentor.quiz",
         "title": "Quiz Me on This File",
-        "category": "Mentor"
+        "category": "Anchor"
       },
       {
         "command": "mentor.ask.history",
         "title": "Recent Chats",
-        "category": "Mentor"
+        "category": "Anchor"
       },
       {
         "command": "mentor.ask.build",
         "title": "Build Something With Claude",
-        "category": "Mentor"
+        "category": "Anchor"
       },
       {
         "command": "mentor.askAbout",
         "title": "Ask About This",
-        "category": "Mentor",
+        "category": "Anchor",
         "icon": "$(comment-discussion)"
       },
       {
         "command": "mentor.ask.open",
         "title": "Open Ask",
-        "category": "Mentor"
+        "category": "Anchor"
       },
       {
         "command": "mentor.walkthrough",
         "title": "Walk Me Through…",
-        "category": "Mentor",
+        "category": "Anchor",
         "icon": "$(compass)"
       },
       {
         "command": "mentor.trace",
         "title": "Trace This",
-        "category": "Mentor"
+        "category": "Anchor"
       },
       {
         "command": "mentor.changeTour",
         "title": "Tour My Changes",
-        "category": "Mentor",
+        "category": "Anchor",
         "icon": "$(git-compare)"
       },
       {
         "command": "mentor.whyChange",
         "title": "Why Was This Changed?",
-        "category": "Mentor"
+        "category": "Anchor"
       },
       {
         "command": "mentor.check",
         "title": "Check My Understanding Before a Pull Request",
-        "category": "Mentor",
+        "category": "Anchor",
         "icon": "$(verified)"
       },
       {
         "command": "mentor.check.copy",
         "title": "Copy the Reviewer Note",
-        "category": "Mentor"
+        "category": "Anchor"
       },
       {
         "command": "mentor.check.post",
         "title": "Post the Reviewer Note to the Pull Request",
-        "category": "Mentor"
+        "category": "Anchor"
       },
       {
         "command": "mentor.exercise",
         "title": "Write This Function Yourself",
-        "category": "Mentor"
+        "category": "Anchor"
       },
       {
         "command": "mentor.exercise.compare",
         "title": "Compare with the Original",
-        "category": "Mentor"
+        "category": "Anchor"
       },
       {
         "command": "mentor.bugHunt",
         "title": "Bug Hunt in This Function",
-        "category": "Mentor"
+        "category": "Anchor"
       },
       {
         "command": "mentor.bugHunt.pick",
         "title": "This Line Is the Bug",
-        "category": "Mentor"
+        "category": "Anchor"
       },
       {
         "command": "mentor.bugHunt.check",
         "title": "Check My Fix",
-        "category": "Mentor"
+        "category": "Anchor"
       },
       {
         "command": "mentor.map",
         "title": "Open the Familiarity Map",
-        "category": "Mentor",
+        "category": "Anchor",
         "icon": "$(type-hierarchy)"
       },
       {
         "command": "mentor.walk.next",
         "title": "Next Stop",
-        "category": "Mentor",
+        "category": "Anchor",
         "enablement": "mentor.walking"
       },
       {
         "command": "mentor.walk.prev",
         "title": "Previous Stop",
-        "category": "Mentor",
+        "category": "Anchor",
         "enablement": "mentor.walking"
       },
       {
         "command": "mentor.replay.diagram",
         "title": "Draw This Call as a Diagram",
-        "category": "Mentor"
+        "category": "Anchor"
       },
       {
         "command": "mentor.walk.stop",
         "title": "End the Walkthrough",
-        "category": "Mentor",
+        "category": "Anchor",
         "enablement": "mentor.walking"
       },
       {
         "command": "mentor.walk.focusAnswer",
         "title": "Go to the Answer Box",
-        "category": "Mentor",
+        "category": "Anchor",
         "enablement": "mentor.walking"
       }
     ],
@@ -496,7 +496,7 @@
       }
     ],
     "configuration": {
-      "title": "Code Mentor",
+      "title": "Anchor IDE",
       "properties": {
         "mentor.pythonPath": {
           "type": "string",
@@ -585,7 +585,7 @@
       "activitybar": [
         {
           "id": "mentor",
-          "title": "Mentor",
+          "title": "Anchor",
           "icon": "media/mentor.svg"
         }
       ],
@@ -616,7 +616,7 @@
     "walkthroughs": [
       {
         "id": "start",
-        "title": "Get Started with Code Mentor",
+        "title": "Get Started with Anchor IDE",
         "description": "Ask about any code, build with Claude the VibeWise way, and show what you understand.",
         "steps": [
           {

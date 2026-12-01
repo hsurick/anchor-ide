@@ -127,7 +127,7 @@ export function projectNotes(cwd: string): string {
 function notStarted(err: unknown): string {
 	const missing = (err as NodeJS.ErrnoException)?.code === 'ENOENT';
 	return missing
-		? 'Claude Code isn\'t installed, or the editor can\'t find it. Install it (see claude.ai/code), run "claude" once in a terminal to log in, then restart Code Mentor.'
+		? 'Claude Code isn\'t installed, or the editor can\'t find it. Install it (see claude.ai/code), run "claude" once in a terminal to log in, then restart Anchor IDE.'
 		: `Could not start Claude Code ("claude"): ${err instanceof Error ? err.message : err}. Run "claude" in a terminal to check it works, then try again.`;
 }
 

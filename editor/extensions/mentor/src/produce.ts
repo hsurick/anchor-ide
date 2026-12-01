@@ -33,7 +33,7 @@ export class Producers implements vscode.Disposable {
 	constructor(private readonly ai: MentorAi, private readonly walker: Walker, /** A test replay is running or recording. */ private readonly busy: () => boolean = () => false, /** Stops an Ask turn in progress. */ private readonly stopAsk: () => void = () => undefined) {
 		this.compareItem.text = '$(diff) Compare with the Original';
 		this.compareItem.command = 'mentor.exercise.compare';
-		this.compareItem.tooltip = 'Mentor: show your version next to the original function';
+		this.compareItem.tooltip = 'Anchor: show your version next to the original function';
 		this.subscriptions.push(
 			this.compareItem,
 			vscode.workspace.registerTextDocumentContentProvider('mentor-original', { provideTextDocumentContent: uri => this.originals.get(uri.path) ?? '' }),
@@ -84,7 +84,7 @@ export class Producers implements vscode.Disposable {
 		const failed = (text: string) => void vscode.window.showWarningMessage(`${text} ${retry ? '' : 'Try asking again.'}`.trim(), ...(retry ? ['Try Again'] : []))
 			.then(choice => choice ? retry?.() : undefined);
 		if (!walk) {
-			failed('Mentor: Claude\'s reply wasn\'t a walkthrough the editor could read.');
+			failed('Anchor: Claude\'s reply wasn\'t a walkthrough the editor could read.');
 			return false;
 		}
 		const read = projectLines(root);
@@ -92,20 +92,20 @@ export class Producers implements vscode.Disposable {
 		const dropped = snapped.dropped;
 		const stops = snapped.stops.map(s => s.diagram ? { ...s, diagram: snapDiagram(s.diagram, snapCode(read)) } : s);
 		if (!stops.length) {
-			failed(`Mentor: the walkthrough pointed at lines that aren't in the code (${dropped} stop${dropped === 1 ? '' : 's'}), so it wasn't started.`);
+			failed(`Anchor: the walkthrough pointed at lines that aren't in the code (${dropped} stop${dropped === 1 ? '' : 's'}), so it wasn't started.`);
 			return false;
 		}
 		const exercise = walk.exercise && fs.existsSync(path.join(root, walk.exercise.file)) && !outside(rel(root, path.join(root, walk.exercise.file))) ? walk.exercise : undefined;
 		const ready = { ...walk, stops, exercise };
 		if (since !== undefined && (this.walker.generation !== since || this.walker.checking() || this.busy())) {
-			void vscode.window.showInformationMessage(`Mentor: the walkthrough "${walk.title}" is ready.`, 'Start It').then(choice => choice ? this.walker.start(root, ready, handlers) : undefined);
+			void vscode.window.showInformationMessage(`Anchor: the walkthrough "${walk.title}" is ready.`, 'Start It').then(choice => choice ? this.walker.start(root, ready, handlers) : undefined);
 			return false;
 		}
 		if (!await this.walker.start(root, ready, handlers)) {
 			return false;
 		}
 		if (dropped) {
-			void vscode.window.showInformationMessage(`Mentor: ${dropped} stop${dropped === 1 ? '' : 's'} pointed at lines that aren't in the code and ${dropped === 1 ? 'was' : 'were'} left out.`);
+			void vscode.window.showInformationMessage(`Anchor: ${dropped} stop${dropped === 1 ? '' : 's'} pointed at lines that aren't in the code and ${dropped === 1 ? 'was' : 'were'} left out.`);
 		}
 		return true;
 	}
@@ -137,7 +137,7 @@ export class Producers implements vscode.Disposable {
 			return;
 		}
 		const since = this.walker.generation;
-		const reply = await this.ai.ask('Mentor: reading the code and planning a walkthrough…', tourPrompt(ask.trim().slice(0, 300), this.ai.level(), this.familiarity(root, file)), { root });
+		const reply = await this.ai.ask('Anchor: reading the code and planning a walkthrough…', tourPrompt(ask.trim().slice(0, 300), this.ai.level(), this.familiarity(root, file)), { root });
 		if (reply) {
 			await this.startChecked(root, parseWalkthrough(reply, 'tour'), {}, since, () => this.tour(ask));
 		}
@@ -149,7 +149,7 @@ export class Producers implements vscode.Disposable {
 		const active = vscode.window.activeTextEditor?.document;
 		const target = file ?? (active?.uri.scheme === 'file' ? active.uri.fsPath : undefined);
 		if (!root || !target || outside(rel(root, target)) || !fs.statSync(target, { throwIfNoEntry: false })?.isFile()) {
-			void vscode.window.showInformationMessage('Mentor: open a file in this folder first, to be quizzed on it.');
+			void vscode.window.showInformationMessage('Anchor: open a file in this folder first, to be quizzed on it.');
 			return;
 		}
 		if (!await this.ai.allowed()) {
@@ -157,7 +157,7 @@ export class Producers implements vscode.Disposable {
 		}
 		const since = this.walker.generation;
 		const quizzed = rel(root, target);
-		const reply = await this.ai.ask(`Mentor: writing questions on ${path.basename(target)}…`, quizPrompt(quizzed, this.ai.level()), { root });
+		const reply = await this.ai.ask(`Anchor: writing questions on ${path.basename(target)}…`, quizPrompt(quizzed, this.ai.level()), { root });
 		const walk = reply ? parseWalkthrough(reply, 'tour') : undefined;
 		// A quiz is questions on this file: a stop without one, or in another file, is left out
 		const stops = walk?.stops.filter(stop => stop.question && stop.file === quizzed) ?? [];
@@ -204,7 +204,7 @@ export class Producers implements vscode.Disposable {
 		const root = this.ai.root();
 		const range = editor?.document.getWordRangeAtPosition(editor.selection.active, /[A-Za-z_$][\w$]*/);
 		if (!editor || !root || !range || editor.document.uri.scheme !== 'file') {
-			void vscode.window.showInformationMessage('Mentor: put the cursor on a variable or function name first.');
+			void vscode.window.showInformationMessage('Anchor: put the cursor on a variable or function name first.');
 			return;
 		}
 		const name = editor.document.getText(range);
@@ -213,7 +213,7 @@ export class Producers implements vscode.Disposable {
 			return;
 		}
 		const since = this.walker.generation;
-		const reply = await this.ai.ask(`Mentor: tracing ${name}…`, tracePrompt(name, file, range.start.line + 1, this.ai.level()), { root });
+		const reply = await this.ai.ask(`Anchor: tracing ${name}…`, tracePrompt(name, file, range.start.line + 1, this.ai.level()), { root });
 		const python = editor.document.languageId === 'python';
 		if (reply) {
 			await this.startChecked(root, parseWalkthrough(reply, 'trace'), {
@@ -238,7 +238,7 @@ export class Producers implements vscode.Disposable {
 	private async changesIn(root: string, scope?: Scope): Promise<{ hunks: Hunk[]; what: string; outside: number } | undefined> {
 		const found = await changes(root, scope);
 		if ('error' in found) {
-			void vscode.window.showInformationMessage(`Mentor: ${found.error}`);
+			void vscode.window.showInformationMessage(`Anchor: ${found.error}`);
 			return undefined;
 		}
 		const all = found.hunks.map(h => ({ ...h, file: rel(root, path.join(found.top, h.file)) }));
@@ -300,7 +300,7 @@ export class Producers implements vscode.Disposable {
 		const only = opts.files?.map(f => rel(root, f));
 		const hunks = (only ? found.hunks.filter(h => only.includes(h.file)) : found.hunks).map((h, i) => ({ ...h, id: i + 1 }));
 		if (!hunks.length) {
-			void vscode.window.showInformationMessage('Mentor: there are no changes to walk through (nothing uncommitted, and no last commit with code in it).');
+			void vscode.window.showInformationMessage('Anchor: there are no changes to walk through (nothing uncommitted, and no last commit with code in it).');
 			return;
 		}
 		const { text, sent } = hunksForPrompt(hunks);
@@ -310,7 +310,7 @@ export class Producers implements vscode.Disposable {
 		// New to them when most changed files are new (by the same rule tours use: the file and its folder unknown)
 		const changed = [...new Set(hunks.map(h => h.file))];
 		const fresh = changed.filter(f => this.isNew(root, f)).length * 2 > changed.length;
-		const answer = await this.askAboutChange(root, `Mentor: sorting ${found.what} by intent…`, session, fromAgent => groupPrompt(text, level, fromAgent, hunks.length, sent, fresh));
+		const answer = await this.askAboutChange(root, `Anchor: sorting ${found.what} by intent…`, session, fromAgent => groupPrompt(text, level, fromAgent, hunks.length, sent, fresh));
 		if (answer) {
 			const tour = changeTour(answer.reply, hunks.slice(0, sent), answer.source);
 			// In code new to them, explain before asking: no question on the first group, and one at most
@@ -336,7 +336,7 @@ export class Producers implements vscode.Disposable {
 				tour.source = tour.stops.some(s => s.source === 'agent') ? 'agent' : 'guess';
 			}
 			if (await this.startChecked(root, tour, {}, since, () => this.changeTour(opts)) && sent < hunks.length) {
-				void vscode.window.showInformationMessage(`Mentor: this tour shows ${sent} of ${hunks.length} changed places; the change is too big for one tour. Commit part of it and tour the rest.`);
+				void vscode.window.showInformationMessage(`Anchor: this tour shows ${sent} of ${hunks.length} changed places; the change is too big for one tour. Commit part of it and tour the rest.`);
 			}
 		}
 	}
@@ -364,7 +364,7 @@ export class Producers implements vscode.Disposable {
 		if (!hunk) {
 			return undefined;
 		}
-		const md = new vscode.MarkdownString(`$(git-commit) These lines changed recently. [Why was this changed?](command:mentor.whyChange?${encodeURIComponent(JSON.stringify([doc.uri.fsPath, line]))} "Mentor: a reasoning card for this change")`, true);
+		const md = new vscode.MarkdownString(`$(git-commit) These lines changed recently. [Why was this changed?](command:mentor.whyChange?${encodeURIComponent(JSON.stringify([doc.uri.fsPath, line]))} "Anchor: a reasoning card for this change")`, true);
 		md.isTrusted = { enabledCommands: ['mentor.whyChange'] };
 		return new vscode.Hover(md);
 	}
@@ -374,7 +374,7 @@ export class Producers implements vscode.Disposable {
 		const doc = file ? await vscode.workspace.openTextDocument(vscode.Uri.file(file)) : vscode.window.activeTextEditor?.document;
 		const root = doc && vscode.workspace.getWorkspaceFolder(doc.uri)?.uri.fsPath;
 		if (!doc || !root || doc.uri.scheme !== 'file') {
-			void vscode.window.showInformationMessage('Mentor: open a file in your project first.');
+			void vscode.window.showInformationMessage('Anchor: open a file in your project first.');
 			return;
 		}
 		line ??= vscode.window.activeTextEditor!.selection.active.line + 1;
@@ -384,7 +384,7 @@ export class Producers implements vscode.Disposable {
 		const hunks = await this.hunksOf(doc);
 		const found = hunks.find(h => h.added.some(([a, b]) => line! >= a && line! <= b)) ?? hunks.find(h => line! >= h.start - 3 && line! <= h.end + 3);
 		if (!found) {
-			void vscode.window.showInformationMessage('Mentor: this line isn\'t part of your uncommitted changes, so there is no change to explain here. (A change tour can cover the last commit: "Mentor: Tour My Changes".)');
+			void vscode.window.showInformationMessage('Anchor: this line isn\'t part of your uncommitted changes, so there is no change to explain here. (A change tour can cover the last commit: "Anchor: Tour My Changes".)');
 			return;
 		}
 		if (!await this.ai.allowed()) {
@@ -400,11 +400,11 @@ export class Producers implements vscode.Disposable {
 
 	private async explain(root: string, hunk: Hunk, text: string): Promise<{ stop: Stop; source: 'agent' | 'guess' } | undefined> {
 		const session = await this.writer(root, [hunk]);
-		let answer = await this.askAboutChange(root, 'Mentor: finding out why this was changed…', session, fromAgent => whyPrompt(text, fromAgent));
+		let answer = await this.askAboutChange(root, 'Anchor: finding out why this was changed…', session, fromAgent => whyPrompt(text, fromAgent));
 		let stop = answer && whyStop(answer.reply, hunk);
 		// The writing session said it isn't its change: ask afresh, and call the answer a guess
 		if (answer?.source === 'agent' && !stop) {
-			const reply = await this.ai.ask('Mentor: finding out why this was changed…', whyPrompt(text, false), { root });
+			const reply = await this.ai.ask('Anchor: finding out why this was changed…', whyPrompt(text, false), { root });
 			answer = reply ? { reply, source: 'guess' } : undefined;
 			stop = answer && whyStop(answer.reply, hunk);
 		}
@@ -422,15 +422,15 @@ export class Producers implements vscode.Disposable {
 			return;
 		}
 		if (!found.hunks.length) {
-			void vscode.window.showInformationMessage('Mentor: there is no change to check yet (nothing on this branch beyond the main branch, and nothing uncommitted).');
+			void vscode.window.showInformationMessage('Anchor: there is no change to check yet (nothing on this branch beyond the main branch, and nothing uncommitted).');
 			return;
 		}
 		const { text, sent } = hunksForPrompt(found.hunks);
 		const since = this.walker.generation;
-		const reply = await this.ai.ask(`Mentor: writing questions about ${found.what}…`, checkPrompt(text, this.ai.level(), found.hunks.length, sent), { root });
+		const reply = await this.ai.ask(`Anchor: writing questions about ${found.what}…`, checkPrompt(text, this.ai.level(), found.hunks.length, sent), { root });
 		const walk = reply ? checkStops(reply, found.hunks) : undefined;
 		if (reply && !walk) {
-			void vscode.window.showWarningMessage('Mentor: Claude\'s reply had no questions the editor could read. Try again.');
+			void vscode.window.showWarningMessage('Anchor: Claude\'s reply had no questions the editor could read. Try again.');
 			return;
 		}
 		if (!walk) {
@@ -470,7 +470,7 @@ export class Producers implements vscode.Disposable {
 				writePrivate(noteFile, reviewerNote(record) + '\n');
 				return noteFile;
 			} catch (err) {
-				void vscode.window.showWarningMessage(`Mentor: the check wasn't saved (${err instanceof Error ? err.message : err}). You can still copy the note.`);
+				void vscode.window.showWarningMessage(`Anchor: the check wasn't saved (${err instanceof Error ? err.message : err}). You can still copy the note.`);
 				return undefined;
 			}
 		};
@@ -478,7 +478,7 @@ export class Producers implements vscode.Disposable {
 			if (!s.states.some(st => st.answer !== undefined)) {
 				return; // nothing answered: nothing to keep
 			}
-			await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: 'Mentor: waiting for the AI\'s read of your last answers…' }, () => this.walker.settled());
+			await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: 'Anchor: waiting for the AI\'s read of your last answers…' }, () => this.walker.settled());
 			const record = recordOf(s, early);
 			const markdown = reviewerNote(record);
 			this.lastCheck = { root, markdown, record };
@@ -520,14 +520,14 @@ export class Producers implements vscode.Disposable {
 			}
 		}
 		if (!check) {
-			void vscode.window.showInformationMessage('Mentor: no understanding check yet. Run "Mentor: Check My Understanding Before a Pull Request" first.');
+			void vscode.window.showInformationMessage('Anchor: no understanding check yet. Run "Anchor: Check My Understanding Before a Pull Request" first.');
 			return;
 		}
 		if (post) {
 			await postMarkdown(check.root, check.markdown, 'this reviewer note');
 		} else {
 			await vscode.env.clipboard.writeText(check.markdown);
-			void vscode.window.showInformationMessage('Mentor: reviewer note copied. Paste it into your pull request.');
+			void vscode.window.showInformationMessage('Anchor: reviewer note copied. Paste it into your pull request.');
 		}
 	}
 
@@ -535,7 +535,7 @@ export class Producers implements vscode.Disposable {
 	async exercise(file?: string, line?: number): Promise<void> {
 		const doc = file ? await vscode.workspace.openTextDocument(vscode.Uri.file(file)) : vscode.window.activeTextEditor?.document;
 		if (!doc || doc.uri.scheme !== 'file') {
-			void vscode.window.showInformationMessage('Mentor: open a file and put the cursor inside a function first.');
+			void vscode.window.showInformationMessage('Anchor: open a file and put the cursor inside a function first.');
 			return;
 		}
 		line ??= vscode.window.activeTextEditor!.selection.active.line + 1;
@@ -543,7 +543,7 @@ export class Producers implements vscode.Disposable {
 		const python = doc.languageId === 'python';
 		const range = functionRange(lines, line, python);
 		if (!range) {
-			void vscode.window.showInformationMessage('Mentor: put the cursor inside a function first.');
+			void vscode.window.showInformationMessage('Anchor: put the cursor inside a function first.');
 			return;
 		}
 		const body = lines.slice(range[0] - 1, range[1]);
@@ -593,7 +593,7 @@ export class Producers implements vscode.Disposable {
 	async compare(): Promise<void> {
 		const ex = this.exerciseState;
 		if (!ex) {
-			void vscode.window.showInformationMessage('Mentor: no exercise in progress. Use "Mentor: Write This Function Yourself" inside a function.');
+			void vscode.window.showInformationMessage('Anchor: no exercise in progress. Use "Anchor: Write This Function Yourself" inside a function.');
 			return;
 		}
 		const mine = (await vscode.workspace.openTextDocument(ex.scratch)).getText();

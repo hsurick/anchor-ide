@@ -188,7 +188,7 @@ export function checkpointOf(text: string): Checkpoint | undefined {
 /** What Claude Code is told on top of its own instructions. */
 export function systemPrompt(opts: { level: Level; askFirst: boolean; familiarity?: string }): string {
 	const lines = [
-		'You are running inside Code Mentor, a code editor that helps junior developers understand code, much of it written by AI agents. The person talks to you in its Ask panel.',
+		'You are running inside Anchor IDE, a code editor that helps junior developers understand code, much of it written by AI agents. The person talks to you in its Ask panel.',
 		`Their level: ${opts.level}. Beginner means more grounding and plain words; intermediate means more attention to how pieces interact; advanced means short answers that examine assumptions.`,
 		'Point at the real code instead of pasting it. Cite lines as [[relative/path:12]] or [[relative/path:12-15]], with paths relative to the working folder and line numbers checked by reading the file. The editor turns each citation into a highlight on those lines. Quote code only when it is a line or two.',
 		...(opts.familiarity ? [opts.familiarity] : []),

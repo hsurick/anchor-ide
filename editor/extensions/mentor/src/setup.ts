@@ -9,10 +9,10 @@ import * as path from 'path';
 import { execFile, execFileSync } from 'child_process';
 import { trusted } from './recorder';
 
-/** Copies the bundled sample to ~/Code Mentor Practice (unless it is there already) and opens it. `open: false` only copies (for tests). */
+/** Copies the bundled sample to ~/Anchor Practice (unless it is there already) and opens it. `open: false` only copies (for tests). */
 export async function openSample(context: vscode.ExtensionContext, open = true): Promise<string> {
 	// MENTOR_PRACTICE_DIR: for tests, so a real click on the walkthrough doesn't write into the home folder
-	const target = process.env.MENTOR_PRACTICE_DIR ?? path.join(os.homedir(), 'Code Mentor Practice');
+	const target = process.env.MENTOR_PRACTICE_DIR ?? path.join(os.homedir(), 'Anchor Practice');
 	const fresh = !fs.existsSync(target);
 	if (fresh) {
 		fs.cpSync(context.asAbsolutePath('sample'), target, {
@@ -24,7 +24,7 @@ export async function openSample(context: vscode.ExtensionContext, open = true):
 	// A marker, so the window that opens on it knows to show the next step (also for a copy made by an earlier version)
 	if (!fs.existsSync(path.join(target, '.mentor', 'practice'))) {
 		fs.mkdirSync(path.join(target, '.mentor'), { recursive: true });
-		fs.writeFileSync(path.join(target, '.mentor', 'practice'), 'Code Mentor practice project\n');
+		fs.writeFileSync(path.join(target, '.mentor', 'practice'), 'Anchor IDE practice project\n');
 		if (!fs.existsSync(path.join(target, '.mentor', '.gitignore'))) {
 			fs.writeFileSync(path.join(target, '.mentor', '.gitignore'), '*\n');
 		}
@@ -43,13 +43,13 @@ function practiceRepo(target: string, fresh: boolean): void {
 	if (fs.existsSync(path.join(target, '.git'))) {
 		return;
 	}
-	const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=Code Mentor', '-c', 'user.email=practice@code-mentor.invalid', ...args], { cwd: target, stdio: 'ignore', timeout: 10_000 });
+	const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=Anchor IDE', '-c', 'user.email=practice@code-mentor.invalid', ...args], { cwd: target, stdio: 'ignore', timeout: 10_000 });
 	try {
 		git('init', '-q');
 		git('add', '-A');
 		git('commit', '-q', '-m', 'The shopping cart, as an AI agent wrote it');
 	} catch {
-		return; // no git: the rest of Code Mentor still works
+		return; // no git: the rest of Anchor IDE still works
 	}
 	if (!fresh) {
 		return;
@@ -63,7 +63,7 @@ function practiceRepo(target: string, fresh: boolean): void {
 export async function setupPython(output: vscode.OutputChannel): Promise<boolean> {
 	const folder = vscode.workspace.workspaceFolders?.[0];
 	if (!folder) {
-		void vscode.window.showErrorMessage('Mentor: open a project folder first.');
+		void vscode.window.showErrorMessage('Anchor: open a project folder first.');
 		return false;
 	}
 	if (!await trusted('Setting up Python installs pytest into this project')) {
@@ -84,14 +84,14 @@ export async function setupPython(output: vscode.OutputChannel): Promise<boolean
 		child.stdin?.end();
 	});
 	try {
-		await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: 'Mentor: setting up Python with pytest…' }, async () => {
+		await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: 'Anchor: setting up Python with pytest…' }, async () => {
 			if (!fs.existsSync(venvPython)) {
 				await run(windows ? 'python' : 'python3', ['-m', 'venv', '.venv']);
 			}
 			await run(venvPython, ['-m', 'pip', 'install', '--quiet', '--disable-pip-version-check', 'pytest']);
 		});
 	} catch (err) {
-		const choice = await vscode.window.showErrorMessage(`Mentor: Python setup failed. ${err instanceof Error ? err.message : err}`, 'Show Output');
+		const choice = await vscode.window.showErrorMessage(`Anchor: Python setup failed. ${err instanceof Error ? err.message : err}`, 'Show Output');
 		if (choice) {
 			output.show();
 		}
@@ -101,7 +101,7 @@ export async function setupPython(output: vscode.OutputChannel): Promise<boolean
 	// Relative to the project, so it still works when the folder moves or a teammate opens it
 	const relative = ['${workspaceFolder}', '.venv', windows ? 'Scripts' : 'bin', windows ? 'python.exe' : 'python'].join(windows ? '\\' : '/');
 	await vscode.workspace.getConfiguration('mentor', folder).update('pythonPath', relative, vscode.ConfigurationTarget.WorkspaceFolder);
-	void vscode.window.showInformationMessage('Mentor: Python is ready. Click "Replay with Mentor" above a test.');
+	void vscode.window.showInformationMessage('Anchor: Python is ready. Click "Replay with Mentor" above a test.');
 	return true;
 }
 

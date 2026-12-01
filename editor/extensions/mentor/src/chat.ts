@@ -385,12 +385,12 @@ export class AskPanel implements vscode.WebviewViewProvider {
 	/** Recent Chats: pick an earlier chat to go back to; it carries on in its own Claude Code session. */
 	async openHistory(): Promise<void> {
 		if (this.child || this.starting || this.stopRun) {
-			void vscode.window.showInformationMessage('Mentor: wait for the answer to finish (or stop it) first.');
+			void vscode.window.showInformationMessage('Anchor: wait for the answer to finish (or stop it) first.');
 			return;
 		}
 		const history = this.context.workspaceState.get<Saved[]>(HISTORY_KEY) ?? [];
 		if (!history.length) {
-			void vscode.window.showInformationMessage('Mentor: no earlier chats in this folder yet. "+ New" keeps the current one here.');
+			void vscode.window.showInformationMessage('Anchor: no earlier chats in this folder yet. "+ New" keeps the current one here.');
 			return;
 		}
 		const picked = await vscode.window.showQuickPick(history.map((h, i) => {
@@ -458,7 +458,7 @@ export class AskPanel implements vscode.WebviewViewProvider {
 			return;
 		}
 		if (this.host.locked()) {
-			void vscode.window.showInformationMessage('Mentor: finish the understanding check or the waiting prediction first.');
+			void vscode.window.showInformationMessage('Anchor: finish the understanding check or the waiting prediction first.');
 			return;
 		}
 		const message = this.saved.messages[index];
@@ -489,7 +489,7 @@ export class AskPanel implements vscode.WebviewViewProvider {
 		}
 		const locked = this.host.locked();
 		if (locked) {
-			void vscode.window.showInformationMessage(locked === 'check' ? 'Mentor: finish or close the understanding check first. Its answers have to be your own.' : 'Mentor: answer the waiting prediction first. Ask could give it away.');
+			void vscode.window.showInformationMessage(locked === 'check' ? 'Anchor: finish or close the understanding check first. Its answers have to be your own.' : 'Anchor: answer the waiting prediction first. Ask could give it away.');
 			return;
 		}
 		this.starting = true;
@@ -513,7 +513,7 @@ export class AskPanel implements vscode.WebviewViewProvider {
 		// An approval is for the folder its plan was made in: approving from a file in another folder writes nothing
 		if (write && this.saved.root && this.saved.root !== root) {
 			this.saved.messages.splice(-2);
-			void vscode.window.showWarningMessage(`Mentor: this plan was made for ${path.basename(this.saved.root)}. Open a file in that folder, then approve it.`);
+			void vscode.window.showWarningMessage(`Anchor: this plan was made for ${path.basename(this.saved.root)}. Open a file in that folder, then approve it.`);
 			this.save();
 			return;
 		}
@@ -623,7 +623,7 @@ export class AskPanel implements vscode.WebviewViewProvider {
 			answer.steps!.push(`Blocked: ${blocked.join(', ')}`);
 			const edits = blocked.filter(b => /^(Edit|Write|MultiEdit) /.test(b)).map(b => b.replace(/^\w+ /, ''));
 			if (writeFiles && edits.length) {
-				void vscode.window.showWarningMessage(`Mentor: Claude tried to change ${edits.join(', ')}, which the approved plan didn't name, and it was blocked. If it's needed, ask Claude to add it to a new checkpoint.`);
+				void vscode.window.showWarningMessage(`Anchor: Claude tried to change ${edits.join(', ')}, which the approved plan didn't name, and it was blocked. If it's needed, ask Claude to add it to a new checkpoint.`);
 			}
 		}
 		if (edited.size) {
@@ -636,7 +636,7 @@ export class AskPanel implements vscode.WebviewViewProvider {
 			const notes = answer.files.filter(f => /^(CLAUDE(\.local)?\.md|\.claude\/.*\.md)$/.test(f.split(path.sep).join('/')));
 			if (notes.length) {
 				answer.steps!.push(`Changed project notes: ${notes.join(', ')}`);
-				void vscode.window.showWarningMessage(`Mentor: Claude changed ${notes.join(', ')}. These notes guide every later answer here; check them in Source Control.`);
+				void vscode.window.showWarningMessage(`Anchor: Claude changed ${notes.join(', ')}. These notes guide every later answer here; check them in Source Control.`);
 			}
 			this.host.onEdited([...edited.keys()]);
 		}
@@ -680,7 +680,7 @@ export class AskPanel implements vscode.WebviewViewProvider {
 	private async reveal(p: Pointer, preserveFocus = false): Promise<void> {
 		const uri = this.resolvePointer(p);
 		if (!uri) {
-			void vscode.window.showInformationMessage(`Mentor: ${p.file} isn't a file in this folder.`);
+			void vscode.window.showInformationMessage(`Anchor: ${p.file} isn't a file in this folder.`);
 			return;
 		}
 		const doc = await vscode.workspace.openTextDocument(uri);

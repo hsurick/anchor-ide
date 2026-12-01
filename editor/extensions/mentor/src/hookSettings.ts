@@ -1,5 +1,5 @@
 /*---------------------------------------------------------------------------------------------
- *  Adding Code Mentor's hook to Claude Code settings, keeping everyone else's. No editor imports, so it can be unit tested.
+ *  Adding Anchor IDE's hook to Claude Code settings, keeping everyone else's. No editor imports, so it can be unit tested.
  *--------------------------------------------------------------------------------------------*/
 
 export interface HookEntry {

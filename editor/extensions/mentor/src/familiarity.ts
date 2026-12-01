@@ -120,7 +120,7 @@ export function privateFolder(root: string, ...sub: string[]): string {
 	fs.mkdirSync(folder, { recursive: true });
 	const ignore = path.join(base, '.gitignore');
 	if (!fs.existsSync(ignore)) {
-		fs.writeFileSync(ignore, '# Code Mentor files stay on this machine unless you choose to share them.\n*\n');
+		fs.writeFileSync(ignore, '# Anchor IDE files stay on this machine unless you choose to share them.\n*\n');
 	}
 	return folder;
 }

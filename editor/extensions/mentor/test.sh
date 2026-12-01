@@ -10,7 +10,7 @@ node --test "$E/out/test/"*.test.js
 node "$E/out/test/questions.js"  # the questions picked on test-projects/, against a snapshot
 # Short paths: a long --user-data-dir fails with a socket error
 T=$PWD/.build/mt; rm -rf "$T"
-# MENTOR_APP=<path to Code Mentor.app> runs the smoke test in a packaged app instead of the source build
+# MENTOR_APP=<path to Anchor IDE.app> runs the smoke test in a packaged app instead of the source build
 # (and tests the add-on inside the app, not this source folder: only the test scripts come from here)
 ADDON=$E
 if [ -n "${MENTOR_APP:-}" ]; then ADDON="$MENTOR_APP/Contents/Resources/app/extensions/mentor"; export MENTOR_SMOKE_PYTHON="$E/.venv/bin/python"; fi

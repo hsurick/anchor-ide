@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Usage: app.sh <project-folder> <script.json> [port]
-# Opens a source build (or MENTOR_APP=<Code Mentor.app>) on a copy of the folder, as a git repo, and drives it with cdp.mjs.
+# Opens a source build (or MENTOR_APP=<Anchor IDE.app>) on a copy of the folder, as a git repo, and drives it with cdp.mjs.
 # MENTOR_UI_CHANGE=<folder> copies that folder over the project after the first commit, as uncommitted changes.
 # MENTOR_UI_DIR=<folder> instead of /tmp/cmui (to run beside ui-check.sh). MENTOR_UI_CONSENT=1 leaves the consent box on. From editor/. Captures only the editor window (over CDP).
 set -u

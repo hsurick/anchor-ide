@@ -35,7 +35,7 @@ let running: { kill: () => void; exited: Promise<void> } | undefined;
 export async function recordTest(context: vscode.ExtensionContext, uri: vscode.Uri, selector: string): Promise<Recording | undefined> {
 	const folder = vscode.workspace.getWorkspaceFolder(uri);
 	if (!folder) {
-		void vscode.window.showErrorMessage('Mentor: the test file must be inside the open folder.');
+		void vscode.window.showErrorMessage('Anchor: the test file must be inside the open folder.');
 		return undefined;
 	}
 	if (!await trusted('Recording a test runs this project\'s code')) {
@@ -57,7 +57,7 @@ export async function recordTest(context: vscode.ExtensionContext, uri: vscode.U
 		await Promise.race([previous.exited, new Promise(resolve => setTimeout(resolve, 5000))]);
 	}
 	const result = await vscode.window.withProgress(
-		{ location: vscode.ProgressLocation.Notification, title: `Mentor: recording ${selector}…`, cancellable: true },
+		{ location: vscode.ProgressLocation.Notification, title: `Anchor: recording ${selector}…`, cancellable: true },
 		(_progress, token) => new Promise<{ err: ExecFileException | null; output: string }>(resolve => {
 			const child = execFile(python, [tracer, out, nodeId], { cwd: root, maxBuffer: MAX_OUTPUT, timeout: RECORD_TIMEOUT_MS },
 				(err, stdout, stderr) => {
@@ -87,7 +87,7 @@ export async function recordTest(context: vscode.ExtensionContext, uri: vscode.U
 		const detail = missing
 			? `Python "${python}" was not found or has no pytest. Set up a .venv with pytest for this project, or choose a Python that has it.`
 			: result.output.split('\n').slice(-5).join('\n') || result.err?.message || 'no output';
-		const choice = await vscode.window.showErrorMessage(`Mentor: nothing was recorded. ${detail}`, ...(missing ? ['Set Up Python', 'Choose a Python'] : []));
+		const choice = await vscode.window.showErrorMessage(`Anchor: nothing was recorded. ${detail}`, ...(missing ? ['Set Up Python', 'Choose a Python'] : []));
 		if (choice === 'Set Up Python') {
 			await vscode.commands.executeCommand('mentor.setupPython');
 		} else if (choice) {
@@ -130,7 +130,7 @@ export async function trusted(why: string): Promise<boolean> {
 	if (vscode.workspace.isTrusted) {
 		return true;
 	}
-	const choice = await vscode.window.showWarningMessage(`Mentor: ${why}, so the folder must be trusted first.`, 'Trust Folder');
+	const choice = await vscode.window.showWarningMessage(`Anchor: ${why}, so the folder must be trusted first.`, 'Trust Folder');
 	if (!choice) {
 		return false;
 	}
@@ -147,7 +147,7 @@ export async function trusted(why: string): Promise<boolean> {
 	});
 	await vscode.commands.executeCommand('workbench.trust.manage');
 	if (!await granted) {
-		void vscode.window.showInformationMessage('Mentor: once you trust the folder, try again.');
+		void vscode.window.showInformationMessage('Anchor: once you trust the folder, try again.');
 		return false;
 	}
 	return true;

@@ -4,7 +4,7 @@
 set -u
 cd "$(dirname "$0")/../../.."
 eval "$(fnm env)"; fnm use 24.22.1 >/dev/null
-E=$PWD/extensions/mentor; APP="$PWD/../VSCode-darwin-arm64/Code Mentor.app"; OUT=/tmp/cm-release; rm -rf $OUT; mkdir -p $OUT
+E=$PWD/extensions/mentor; APP="$PWD/../VSCode-darwin-arm64/Anchor IDE.app"; OUT=/tmp/cm-release; rm -rf $OUT; mkdir -p $OUT
 results=()
 check() { if "$@"; then results+=("ok    $NAME"); else results+=("FAIL  $NAME"); fi; }
 

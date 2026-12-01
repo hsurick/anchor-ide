@@ -162,13 +162,13 @@ export class FamiliarityMap implements vscode.FileDecorationProvider, vscode.Dis
 		// Only what has been earned gets a mark: a new project isn't painted red
 		const level = fileScore(mine, Date.now()).level;
 		// Not a filled dot: on a tab that means "unsaved"
-		return level === 0 ? undefined : new vscode.FileDecoration(['', '◔', '◑', '✓'][level], `Mentor: ${LEVEL_LABEL[level].toLowerCase()}`, new vscode.ThemeColor(['charts.red', 'charts.orange', 'charts.yellow', 'charts.green'][level]));
+		return level === 0 ? undefined : new vscode.FileDecoration(['', '◔', '◑', '✓'][level], `Anchor: ${LEVEL_LABEL[level].toLowerCase()}`, new vscode.ThemeColor(['charts.red', 'charts.orange', 'charts.yellow', 'charts.green'][level]));
 	}
 
 	async open(): Promise<void> {
 		const root = this.root();
 		if (!root) {
-			void vscode.window.showInformationMessage('Mentor: open a folder to see its map.');
+			void vscode.window.showInformationMessage('Anchor: open a folder to see its map.');
 			return;
 		}
 		this.panelRoot = root;

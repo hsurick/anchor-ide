@@ -1,7 +1,7 @@
 [
  ["wait", 7000],
  ["key", "p", "KeyP", 80, 4], ["wait", 800], ["type", "auth/login.ts"], ["wait", 900], ["key", "Enter", "Enter", 13], ["wait", 2000],
- ["palette", "Mentor: Check My Understanding Before a Pull Request"],
+ ["palette", "Anchor: Check My Understanding Before a Pull Request"],
  ["waitFor", "!!document.querySelector('.mentor-card-input')", 180000, "check started"],
  ["wait", 1200], ["shot", "/tmp/cmui/shots/check-1.png"],
  ["log", "document.querySelector('.mentor-card')?.innerText", "q1"],

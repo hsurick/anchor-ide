@@ -361,6 +361,6 @@ export function reviewerNote(r: CheckRecord): string {
 			how(a),
 			'',
 		]),
-		`_Made with Code Mentor's understanding check. The answers are the author's own words; the "AI's read" lines are an AI's opinion of them, not a grade.${r.aiPaused ? ' Code Mentor\'s own chat was paused while they answered; it cannot see other tools.' : ''}_`,
+		`_Made with Anchor IDE's understanding check. The answers are the author's own words; the "AI's read" lines are an AI's opinion of them, not a grade.${r.aiPaused ? ' Anchor IDE\'s own chat was paused while they answered; it cannot see other tools.' : ''}_`,
 	].filter((l, i, all) => !(l === '' && all[i - 1] === '')).join('\n');
 }

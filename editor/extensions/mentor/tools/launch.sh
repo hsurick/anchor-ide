@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Opens the editor for a check without taking focus from what you're doing (macOS: `open -g`, and
-# CODE_MENTOR_NO_FOCUS=1 makes its windows show inactive). The source build, or MENTOR_APP=<Code Mentor.app>.
+# CODE_MENTOR_NO_FOCUS=1 makes its windows show inactive). The source build, or MENTOR_APP=<Anchor IDE.app>.
 # Usage, from editor/: extensions/mentor/tools/launch.sh <log file> [--wait] <editor arguments...>
 # --wait returns when the editor quits. Output goes to <log file>, errors to <log file>.err. `open` starts apps without this shell's environment, so MENTOR_*, FAKE_CLAUDE*
 # and PATH are passed on explicitly.

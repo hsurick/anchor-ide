@@ -241,7 +241,7 @@ export class Walker implements vscode.Disposable {
 			try {
 				doc = await vscode.workspace.openTextDocument(vscode.Uri.file(this.file(s, stop)));
 			} catch {
-				void vscode.window.showWarningMessage(`Mentor: ${stop.file} can't be opened, so this stop is skipped.`);
+				void vscode.window.showWarningMessage(`Anchor: ${stop.file} can't be opened, so this stop is skipped.`);
 				if (index < s.walk.stops.length - 1) {
 					s.index = index + 1;
 					this.drawing = false;

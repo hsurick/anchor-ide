@@ -21,7 +21,7 @@ try:
         ignore = os.path.join(folder, ".gitignore")
         if not os.path.exists(ignore):
             with open(ignore, "w") as f:
-                f.write("# Code Mentor files stay on this machine unless you choose to share them.\n*\n")
+                f.write("# Anchor IDE files stay on this machine unless you choose to share them.\n*\n")
         else:
             with open(ignore) as f:
                 rules = f.read().split("\n")

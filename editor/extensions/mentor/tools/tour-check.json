@@ -1,7 +1,7 @@
 [
  ["wait", 7000],
  ["key", "p", "KeyP", 80, 4], ["wait", 800], ["type", "routes/auth.ts"], ["wait", 900], ["key", "Enter", "Enter", 13], ["wait", 2000],
- ["palette", "Mentor: Walk Me Through"], ["wait", 1500],
+ ["palette", "Anchor: Walk Me Through"], ["wait", 1500],
  ["key", "a", "KeyA", 65, 4], ["type", "How login works"], ["key", "Enter", "Enter", 13],
  ["waitFor", "!!document.querySelector('.mentor-bar')", 150000, "tour started"],
  ["wait", 1500], ["shot", "/tmp/cmui/shots/tour-1.png"],

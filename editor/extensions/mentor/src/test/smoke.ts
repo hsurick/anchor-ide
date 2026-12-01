@@ -116,7 +116,7 @@ export async function run(): Promise<void> {
 		test: saved.test, questions: saved.questions, answered: saved.answered, correct: saved.correct, skipped: saved.skipped,
 		firstAnswer: saved.answers[0], attempt: saved.attempt, sawRunBefore: saved.sawRunBefore, codeFiles: Object.keys(saved.code).sort(), testFailed: saved.testFailed,
 		summary: (await vscode.commands.executeCommand<string>('mentor.copySummary', recordFile))?.split('\n').filter(l => /^Predicted|^Note|^\| `calc.py:7`/.test(l)),
-		clipboardMatches: (await vscode.env.clipboard.readText()).startsWith('### Code Mentor'),
+		clipboardMatches: (await vscode.env.clipboard.readText()).startsWith('### Anchor IDE'),
 		gitIgnored: fs.readFileSync(path.join(root, '.mentor', 'records', '.gitignore'), 'utf8').includes('*'),
 	};
 
@@ -428,7 +428,7 @@ export async function run(): Promise<void> {
 	}
 
 	assert.deepStrictEqual(result, {
-		appName: 'Code Mentor',
+		appName: 'Anchor IDE',
 		store: 'https://open-vsx.org/vscode/gallery',
 		copilotLoaded: false,
 		aiHiddenByDefault: true,

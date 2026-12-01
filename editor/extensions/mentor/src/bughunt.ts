@@ -52,10 +52,10 @@ export class BugHunt implements vscode.Disposable {
 	constructor(private readonly ai: MentorAi, private readonly onDone: () => void = () => undefined) {
 		this.pickItem.text = '$(bug) This Line Is the Bug';
 		this.pickItem.command = 'mentor.bugHunt.pick';
-		this.pickItem.tooltip = 'Mentor: put the cursor on the line you think is wrong, then click';
+		this.pickItem.tooltip = 'Anchor: put the cursor on the line you think is wrong, then click';
 		this.checkItem.text = '$(check) Check My Fix';
 		this.checkItem.command = 'mentor.bugHunt.check';
-		this.checkItem.tooltip = 'Mentor: check your fix against the original line';
+		this.checkItem.tooltip = 'Anchor: check your fix against the original line';
 		this.subscriptions.push(
 			this.pickItem, this.checkItem,
 			vscode.workspace.registerTextDocumentContentProvider('mentor-hunt', { provideTextDocumentContent: uri => this.originals.get(uri.path) ?? '' }),
@@ -83,14 +83,14 @@ export class BugHunt implements vscode.Disposable {
 	async start(file?: string, line?: number): Promise<void> {
 		const doc = file ? await vscode.workspace.openTextDocument(vscode.Uri.file(file)) : vscode.window.activeTextEditor?.document;
 		if (!doc || doc.uri.scheme !== 'file') {
-			void vscode.window.showInformationMessage('Mentor: open a file and put the cursor inside a function first.');
+			void vscode.window.showInformationMessage('Anchor: open a file and put the cursor inside a function first.');
 			return;
 		}
 		line ??= (vscode.window.activeTextEditor?.document === doc ? vscode.window.activeTextEditor.selection.active.line : 0) + 1;
 		const lines = doc.getText().split('\n');
 		const range = functionRange(lines, line, doc.languageId === 'python');
 		if (!range || range[1] - range[0] < 2) {
-			void vscode.window.showInformationMessage('Mentor: put the cursor inside a function of a few lines first.');
+			void vscode.window.showInformationMessage('Anchor: put the cursor inside a function of a few lines first.');
 			return;
 		}
 		const root = vscode.workspace.getWorkspaceFolder(doc.uri)?.uri.fsPath;
@@ -99,11 +99,11 @@ export class BugHunt implements vscode.Disposable {
 		}
 		const body = lines.slice(range[0] - 1, range[1]).map(l => l.replace(/\r$/, ''));
 		const rel = relativeTo(root, doc.uri.fsPath).split(path.sep).join('/');
-		const reply = await this.ai.ask('Mentor: planting a bug for you to find…', bugHuntPrompt(rel, range[0], body, this.ai.level()), { root });
+		const reply = await this.ai.ask('Anchor: planting a bug for you to find…', bugHuntPrompt(rel, range[0], body, this.ai.level()), { root });
 		const plant = reply ? parsePlant(reply, body) : undefined;
 		if (!plant) {
 			if (reply) {
-				void vscode.window.showWarningMessage('Mentor: Claude\'s bug didn\'t fit the function. Try again, or pick another function.', 'Try Again')
+				void vscode.window.showWarningMessage('Anchor: Claude\'s bug didn\'t fit the function. Try again, or pick another function.', 'Try Again')
 					.then(choice => choice ? this.start(doc.uri.fsPath, line) : undefined);
 			}
 			return;
@@ -140,7 +140,7 @@ export class BugHunt implements vscode.Disposable {
 			return;
 		}
 		if (editor?.document.uri.toString() !== h.scratch.toString()) {
-			void vscode.window.showInformationMessage('Mentor: click in the bug hunt copy first, on the line you think is wrong.');
+			void vscode.window.showInformationMessage('Anchor: click in the bug hunt copy first, on the line you think is wrong.');
 			return;
 		}
 		const at = editor.selection.active.line;

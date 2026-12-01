@@ -16,13 +16,13 @@ export const EXCLUDE = '**/{.venv,venv,node_modules,site-packages,.git,.mentor}/
 export async function setupAgentHook(context: vscode.ExtensionContext): Promise<boolean> {
 	const folder = vscode.workspace.workspaceFolders?.[0];
 	if (!folder) {
-		void vscode.window.showErrorMessage('Mentor: open a project folder first.');
+		void vscode.window.showErrorMessage('Anchor: open a project folder first.');
 		return false;
 	}
 	const file = path.join(folder.uri.fsPath, '.claude', 'settings.local.json');
 	// A cloned project could make .claude a link to ~/.claude: never write through a link
 	if (isLink(path.dirname(file)) || isLink(file)) {
-		void vscode.window.showErrorMessage('Mentor: this project\'s .claude folder or settings file is a link to somewhere else, so the hook was not added. Add it by hand if you trust it.');
+		void vscode.window.showErrorMessage('Anchor: this project\'s .claude folder or settings file is a link to somewhere else, so the hook was not added. Add it by hand if you trust it.');
 		return false;
 	}
 	const python = process.platform === 'win32' ? 'python' : 'python3';
@@ -32,11 +32,11 @@ export async function setupAgentHook(context: vscode.ExtensionContext): Promise<
 		try {
 			settings = JSON.parse(fs.readFileSync(file, 'utf8'));
 		} catch {
-			void vscode.window.showErrorMessage(`Mentor: ${file} is not valid JSON, so it was left untouched. Fix it and run this again.`);
+			void vscode.window.showErrorMessage(`Anchor: ${file} is not valid JSON, so it was left untouched. Fix it and run this again.`);
 			return false;
 		}
 	}
-	const choice = await vscode.window.showInformationMessage('Let Claude Code tell Code Mentor when it edits a file in this project?', {
+	const choice = await vscode.window.showInformationMessage('Let Claude Code tell Anchor IDE when it edits a file in this project?', {
 		modal: true,
 		detail: `Adds a hook to ${path.relative(folder.uri.fsPath, file)} (your personal Claude Code settings for this project, not committed). After each edit Claude makes, it notes the file's name in .mentor/agent-edits.jsonl. Nothing leaves this machine.`,
 	}, 'Add Hook');
@@ -45,7 +45,7 @@ export async function setupAgentHook(context: vscode.ExtensionContext): Promise<
 	}
 	fs.mkdirSync(path.dirname(file), { recursive: true });
 	fs.writeFileSync(file, JSON.stringify(withMentorHook(settings, command), null, 2) + '\n');
-	void vscode.window.showInformationMessage('Mentor: done. Claude Code sessions started in this folder from now on will tell the editor about their edits.');
+	void vscode.window.showInformationMessage('Anchor: done. Claude Code sessions started in this folder from now on will tell the editor about their edits.');
 	return true;
 }
 
