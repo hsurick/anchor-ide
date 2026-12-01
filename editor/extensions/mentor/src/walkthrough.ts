@@ -257,6 +257,11 @@ export class Walker implements vscode.Disposable {
 			} else {
 				stop = { ...stop, start: Math.min(stop.start, doc.lineCount), end: Math.min(stop.end, doc.lineCount) };
 			}
+			// Jumping to another file: the editor hides the code until this stop is drawn, so it doesn't flash bright first
+			const shown = vscode.window.activeTextEditor?.document.uri.toString();
+			if (shown && shown !== doc.uri.toString()) {
+				await vscode.commands.executeCommand('_mentor.hold').then(undefined, () => undefined);
+			}
 			// With a diagram's tab in front, the code still opens in the code's column, not over the diagram
 			const editor = await vscode.window.showTextDocument(doc, { preview: false, preserveFocus: !focus, viewColumn: vscode.window.activeTextEditor ? undefined : vscode.window.visibleTextEditors[0]?.viewColumn });
 			if (this.state !== s || s.index !== index) {

@@ -579,37 +579,31 @@
       }
     },
     "configurationDefaults": {
-      "chat.disableAIFeatures": true
+      "chat.disableAIFeatures": true,
+      "editor.smoothScrolling": true
     },
     "viewsContainers": {
-      "activitybar": [
-        {
-          "id": "mentor",
-          "title": "Anchor",
-          "icon": "media/mentor.svg"
-        }
-      ],
       "secondarySidebar": [
         {
           "id": "mentorAsk",
-          "title": "Ask",
+          "title": "Anchor",
           "icon": "media/mentor.svg"
         }
       ]
     },
     "views": {
-      "mentor": [
-        {
-          "type": "webview",
-          "id": "mentor.panel",
-          "name": "Guide"
-        }
-      ],
       "mentorAsk": [
         {
           "type": "webview",
           "id": "mentor.ask",
-          "name": "Ask"
+          "name": "Ask",
+          "initialSize": 3
+        },
+        {
+          "type": "webview",
+          "id": "mentor.panel",
+          "name": "Guide",
+          "initialSize": 2
         }
       ]
     },

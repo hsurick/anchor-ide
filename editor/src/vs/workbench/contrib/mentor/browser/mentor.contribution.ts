@@ -259,6 +259,29 @@ function clear(editor: ICodeEditor): void {
 	active.delete(editor);
 }
 
+/**
+ * Editors hidden while a walkthrough jumps to another file. Without this the new file shows for a frame or two at full
+ * brightness, before its spotlight and callout arrive, which reads as a flicker. Drawing the stop (apply) shows it again
+ * with a short fade; if no stop is drawn, it shows again on its own.
+ */
+const held = new Set<ICodeEditor>();
+let holdTimer: ReturnType<typeof setTimeout> | undefined;
+
+function release(fade?: ICodeEditor): void {
+	for (const editor of held) {
+		editor.getDomNode()?.parentElement?.classList.remove('mentor-hold');
+	}
+	held.clear();
+	clearTimeout(holdTimer);
+	// On the editor's parent: the editor rewrites its own class list when the file changes
+	const node = fade?.getDomNode()?.parentElement;
+	if (node) {
+		node.classList.remove('mentor-fade-in');
+		void node.offsetWidth; // restarts the animation
+		node.classList.add('mentor-fade-in');
+	}
+}
+
 function indentLeft(editor: ICodeEditor, line: number): number {
 	const model = editor.getModel()!;
 	const safeLine = Math.min(Math.max(1, line), model.getLineCount());
@@ -328,6 +351,7 @@ let nextArrowId = 0;
 function apply(editor: ICodeEditor, visuals: IMentorVisuals, commands: ICommandService): number {
 	// Focus moves back into a card's box after a redraw only if it was there before
 	const hadFocus = !!editor.getDomNode()?.querySelector('.mentor-card-input:focus');
+	const wasHeld = held.has(editor);
 	clear(editor);
 	const container = editor.getDomNode();
 	if (!container || !editor.hasModel()) {
@@ -562,6 +586,9 @@ function apply(editor: ICodeEditor, visuals: IMentorVisuals, commands: ICommandS
 	if (!layer.childElementCount) {
 		layer.remove();
 	}
+	if (held.size) {
+		release(wasHeld ? editor : undefined);
+	}
 	return zoneIds.length - placed.length + arrowsDrawn + extras;
 }
 
@@ -578,6 +605,18 @@ CommandsRegistry.registerCommand('_mentor.setVisuals', (accessor, resource: UriC
 		}
 	}
 	return drawn;
+});
+
+// Before a walkthrough opens another file: hide the code on screen until the next stop is drawn (see release)
+CommandsRegistry.registerCommand('_mentor.hold', accessor => {
+	const editor = accessor.get(ICodeEditorService).getActiveCodeEditor();
+	const host = editor?.getDomNode()?.parentElement;
+	if (editor && host) {
+		host.classList.add('mentor-hold');
+		held.add(editor);
+		clearTimeout(holdTimer);
+		holdTimer = setTimeout(() => release(), 800);
+	}
 });
 
 CommandsRegistry.registerCommand('_mentor.clearVisuals', () => {

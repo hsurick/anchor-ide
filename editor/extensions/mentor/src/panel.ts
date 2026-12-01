@@ -46,8 +46,10 @@ export class MentorPanel implements vscode.WebviewViewProvider {
 		this.post();
 	}
 
-	/** Brings the panel into view without taking focus from the code. */
+	/** Brings the panel into view without taking focus from the code, with the file tree beside it to show where each step is. */
 	async reveal(): Promise<void> {
+		// The tree follows the open file, so a jump to another file shows where it went
+		await vscode.commands.executeCommand('workbench.view.explorer').then(() => vscode.commands.executeCommand('workbench.action.focusActiveEditorGroup'), () => undefined);
 		if (this.view?.visible) {
 			return;
 		}

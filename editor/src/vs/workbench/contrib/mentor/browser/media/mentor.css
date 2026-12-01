@@ -333,3 +333,26 @@
 	padding: 3px 9px;
 	cursor: pointer;
 }
+
+/* A walkthrough jumping to another file: its code stays hidden until the stop is drawn, then fades in (see release) */
+.mentor-hold > .monaco-editor .overflow-guard,
+.mentor-hold > .monaco-editor .mentor-layer {
+	opacity: 0;
+}
+
+.mentor-fade-in > .monaco-editor .overflow-guard,
+.mentor-fade-in > .monaco-editor .mentor-layer > :not(.mentor-bar) {
+	animation: mentor-fade-in 160ms ease-out;
+}
+
+@keyframes mentor-fade-in {
+	from { opacity: 0; }
+	to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.mentor-fade-in > .monaco-editor .overflow-guard,
+	.mentor-fade-in > .monaco-editor .mentor-layer > :not(.mentor-bar) {
+		animation: none;
+	}
+}
