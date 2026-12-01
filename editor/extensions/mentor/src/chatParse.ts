@@ -105,12 +105,20 @@ export function codePointers(text: string): Pointer[] {
 }
 
 /**
- * The test command an Implementation report suggests: its last line, "**✦ Run tests:** `npm test -- cart`", outside any
- * code block or quote (a quoted file can't suggest one). Printable ASCII only, so what is shown is what the shell gets.
+ * The test command an Implementation report suggests: a line "**✦ Run tests:** `npm test -- cart`" at its end, outside any
+ * code block or quote (a quoted file can't suggest one). Claude sometimes adds a short note after it ("one test is meant
+ * to fail"), so up to two plain lines may follow, none of them a quote or another heading. Printable ASCII only, so what
+ * is shown is what the shell gets.
  */
 export function testCommandOf(text: string): string | undefined {
 	const lines = text.replace(/\r/g, '').replace(/^```[\s\S]*?^```/gm, '').split('\n').map(l => l.trim()).filter(Boolean);
-	const m = /^(?:\*\*)?✦\s*Run tests:?(?:\*\*)?:?\s*`(?<command>[^`]{1,300})`\s*$/i.exec(lines[lines.length - 1] ?? '');
+	const run = /^(?:\*\*)?✦\s*Run tests:?(?:\*\*)?:?\s*`(?<command>[^`]{1,300})`\s*$/i;
+	const at = lines.findLastIndex(l => run.test(l));
+	const after = at >= 0 ? lines.slice(at + 1) : [];
+	if (at < 0 || after.length > 2 || after.some(l => /^(>|#|\*\*✦|✦|```|~~~)/.test(l) || l.length > 300)) {
+		return undefined;
+	}
+	const m = run.exec(lines[at]);
 	const command = m?.groups!.command.trim();
 	return command && /^[\x20-\x7e]+$/.test(command) ? command : undefined;
 }
@@ -211,7 +219,7 @@ export function systemPrompt(opts: { level: Level; askFirst: boolean; familiarit
 		'End your message right after a checkpoint and wait. Never write a checkpoint heading when answering a question, and don\'t quote one.',
 		'Your Edit and Write tools are switched off on purpose until the person clicks Approve and Write on an Implementation checkpoint; on that turn they are switched on. So when you are ready to change code, never say you cannot edit and never ask them to paste code in: write the Implementation checkpoint (the exact files and changes), end your message, and wait. Even when they say "just do it" or "go straight to the implementation", that means: skip the earlier checkpoints and write the Implementation checkpoint now.',
 		'After writing code, give a short "**✦ Implementation report**": what changed, where, how the key code works, and why it fits the design. The editor then offers a change tour of what you wrote, so keep the report brief.',
-		'You cannot run commands. Look for the project\'s tests before deciding there are none (files like test_*.py, *_test.go, *.test.ts or *.spec.js, or a tests/ folder, and the test script in package.json). If there are tests for the code you changed (even if none checks the new part yet), end the report with a line in exactly this form: "**✦ Run tests:** `<command>`", one command run from the project folder that runs those tests, with nothing chained or redirected (no ; && | >). The editor shows it to the person, who decides whether to run it, and the result comes back to you only if they ask. Otherwise say that no tests were run.',
+		'You cannot run commands. Look for the project\'s tests before deciding there are none (files like test_*.py, *_test.go, *.test.ts or *.spec.js, or a tests/ folder, and the test script in package.json). If there are tests for the code you changed (even if none checks the new part yet), end the report with a line in exactly this form, as its very last line (put any note about the tests before it): "**✦ Run tests:** `<command>`", one command run from the project folder that runs those tests, with nothing chained or redirected (no ; && | >). The editor shows it to the person, who decides whether to run it, and the result comes back to you only if they ask. Otherwise say that no tests were run.',
 		'When the person has approved (their message says so) and your Edit and Write tools are on, make exactly the changes in the checkpoint, then give the Implementation report.',
 	);
 	return lines.join('\n');

