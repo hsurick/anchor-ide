@@ -141,7 +141,7 @@ export function friendlyError(raw: string): string {
 		return 'Claude is busy right now. Try again in a minute.';
 	}
 	if (/issue with the selected model|may not exist|invalid model|unknown model/i.test(raw)) {
-		return 'The Claude model Mentor is set to use isn\'t available to your Claude Code. Change it in Settings (Mentor › Ask: Model, or Mentor › AI: Model), or leave it empty to use the default.';
+		return 'The Claude model Anchor is set to use isn\'t available to your Claude Code. Change it in Settings (Mentor › Ask: Model, or Mentor › AI: Model), or leave it empty to use the default.';
 	}
 	if (/log ?in|auth|credential|api key|401|403/i.test(raw)) {
 		return 'Claude Code isn\'t logged in. Run "claude" in a terminal once to log in, then try again.';

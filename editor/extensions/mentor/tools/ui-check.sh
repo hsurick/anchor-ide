@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Usage: ui-check.sh [script.json]  (default ui-check.json; terminal-check.json clicks a test name in pytest output)
-# Drives the real UI of a source build over CDP: Cmd+P to open test_calc.py, click "Replay with Mentor",
+# Drives the real UI of a source build over CDP: Cmd+P to open test_calc.py, click "Replay with Anchor",
 # Alt+] to a question, answer in the top box, click the panel's Next button, answer in the panel's box.
 # Prints what the status bar said at each point and saves /tmp/cmui/ui-check.png. From editor/:
 #   extensions/mentor/tools/ui-check.sh

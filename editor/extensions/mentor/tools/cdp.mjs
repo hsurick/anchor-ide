@@ -1,5 +1,5 @@
 // Tiny CDP driver for the editor window: node cdp.mjs <port> <script.json>
-// Script: list of [action, ...args]: ["eval", js], ["webview", js] (runs js in the first webview, with `doc` its page), ["key", key, code, keyCode, modifiers], ["type", text], ["click", x, y], ["clickText", selector, text], ["wait", ms], ["shot", file], ["log", js]
+// Script: list of [action, ...args]: ["eval", js], ["webview", js] (runs js in the first webview, with `doc` its page), ["key", key, code, keyCode, modifiers], ["type", text], ["typeSlow", text, ms], ["click", x, y], ["clickText", selector, text], ["wait", ms], ["shot", file], ["log", js]
 import fs from 'fs';
 const [port, scriptFile] = process.argv.slice(2);
 const script = JSON.parse(fs.readFileSync(scriptFile, 'utf8'));
@@ -47,6 +47,11 @@ for (const [action, ...args] of script) {
 	if (action === 'eval' || action === 'log') { const v = await evaluate(args[0]); if (action === 'log') console.log(args[1] ?? 'value', JSON.stringify(v)); }
 	else if (action === 'key') { const [key, code, keyCode, modifiers = 0] = args; for (const type of ['keyDown', 'keyUp']) await send('Input.dispatchKeyEvent', { type: type === 'keyDown' ? 'rawKeyDown' : 'keyUp', key, code, windowsVirtualKeyCode: keyCode, nativeVirtualKeyCode: keyCode, modifiers }); }
 	else if (action === 'type') await send('Input.insertText', { text: args[0] });
+	// For recordings: record.mjs pauses while this file exists (["pause", file] / ["resume", file])
+	else if (action === 'pause') fs.writeFileSync(args[0], '');
+	else if (action === 'resume') fs.rmSync(args[0], { force: true });
+	// As a person types, for recordings: one character every args[1] ms (default 40)
+	else if (action === 'typeSlow') { for (const ch of args[0]) { await send('Input.insertText', { text: ch }); await new Promise(r => setTimeout(r, args[1] ?? 40)); } }
 	else if (action === 'click') await click(args[0], args[1]);
 	else if (action === 'clickText') {
 		const box = await evaluate(`(() => { const el = [...document.querySelectorAll(${JSON.stringify(args[0])})].find(e => e.textContent.includes(${JSON.stringify(args[1])})); if (!el) return null; const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);

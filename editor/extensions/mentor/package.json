@@ -544,7 +544,7 @@
         "mentor.inCodeVisuals": {
           "type": "boolean",
           "default": true,
-          "description": "Draw loop tables, call arrows and the values earlier lines produced into the code while replaying. Off: only the current line's values (and your prediction marks) in the code; everything else is in the Mentor panel."
+          "description": "Draw loop tables, call arrows and the values earlier lines produced into the code while replaying. Off: only the current line's values (and your prediction marks) in the code; everything else is in the Anchor panel."
         },
         "mentor.ask.level": {
           "type": "string",

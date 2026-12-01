@@ -243,9 +243,9 @@ export function activate(context: vscode.ExtensionContext) {
 		after: { color: new vscode.ThemeColor('editorWarning.foreground'), margin: '0 0 0 1em', fontWeight: 'bold' },
 	});
 	const status = vscode.window.createStatusBarItem('mentor.position', vscode.StatusBarAlignment.Left, 1000);
-	status.name = 'Mentor Replay';
+	status.name = 'Anchor Replay';
 	status.command = 'mentor.next';
-	status.tooltip = new vscode.MarkdownString('**Mentor replay**\n\nNext: `Alt+]` · Back: `Alt+[`\n\nSkip calls: `Alt+\\` · Finish function: `Alt+Shift+\\`\n\nStop: `Esc`');
+	status.tooltip = new vscode.MarkdownString('**Anchor replay**\n\nNext: `Alt+]` · Back: `Alt+[`\n\nSkip calls: `Alt+\\` · Finish function: `Alt+Shift+\\`\n\nStop: `Esc`');
 
 	// Editors decorated during the session, visible or not, so stopping clears all of them
 	const decorated = new Set<vscode.TextEditor>();
@@ -586,7 +586,7 @@ export function activate(context: vscode.ExtensionContext) {
 		const line = editor?.selection.active.line ?? 0;
 		const test = editor && testAt(editor.document.getText(), line);
 		if (!editor || !test) {
-			void vscode.window.showErrorMessage('Anchor: replay works on Python tests (pytest). Put the cursor inside a test function (def test_...), or click "Replay with Mentor" above one. For other languages, try a walkthrough or a quiz in Ask.');
+			void vscode.window.showErrorMessage('Anchor: replay works on Python tests (pytest). Put the cursor inside a test function (def test_...), or click "Replay with Anchor" above one. For other languages, try a walkthrough or a quiz in Ask.');
 			return;
 		}
 		await start(editor.document.uri, test);
@@ -599,7 +599,7 @@ export function activate(context: vscode.ExtensionContext) {
 				return [];
 			}
 			return testSelectors(document.getText()).map(t => new vscode.CodeLens(new vscode.Range(t.line, 0, t.line, 0), {
-				title: '$(play-circle) Replay with Mentor',
+				title: '$(play-circle) Replay with Anchor',
 				tooltip: `Run ${t.selector}, record every line, and step through it`,
 				command: 'mentor.record',
 				arguments: [document.uri, t.selector],
@@ -616,7 +616,7 @@ export function activate(context: vscode.ExtensionContext) {
 		}
 		const tests = (await testsFor(target)).filter(t => typeof selector !== 'string' || t.selector === selector);
 		if (tests.length === 0) {
-			void vscode.window.showInformationMessage(`Anchor: no test mentions ${path.basename(target)}. Write one, then click "Replay with Mentor" above it.`);
+			void vscode.window.showInformationMessage(`Anchor: no test mentions ${path.basename(target)}. Write one, then click "Replay with Anchor" above it.`);
 			return;
 		}
 		const pick = tests.length === 1 ? tests[0] : await vscode.window.showQuickPick(tests, { title: `Replay a test that uses ${path.basename(target)}`, placeHolder: 'Which test?', matchOnDescription: true });
@@ -787,7 +787,7 @@ export function activate(context: vscode.ExtensionContext) {
 		}
 		panel.reveal();
 		updatePanel();
-		void vscode.window.showInformationMessage(added ? `Anchor: tour ready, ${added} moments narrated in the Mentor panel. Step through to read them.` : 'Anchor: the AI reply could not be read as a tour. Try again.');
+		void vscode.window.showInformationMessage(added ? `Anchor: tour ready, ${added} moments narrated in the Anchor panel. Step through to read them.` : 'Anchor: the AI reply could not be read as a tour. Try again.');
 	};
 
 	// Hovering a variable during a replay shows every value it has held in this call so far
@@ -842,7 +842,7 @@ export function activate(context: vscode.ExtensionContext) {
 	// Clicking a test name in pytest's output in the terminal records and replays it
 	const terminalLinks: vscode.TerminalLinkProvider<vscode.TerminalLink & { file: string; selector: string }> = {
 		provideTerminalLinks: ({ line }) => testsInTerminalLine(line).map(t =>
-			({ startIndex: t.start, length: t.length, tooltip: 'Replay this test with Mentor', file: t.file, selector: t.selector })),
+			({ startIndex: t.start, length: t.length, tooltip: 'Replay this test with Anchor', file: t.file, selector: t.selector })),
 		handleTerminalLink: async link => {
 			const folders = vscode.workspace.workspaceFolders ?? [];
 			let file = path.isAbsolute(link.file) ? link.file : folders.map(f => path.join(f.uri.fsPath, link.file)).find(candidate => fs.existsSync(candidate));

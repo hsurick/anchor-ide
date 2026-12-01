@@ -41,7 +41,7 @@
 			...section('Before a pull request', el('div', { class: 'controls' },
 				button('Check My Understanding', 'mentor.check', '3 to 5 questions about your own change, and a note for your reviewer'))),
 			...section('Replay a test (Python)', el('div', {},
-				el('p', { class: 'muted', text: 'See what a test really does, line by line, and predict values before they are revealed. Or click "Replay with Mentor" above a test.' }),
+				el('p', { class: 'muted', text: 'See what a test really does, line by line, and predict values before they are revealed. Or click "Replay with Anchor" above a test.' }),
 				el('div', { class: 'controls' }, button('Replay Test at Cursor', 'mentor.record'), button('Tests for This File', 'mentor.sessionForFile')))),
 			...(data && data.summary ? section('Your sessions in this folder', el('div', {},
 				el('div', { text: data.summary }),

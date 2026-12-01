@@ -101,7 +101,7 @@ export async function setupPython(output: vscode.OutputChannel): Promise<boolean
 	// Relative to the project, so it still works when the folder moves or a teammate opens it
 	const relative = ['${workspaceFolder}', '.venv', windows ? 'Scripts' : 'bin', windows ? 'python.exe' : 'python'].join(windows ? '\\' : '/');
 	await vscode.workspace.getConfiguration('mentor', folder).update('pythonPath', relative, vscode.ConfigurationTarget.WorkspaceFolder);
-	void vscode.window.showInformationMessage('Anchor: Python is ready. Click "Replay with Mentor" above a test.');
+	void vscode.window.showInformationMessage('Anchor: Python is ready. Click "Replay with Anchor" above a test.');
 	return true;
 }
 
