@@ -5,7 +5,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { test } from 'node:test';
 import { claudeArgs, friendlyError, projectNotes } from '../claude';
-import { fixState, parsePlant } from '../bugPlant';
+import { bugHuntPrompt, fixState, parsePlant } from '../bugPlant';
 import { CheckRecord, changeTour, checkStops, groupPrompt, whyPrompt, hunksForPrompt, parseDiff, redactDiff, reviewerNote, whyStop, wholeFileHunk, writerOf } from '../diff';
 import { FamEvent, areaScore, areasOf, chatNote, edgesOf, fileScore, importsOf, layout, recentChanges, resolveImport, suggestNext } from '../familiarity';
 import { checkpointOf, commandWarning, planFiles, testCommandOf, toolFlags, withPython } from '../chatParse';
@@ -640,6 +640,8 @@ test('asking the session that wrote a change never asks for its reasoning (Claud
 		assert.ok(!/your (real )?reasoning|reasoning from then/i.test(prompt), prompt);
 		assert.match(prompt, /what was decided there/);
 	}
+	// Asking for scratch work in the reply ("trace ... not shown") was refused the same way: every bug hunt failed
+	assert.ok(!/scratch work|not shown|your (real )?reasoning/i.test(bugHuntPrompt('f.py', 1, ['def f():', '    return 1'], 'beginner')));
 });
 
 test('a hunk where git merged Claude\'s write with an earlier change next to it still counts as Claude\'s', () => {
