@@ -267,7 +267,9 @@ export function writerOf(hunk: Hunk, writes: AgentWrite[], norm: (file: string) 
 			return w.session; // from the edit hook: it knows the file, not the text
 		}
 		const written = new Set(w.text.split('\n').map(l => l.trim()));
-		if (added.length && added.filter(l => written.has(l)).length >= Math.ceil(added.length / 2)) {
+		// Most of the hunk, or two of its lines: git merges a small write with an earlier change next to it into one hunk
+		const mine = added.filter(l => written.has(l)).length;
+		if (added.length && (mine >= Math.ceil(added.length / 2) || mine >= 2)) {
 			return w.session;
 		}
 	}

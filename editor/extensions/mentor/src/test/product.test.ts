@@ -349,6 +349,7 @@ test('a planted bug is one real line change inside the function, and a fix is ch
 		outside: plant({ line: 9, buggy: 'x' }),
 		twoLines: plant({ line: 2, buggy: 'total = 1\nprint(1)' }),
 		noSymptom: plant({ line: 2, buggy: 'total = 1', symptom: '' }),
+		selfCorrecting: plant({ line: 2, buggy: 'total = 1', symptom: 'returns 15 instead of 16. Wait, both give 16, so use a different case: returns 7' }),
 		rewrite: plant({ line: 2, buggy: 'total = ' + '1 + '.repeat(30) + '1' }),
 		margin: plant({ line: 2, buggy: '  2|     total = 1' })?.buggy,
 		empty: plant({ line: 2, buggy: '   ' }),
@@ -356,7 +357,7 @@ test('a planted bug is one real line change inside the function, and a fix is ch
 		fixState: [fixState('a\n  b = 0\n', 'a\nb = 0', 'a\nb = 1'), fixState('a\nb = 1', 'a\nb = 0', 'a\nb = 1'), fixState('a\nb = -0', 'a\nb = 0', 'a\nb = 1')],
 	}, {
 		ok: { line: 2, buggy: '    total = 1', symptom: 'returns 7, not 6', hints: ['start', 'zero'], why: 'starts at 1' },
-		signature: undefined, same: undefined, outside: undefined, twoLines: undefined, noSymptom: undefined, rewrite: undefined, margin: '    total = 1', empty: undefined, commentOnly: undefined,
+		signature: undefined, same: undefined, outside: undefined, twoLines: undefined, noSymptom: undefined, selfCorrecting: undefined, rewrite: undefined, margin: '    total = 1', empty: undefined, commentOnly: undefined,
 		fixState: ['fixed', 'unchanged', 'different'],
 	});
 });
@@ -639,4 +640,11 @@ test('asking the session that wrote a change never asks for its reasoning (Claud
 		assert.ok(!/your (real )?reasoning|reasoning from then/i.test(prompt), prompt);
 		assert.match(prompt, /what was decided there/);
 	}
+});
+
+test('a hunk where git merged Claude\'s write with an earlier change next to it still counts as Claude\'s', () => {
+	// Seen in the practice project: Claude's 2-line count_items landed next to the uncommitted 6-line shipping()
+	const hunk = { id: 1, file: 'cart.py', start: 19, end: 36, added: [[20, 36]] as [number, number][], removed: 0, text: '+def count_items(items):\n+    return sum(quantity for _, _, quantity in items)\n+\n+def shipping(total):\n+    """Free from 50."""\n+    if total >= 50:\n+        return 0\n+    return 4.99' };
+	const write = { file: 'cart.py', session: 'build-1', time: 1, text: 'def count_items(items):\n    return sum(quantity for _, _, quantity in items)\n' };
+	assert.deepStrictEqual([writerOf(hunk, [write]), writerOf(hunk, [{ ...write, text: 'def count_items(items):\n' }])], ['build-1', undefined]);
 });

@@ -105,6 +105,7 @@ The spec is the [Product doc](https://claude.ai/artifact/YUE3DJLQcc6cnq9yYa2z1K)
 | 6.33 | Failed walkthroughs, quizzes, traces, change tours and bug hunts offer **Try Again**; Get Started ticks a step only when it really started | Smoke test | done |
 | 6.34 | Build in a JavaScript project: a new chat knows where the tests are (the plan added a test instead of saying there were none); code blocks indented under a list show as code | Real Claude in a `node --test` project; renderer fed an indented block in the real app | done |
 | 6.35 | A tour of what Claude wrote uses **the session that wrote it** again: it had always fallen back to a guess, because Claude refused "your real reasoning" as reasoning extraction | Unit test on the wording; real app: "From the session that wrote it" | done |
+| 6.36 | Every flow driven by hand in the packaged app with real Claude; fixed: Ask me first answered its own question, a tour mislabelled a merged hunk, a bug hunt's note corrected itself | Unit tests for the hunk and the note; real app | done |
 
 ## Later
 
