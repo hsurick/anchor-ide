@@ -6,7 +6,7 @@ import * as path from 'path';
 import { test } from 'node:test';
 import { claudeArgs, friendlyError, projectNotes } from '../claude';
 import { fixState, parsePlant } from '../bugPlant';
-import { CheckRecord, changeTour, checkStops, hunksForPrompt, parseDiff, redactDiff, reviewerNote, whyStop, wholeFileHunk, writerOf } from '../diff';
+import { CheckRecord, changeTour, checkStops, groupPrompt, whyPrompt, hunksForPrompt, parseDiff, redactDiff, reviewerNote, whyStop, wholeFileHunk, writerOf } from '../diff';
 import { FamEvent, areaScore, areasOf, chatNote, edgesOf, fileScore, importsOf, layout, recentChanges, resolveImport, suggestNext } from '../familiarity';
 import { checkpointOf, commandWarning, planFiles, testCommandOf, toolFlags, withPython } from '../chatParse';
 import { diagramFromRun, layoutDiagram, parseDiagram, snapDiagram, withoutDiagrams, wrap } from '../diagram';
@@ -631,4 +631,12 @@ test('a recorded call becomes a memory diagram with the values the run really ha
 	// Claude can't claim a diagram is recorded: only the editor sets that
 	assert.strictEqual(parseDiagram('```diagram\n' + JSON.stringify({ recorded: 'test_x', nodes: ['a'], steps: [{ text: 't' }] }) + '\n```', 'x')!.recorded, undefined);
 	assert.strictEqual(layoutDiagram(d).recorded, 'test_calc.py::test_it');
+});
+
+test('asking the session that wrote a change never asks for its reasoning (Claude refuses that as reasoning extraction)', () => {
+	// Asked for "your real reasoning from then", the resumed session stopped with [reasoning_extraction] and every tour fell back to a guess
+	for (const prompt of [groupPrompt('hunk', 'beginner', true, 1, 1), whyPrompt('hunk', true)]) {
+		assert.ok(!/your (real )?reasoning|reasoning from then/i.test(prompt), prompt);
+		assert.match(prompt, /what was decided there/);
+	}
 });

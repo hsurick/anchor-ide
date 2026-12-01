@@ -2,11 +2,11 @@
 # Usage: app.sh <project-folder> <script.json> [port]
 # Opens a source build (or MENTOR_APP=<Code Mentor.app>) on a copy of the folder, as a git repo, and drives it with cdp.mjs.
 # MENTOR_UI_CHANGE=<folder> copies that folder over the project after the first commit, as uncommitted changes.
-# MENTOR_UI_CONSENT=1 leaves the consent box on. From editor/. Captures only the editor window (over CDP).
+# MENTOR_UI_DIR=<folder> instead of /tmp/cmui (to run beside ui-check.sh). MENTOR_UI_CONSENT=1 leaves the consent box on. From editor/. Captures only the editor window (over CDP).
 set -u
 cd "$(dirname "$0")/../../.."
 eval "$(fnm env)"; fnm use 24.22.1 >/dev/null
-E=$PWD/extensions/mentor; T=/tmp/cmui; PORT=${3:-9337}
+E=$PWD/extensions/mentor; T=${MENTOR_UI_DIR:-/tmp/cmui}; PORT=${3:-9337}
 SRC=$(cd "$1" && pwd); SCRIPT=$(cd "$(dirname "$2")" && pwd)/$(basename "$2")
 pkill -9 -f "user-data-dir=$T/ud" 2>/dev/null; sleep 1
 rm -rf $T/ud $T/ed; mkdir -p $T/ud/User $T/shots

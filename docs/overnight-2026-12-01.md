@@ -18,6 +18,12 @@ What was built overnight and through the morning, on `overnight-1130` (not pushe
 - **Five Fable reviews, every finding fixed.** The serious ones: an answer that only mentioned a checkpoint could show Approve, and Skip could write any file; a test run could outlive the editor or hang; a CLAUDE.md file could break every turn or escape its wrapper; Check My Fix could give credit (and the answer) before the line was found; the recorder kept objects alive (which could change what a test does); paste counts never went down; an approval could land in another folder of a multi-folder workspace; usage-limit errors read as "wrong model".
 - **From playing with the real app:** Guess First almost never asked; `[[file]]` citations showed brackets; the chat opened scrolled to the top; bold text hid pointers; the Guide panel showed raw backticks; a wrong model name showed its error twice with "Run --model" advice; the map never showed "you are here" and cut off big file counts; change tours asked before explaining in code new to you; Write It Yourself doubled its template when started twice; a replay opened a second tab when the project path had a symlink.
 
+## Morning (from 09:10)
+
+- **"Explain what Claude wrote" really used Claude's own session for the first time.** The resumed session that wrote the code always refused the question ("Details: `[reasoning_extraction]`"), because it asked for "your real reasoning from then". The editor quietly fell back to a fresh guess, labelled "AI's best guess". It now asks what was decided in the conversation (the design choices, the plan, the options turned down), and the tour says **From the session that wrote it**. A unit test keeps the old wording out.
+- **Build in a JavaScript project** (real Claude, `node --test`): the plan said "I found no tests in the project" although `todos.test.js` was there, so a new chat now tells Claude where the test files are; the plan then added a test. A code block indented under a numbered step showed its backticks as text and restarted the numbering; both fixed.
+- **Try Again** on failed walkthroughs, quizzes, traces, change tours and bug hunts; Get Started ticks a step only when it really started.
+
 ## Decided, not built
 
 - **Codex as the chat's engine: no** (decision 008). It can't limit Build's writes to the approved files or switch off commands.

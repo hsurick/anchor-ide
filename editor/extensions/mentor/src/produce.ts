@@ -228,7 +228,7 @@ export class Producers implements vscode.Disposable {
 					});
 				},
 			}, since, async () => {
-				await vscode.window.showTextDocument(editor.document, { selection: editor.selection });
+				await vscode.window.showTextDocument(editor.document.uri, { selection: editor.selection }); // by its path: the tab may have been closed since
 				return this.trace();
 			});
 		}

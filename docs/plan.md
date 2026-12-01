@@ -102,6 +102,9 @@ The spec is the [Product doc](https://claude.ai/artifact/YUE3DJLQcc6cnq9yYa2z1K)
 | 6.30 | Proof: the reviewer note says when an answer was **mostly pasted in** (measured by the editor's answer box) | Unit test; real check: a pasted answer marked, a typed one not | done |
 | 6.31 | First impression: Get Started, the Guide panel and the empty editor lead with Ask and understanding; the chat starts wider | Real app screenshots | done |
 | 6.32 | **Quiz Me on This File** (answers count on the map) and **pick up a tour where you left it** after the window closes | Smoke test (quiz answered; tour saved while open, forgotten when finished); real app: reload, Continue, back at stop 2 of 3 | done |
+| 6.33 | Failed walkthroughs, quizzes, traces, change tours and bug hunts offer **Try Again**; Get Started ticks a step only when it really started | Smoke test | done |
+| 6.34 | Build in a JavaScript project: a new chat knows where the tests are (the plan added a test instead of saying there were none); code blocks indented under a list show as code | Real Claude in a `node --test` project; renderer fed an indented block in the real app | done |
+| 6.35 | A tour of what Claude wrote uses **the session that wrote it** again: it had always fallen back to a guess, because Claude refused "your real reasoning" as reasoning extraction | Unit test on the wording; real app: "From the session that wrote it" | done |
 
 ## Later
 

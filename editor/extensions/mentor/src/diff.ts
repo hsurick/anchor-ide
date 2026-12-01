@@ -131,7 +131,7 @@ export function groupPrompt(hunks: string, level: string, fromAgent: boolean, to
 	return [
 		`A ${level} developer needs to understand this change before they ship it. Sort it into a few groups by intent, in the order that makes the story easiest to follow, not file by file.`,
 		fromAgent
-			? 'You wrote these changes earlier in this conversation. Give your real reasoning from then: why you wrote each one this way and what else you considered. If a hunk is not yours or you do not remember why, set "unknown": true on its group instead of guessing.'
+			? 'You wrote these changes earlier in this conversation. Explain each from what was decided there: the design choices agreed with the developer, the plan, and the alternatives discussed or turned down. If a hunk is not yours or the conversation does not say why, set "unknown": true on its group instead of guessing.'
 			: 'You did not write these changes and nobody recorded why they were made. Give your best reading of why, and write it as a reading ("This looks like...").',
 		sent < total ? `Only the first ${sent} of ${total} changed places are shown.` : '',
 		'You may read the surrounding files to understand them.',
@@ -150,7 +150,7 @@ export function groupPrompt(hunks: string, level: string, fromAgent: boolean, to
 export function whyPrompt(hunk: string, fromAgent: boolean): string {
 	return [
 		fromAgent
-			? 'You wrote this change earlier in this conversation. Explain your real reasoning from then. If it is not yours or you do not remember, reply {"unknown": true}.'
+			? 'You wrote this change earlier in this conversation. Explain it from what was decided there: the design choice, the plan, and the alternatives discussed. If it is not yours or the conversation does not say why, reply {"unknown": true}.'
 			: 'Nobody recorded why this change was made. Read the surrounding code and give your best reading of why, written as a reading ("This looks like...").',
 		'Reply with only one JSON object. No prose before or after it, no code fence.',
 		`Shape: {"title": "at most 6 words", "text": "what the change does, 1 or 2 sentences", ${REASONING_SHAPE}}`,

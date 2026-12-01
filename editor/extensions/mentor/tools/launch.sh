@@ -16,11 +16,15 @@ fi
 ENVS=(--env CODE_MENTOR_NO_FOCUS=1 --env "PATH=$PATH" --env "HOME=$HOME")
 # Ours, plus what Claude Code needs online (its login, proxies, certificates)
 for v in $(compgen -e | grep -E '^(MENTOR_|FAKE_CLAUDE|ANTHROPIC_|CLAUDE_|HTTPS?_PROXY$|NO_PROXY$|https?_proxy$|no_proxy$|NODE_EXTRA_CA_CERTS$|SSL_CERT_FILE$)'); do ENVS+=(--env "$v=${!v}"); done
+# The source build and the packaged app share a bundle id: register the one we mean, or `open -a` may start the other
+LSREGISTER=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
 if [ -n "${MENTOR_APP:-}" ]; then
+	"$LSREGISTER" -f "$MENTOR_APP"
 	open -g -n ${WAIT:+-W} -a "$MENTOR_APP" "${ENVS[@]}" --stdout "$LOG" --stderr "$LOG.err" --args "$@"
 else
 	# As scripts/code.sh does
 	[ -n "${VSCODE_SKIP_PRELAUNCH:-}" ] || node build/lib/preLaunch.ts >> "$LOG" 2>&1
+	"$LSREGISTER" -f "$PWD/.build/electron/$(node -p "require('./product.json').nameLong").app"
 	DISABLE="--disable-extension=vscode.vscode-api-tests"; [[ "$*" == *--extensionTestsPath* ]] && DISABLE=""
 	open -g -n ${WAIT:+-W} -a "$PWD/.build/electron/$(node -p "require('./product.json').nameLong").app" "${ENVS[@]}" \
 		--env NODE_ENV=development --env VSCODE_DEV=1 --env VSCODE_CLI=1 --env ELECTRON_ENABLE_STACK_DUMPING=1 --env ELECTRON_ENABLE_LOGGING=1 \
