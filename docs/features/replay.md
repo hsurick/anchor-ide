@@ -1,6 +1,6 @@
 # Replay a recorded test
 
-**What the user sees:** a "Replay with Mentor" link above every pytest test. Clicking it records the test and opens the first line it ran, highlighted. Buttons in the editor title (and keys) step through the run:
+**What the user sees:** a "Replay with Anchor" link above every pytest test. Clicking it records the test and opens the first line it ran, highlighted. Buttons in the editor title (and keys) step through the run:
 
 | Key | Does |
 |---|---|

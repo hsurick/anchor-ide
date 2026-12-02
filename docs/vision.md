@@ -1,6 +1,6 @@
 # Vision
 
-**Code Mentor**: a code editor that makes sure you understand the code in front of you, especially code an AI agent just wrote, and lets you prove it to your team.
+**Anchor IDE**: a code editor that makes sure you understand the code in front of you, especially code an AI agent just wrote, and lets you prove it to your team.
 
 ## Problem
 

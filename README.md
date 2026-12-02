@@ -114,4 +114,6 @@ Recorder tests, unit tests, and a smoke test in a real (invisible) editor window
 | `docs/` | Plan, decisions, and one file per feature ([docs/README.md](docs/README.md)) |
 | `docs/videos/` | The videos above; `editor/extensions/mentor/tools/record.mjs` and `feature-video.sh` make them |
 
-Anchor IDE is built on [VS Code](https://github.com/microsoft/vscode) (MIT).
+## License
+
+MIT, see [LICENSE](LICENSE). Anchor IDE is built on [VS Code](https://github.com/microsoft/vscode) (Code - OSS, MIT, Microsoft) and isn't affiliated with or endorsed by Microsoft.

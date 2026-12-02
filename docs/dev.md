@@ -35,7 +35,7 @@ git fetch upstream <new tag>
 git merge -X subtree=editor <new tag>
 ```
 
-Then fix conflicts and run the checks in `plan.md`.
+Then fix conflicts and run `extensions/mentor/test.sh` and `extensions/mentor/tools/release-check.sh`.
 
 ## Test
 
@@ -62,4 +62,4 @@ Exit code 0 means it passed.
 
 ## Demo clip
 
-`extensions/mentor/tools/demo-video.sh` (with `MENTOR_APP=…` for the packaged app) drives a prediction session on the calculator sample and writes `docs/evidence/2026-11-30/demo.mp4` with `ffmpeg`. Pass another path as its argument to write elsewhere.
+`extensions/mentor/tools/demo-video.sh` (with `MENTOR_APP=…` for the packaged app) drives a prediction session on the calculator sample and writes an MP4 with `ffmpeg` (pass the output path as its argument). For the README's per-feature videos, see `tools/record.mjs` and `tools/feature-video.sh`.

@@ -1,12 +1,12 @@
 # AI explanations, hints and the tour
 
-**What the user sees:** buttons in the Mentor panel during a replay:
+**What the user sees:** buttons in the Guide panel during a replay:
 - **Hint**, while a prediction is waiting: up to 3 sentences on what to look at, without the answer.
 - **Explain**, otherwise: up to 5 sentences on what this line does right now and why the values are what they are.
 - **Why?**, after a wrong prediction: addresses the misunderstanding ("you predicted 999; it was 0").
 - **Tour**, once the predictions are made: one sentence for each key moment of the run (each call, each question, each return; at most 20), shown in the panel as you step through. A tour sentence on a line with a waiting prediction stays hidden until it's answered.
 
-Commands: **Mentor: Explain This Step with AI**, **Mentor: Narrate This Run with AI**.
+Commands: **Anchor: Explain This Step with AI**, **Anchor: Narrate This Run with AI**.
 
 **Rules:** AI runs through the person's own `claude` or `codex` CLI (setting `mentor.ai.provider`; `off` never sends anything). Before the first send in a folder it asks, with "Send Once" or "Always in This Folder". Hint, Explain and Why? send the replayed file (a window around the line if it's long) and the values on screen; the tour sends the files and values of the moments it narrates, across the run (it only runs once predictions are made); variables named like passwords, keys, tokens, cookies or sessions are hidden. Every prompt tells the model never to say what later lines will produce, and a hint whose text contains the waiting answer (as written, not reworded) is withheld. AI never grades: predictions are checked against the recording.
 

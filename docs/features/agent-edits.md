@@ -1,9 +1,9 @@
 # After an agent edits code
 
 **What the user sees:**
-- Run **Mentor: Offer a Replay After Claude Code Edits** once per project. It asks first, then adds a hook to `.claude/settings.local.json` (personal, not committed).
+- Run **Anchor: Offer a Replay After Claude Code Edits** once per project. It asks first, then adds a hook to `.claude/settings.local.json` (personal, not committed).
 - From then on, a couple of seconds after Claude Code stops editing Python files: "Claude Code edited calc.py. Replay a test to check you understand the change?" **Replay a Test** finds tests that use the file (the tests in it, or test files that mention its module name) and records one. It never interrupts a session in progress.
-- **Mentor: Replay a Test That Uses This File** does the same by hand, from the editor or Explorer right-click menu.
+- **Anchor: Replay a Test That Uses This File** does the same by hand, from the editor or Explorer right-click menu.
 
 **AI off during checks:** while a session has predictions, the editor's inline AI suggestions and AI chat are switched off (user settings), then switched back when the session stops. If the window closes mid-check, they're restored on the next start. The record says whether it worked (`aiSuggestionsOff`): a workspace setting that keeps AI on makes it false. Setting: `mentor.aiOffDuringChecks`.
 
