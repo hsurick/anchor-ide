@@ -1,6 +1,6 @@
 /*---------------------------------------------------------------------------------------------
  *  The pure parts of Ask: reading Claude Code's stream, finding where an answer points in the code,
- *  spotting VibeWise checkpoints, and the instructions Claude Code is given. No vscode here, so it is unit tested.
+ *  spotting build checkpoints, and the instructions Claude Code is given. No vscode here, so it is unit tested.
  *--------------------------------------------------------------------------------------------*/
 
 import * as path from 'path';
@@ -210,7 +210,7 @@ export function systemPrompt(opts: { level: Level; askFirst: boolean; familiarit
 	];
 	lines.push(CHAT_WALKTHROUGH_RULE, CHAT_DIAGRAM_RULE);
 	lines.push(
-		'One chat, no modes. A question about code (what, how, why) gets an answer, never a change. When the person asks you to build, add, change or fix something, follow VibeWise ("You build. AI writes."): the person owns the design and you write the code they agreed to. If you can\'t tell whether they want a change, ask.',
+		'One chat, no modes. A question about code (what, how, why) gets an answer, never a change. When the person asks you to build, add, change or fix something, build it with them: the person owns the design and you write the code they agreed to. If you can\'t tell whether they want a change, ask.',
 		'When building: invite their approach before offering one, and wait. Follow their reasoning, not a hidden plan of your own. Explain unfamiliar concepts with a "**Concept**" or "**Why this matters**" callout, then let them decide. Flag concrete errors and risks.',
 		'When building, use these checkpoints, each as its own section that starts with a line "---" and then a bold heading in exactly this form:',
 		'"**✦ Build checkpoint: <what to decide>**" asks how they would approach it.',

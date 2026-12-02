@@ -1,88 +1,67 @@
 # Anchor IDE
 
-**A code editor for junior developers who work with AI.** Claude Code is built in, but you stay in charge: you decide how things work, Claude writes only what you approve, and Anchor shows you whether you really understand the code you're about to ship.
+Anchor IDE is a code editor for junior developers who write code with AI. It's a fork of VS Code with Claude Code built in. Claude writes code only after you approve a plan, and the editor has tools for checking that you understand what you're shipping: walkthroughs, debugging practice, test replays and a check before each pull request.
 
-Anchor is a fork of VS Code. Everything VS Code does still works; Anchor adds a chat, walkthroughs, debugging practice and a check before every pull request.
-
-> The videos below are recorded from the real app with real Claude, on the practice project that ships with Anchor. Click any one to open the full-size video.
-
----
+The videos below were recorded in the app with real Claude, on the practice project that comes with it. Click one to open the full-size MP4.
 
 ## Ask about the code
 
-Press **⌘L** and ask anything. Answers point at the real lines (the highlighted citations jump into the code) instead of pasting it. With **Ask me first** on, a learning question gets a question back first, so you think before you read the answer.
+Press ⌘L and ask a question. Answers cite the lines they talk about, and clicking a citation highlights those lines in the editor. With "Ask me first" on (the default), Claude asks what you think before it explains.
 
 [![Ask about the code](docs/videos/ask.gif)](docs/videos/ask.mp4)
 
-**How to use it:** open a file, press **⌘L**, type a question, press **Enter**. Turn **Ask me first** off in the chat's start screen to get answers straight away.
+## Walkthroughs
 
-## Walkthroughs in the code
-
-**Walk me through this file** builds a guided tour of the code itself: each stop highlights the lines, explains them, and draws arrows to where the code goes next. Some stops ask a question first; an AI reads your answer and tells you what a good answer says.
+"Walk me through this file" makes a tour of the code. Each stop highlights some lines, explains them, and draws an arrow to where the code goes next, including into other files. Some stops ask you a question first; Claude reads your answer and shows what a good one covers. Use "Next stop" in the bar under the code to move on.
 
 [![A walkthrough](docs/videos/walkthrough.gif)](docs/videos/walkthrough.mp4)
 
-**How to use it:** in the chat, click **Walk me through this file** (or run **Anchor: Walk Me Through…** and type a topic). Move with **Next stop** in the bar under the code; answer questions in the box that appears.
+## Building with checkpoints
 
-## Build something, your way (VibeWise)
-
-Ask for a change and Claude follows three checkpoints: it asks how *you* would do it, sums up the design you agreed on, then lists the exact files and changes. **Nothing is written until you click Approve and Write**, and only the files in the plan can change. Afterwards Claude can suggest a test command; the editor runs it once when you click **Run It Once** (Claude itself can't run anything).
+Ask for a change and Claude works in steps: it asks how you'd approach it, writes down the design you agreed on, then lists the exact files and edits. Nothing is written until you click "Approve and Write", and Claude can only edit the files in that plan. If the project has tests, Claude suggests a command and the editor runs it once when you click "Run It Once". Claude can't run commands itself.
 
 [![Building with checkpoints](docs/videos/build.gif)](docs/videos/build.mp4)
 
-**How to use it:** describe what you want in the chat ("Add a function that…"). Answer the build checkpoint in your own words, click **Confirm and Continue**, then **Approve and Write**. Click **Run It Once** to run the tests it suggests.
+## Tour of what Claude wrote
 
-## A tour of what Claude wrote
-
-After a build, **Walk Me Through What Claude Wrote** groups the change by intent and gives each part a reasoning card: why it was written that way, the options considered, good practice, and whether it was needed. The card says **From the session that wrote it** when Claude's own build session explained it, and **AI's best guess** otherwise.
+After a build, "Walk Me Through What Claude Wrote" groups the change by purpose and explains each part: why it was written that way, what else was considered, and whether it was needed. The explanation comes from the same Claude session that wrote the code, and it's labelled "AI's best guess" when it can't.
 
 [![A change tour](docs/videos/tour.gif)](docs/videos/tour.mp4)
 
-**How to use it:** click **Walk Me Through What Claude Wrote** under Claude's report, or run **Anchor: Tour My Changes** for any uncommitted change or your last commit.
+## Bug hunt
 
-## Bug hunt: practise debugging
-
-Claude plants one realistic bug in a scratch copy of the function at your cursor and tells you what goes wrong. You find the line and fix it. The editor knows which line was changed, so it checks your pick and your fix itself (not an AI). Your real file is never touched.
+Put the cursor in a function and click "Bug hunt in this function". Claude puts one bug into a copy of the function and describes the wrong output. Put the cursor on the line you think is wrong and click "This Line Is the Bug" in the status bar, then fix it and click "Check My Fix". The editor checks your pick and your fix against the line it changed; your real file isn't touched.
 
 [![A bug hunt](docs/videos/bughunt.gif)](docs/videos/bughunt.mp4)
 
-**How to use it:** put the cursor inside a function and click **Bug hunt in this function** in the chat. Put the cursor on the line you think is wrong and click **This Line Is the Bug** in the status bar (a wrong pick gets a hint). Fix the line, then click **Check My Fix**.
+## Test replay
 
-## Replay a test and predict
-
-For Python, **Replay with Anchor** above any pytest test records a real run and steps through it line by line, with the values beside the code. Before some lines, it asks you to predict a value or the next line; a wrong guess shows the real value with **Why?** and **Hint**.
+For Python projects, "Replay with Anchor" above a pytest test records a real run and steps through it line by line with the values shown next to the code. At some steps it asks you to predict a value or the next line before showing it.
 
 [![Replaying a test](docs/videos/replay.gif)](docs/videos/replay.mp4)
 
-**How to use it:** click **Replay with Anchor** above a test. Step with **Next** in the Anchor panel (or **Alt+]**); type your prediction in the box at the top and press **Enter**.
+## Familiarity map
 
-## The map: how well you know the code
-
-The familiarity map shows each area of the project coloured by how well you know it, from what you've answered and toured (not from which files you opened), with **You are here** on the file you're in. Ask uses it too: it explains more in code that's new to you, and asks more in code you know.
+The map shows each part of the project coloured by how well you know it, based on the questions you've answered and the tours you've taken. Ask uses the same information: it explains more in code that's new to you.
 
 [![The familiarity map](docs/videos/map.gif)](docs/videos/map.mp4)
 
-**How to use it:** click **Show me the map** in the chat, or run **Anchor: Open the Familiarity Map**.
+## Understanding check
 
-## Check your understanding before a pull request
-
-**Check my change before a pull request** asks you a few questions about your change, in your own words. An AI reads each answer (it isn't a grade), and Anchor writes a reviewer note: what you explained well, what you skipped, and where a reviewer should start. Answers that were mostly pasted in are marked as such. The note stays on your machine until you copy it or post it to the pull request.
+"Check my change before a pull request" asks a few questions about your change, answered in your own words. Claude reads each answer, and the editor writes a note for your reviewer: which questions you answered, which you skipped, and where to start reviewing. Answers that were mostly pasted in are marked. The note stays on your machine until you copy it or post it to the pull request.
 
 [![The understanding check](docs/videos/check.gif)](docs/videos/check.mp4)
 
-**How to use it:** with changes on your branch (or uncommitted), click **Check my change before a pull request**. Answer or skip each question, then **Finish Check** to see the note.
+## How Claude is used
 
----
+- Anchor runs your own `claude` command with your own login. It has no AI account or server of its own.
+- Claude can read files but can't run commands, and can only write the files named in a plan you approved.
+- Your project's `CLAUDE.md` files are followed. Its Claude Code hooks, settings and MCP servers aren't loaded.
+- The first time, Anchor asks before sending any code to Claude. Its records stay in the project's `.mentor` folder, which git ignores.
 
-## How the AI works
+## Running it
 
-- **Your own Claude Code.** Anchor runs the `claude` command you already have, logged in with your account. It has no AI account of its own.
-- **Locked down.** Claude reads files but can't run commands, and it can only write the files named in a plan you approved. Your project's `CLAUDE.md` files are followed; its hooks, settings and MCP servers are not loaded.
-- **Nothing leaves without asking.** The first time, Anchor asks before sending code to the AI. Records and reviewer notes stay in the project's `.mentor` folder, which git ignores.
-
-## Get started
-
-You need macOS, [Claude Code](https://claude.ai/code) (run `claude` once to log in), Node 24 (through `fnm`), pnpm, and Python 3 for test replays.
+You need macOS, [Claude Code](https://claude.ai/code) (run `claude` once to log in), Node 24 through `fnm`, pnpm, and Python 3 for test replays.
 
 ```bash
 cd editor
@@ -91,29 +70,23 @@ pnpm install
 ./scripts/code.sh
 ```
 
-In the window that opens, **Get Started with Anchor IDE** walks you through opening the practice project (a small shopping cart with one change to try everything on).
+The Get Started page in the window that opens has a button that copies the practice project (a small shopping cart with one uncommitted change) and opens it.
 
-To build the Mac app: `pnpm run gulp vscode-darwin-arm64` (about 3 minutes; the app lands in `VSCode-darwin-arm64/Anchor IDE.app`).
+To build the Mac app, run `pnpm run gulp vscode-darwin-arm64` from `editor/`. It takes a few minutes and writes `VSCode-darwin-arm64/Anchor IDE.app`.
 
 ## Tests
 
-From `editor/`:
+From `editor/`, `extensions/mentor/test.sh` runs the unit tests and a smoke test in a hidden editor window with a stand-in for Claude. `extensions/mentor/tools/release-check.sh` builds the Mac app and checks it.
 
-```bash
-extensions/mentor/test.sh
-```
+## Layout
 
-Recorder tests, unit tests, and a smoke test in a real (invisible) editor window with a stand-in Claude. `extensions/mentor/tools/release-check.sh` builds the Mac app and checks it end to end.
-
-## Where things are
-
-| Path | What |
+| Path | What's there |
 |---|---|
-| `editor/extensions/mentor/` | The Anchor add-on: chat, walkthroughs, build checkpoints, bug hunt, replay, map, understanding check |
-| `editor/src/vs/workbench/contrib/mentor/` | Anchor's part of VS Code itself: answer boxes in the code, and how much of an answer was pasted |
-| `docs/` | Plan, decisions, and one file per feature ([docs/README.md](docs/README.md)) |
-| `docs/videos/` | The videos above; `editor/extensions/mentor/tools/record.mjs` and `feature-video.sh` make them |
+| `editor/extensions/mentor/` | The add-on with nearly all of Anchor: chat, walkthroughs, build checkpoints, bug hunt, replay, map, understanding check |
+| `editor/src/vs/workbench/contrib/mentor/` | Changes to VS Code itself: the answer boxes and callouts drawn in the editor |
+| `docs/` | Feature notes and design decisions ([docs/README.md](docs/README.md)) |
+| `docs/videos/` | The videos above, made with `editor/extensions/mentor/tools/record.mjs` and `feature-video.sh` |
 
 ## License
 
-MIT, see [LICENSE](LICENSE). Anchor IDE is built on [VS Code](https://github.com/microsoft/vscode) (Code - OSS, MIT, Microsoft) and isn't affiliated with or endorsed by Microsoft.
+MIT, see [LICENSE](LICENSE). Anchor IDE is built on [VS Code](https://github.com/microsoft/vscode) (Code - OSS, MIT licensed, by Microsoft) and isn't affiliated with or endorsed by Microsoft.

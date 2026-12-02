@@ -1,7 +1,7 @@
 {
   "name": "mentor",
   "displayName": "Anchor IDE",
-  "description": "Understand the code you work in: ask your Claude Code about it, build with it the VibeWise way, take walkthroughs and quizzes, hunt bugs, replay tests, and show what you understood before a pull request.",
+  "description": "Understand the code you work in: ask your Claude Code about it, build with it in approved steps, take walkthroughs and quizzes, hunt bugs, replay tests, and show what you understood before a pull request.",
   "version": "0.0.1",
   "publisher": "codementor",
   "license": "MIT",
@@ -611,7 +611,7 @@
       {
         "id": "start",
         "title": "Get Started with Anchor IDE",
-        "description": "Ask about any code, build with Claude the VibeWise way, and show what you understand.",
+        "description": "Ask about any code, build with Claude in approved steps, and show what you understand.",
         "steps": [
           {
             "id": "practice",

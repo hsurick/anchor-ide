@@ -2,7 +2,7 @@
  *  Ask: a chat on the right, like Cursor's, run by the person's own Claude Code.
  *  It knows the open file, the selection and how well the person knows that area; it points at the
  *  real code instead of pasting it; it can start a walkthrough in the code; and when asked to build it
- *  works the VibeWise way: the person decides the design, Claude writes it after approval.
+ *  works in checkpoints: the person decides the design, Claude writes it after approval.
  *--------------------------------------------------------------------------------------------*/
 
 import * as vscode from 'vscode';

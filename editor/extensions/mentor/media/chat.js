@@ -103,7 +103,7 @@
 			['Check my change before a pull request', run('mentor.check')],
 			['Show me the map', run('mentor.map')]];
 		return el('div', { class: 'empty' },
-			el('p', { class: 'muted' }, 'Ask anything about this code, or build something the VibeWise way: you decide how it works, and Claude writes it only after you approve the plan.'),
+			el('p', { class: 'muted' }, 'Ask anything about this code, or build something: you decide how it works, and Claude writes it only after you approve the plan.'),
 			el('div', { class: 'section-label' }, 'Start something'),
 			el('div', { class: 'starters' }, items.filter(Boolean).map(([label, action]) => el('button', { onclick: action }, label))),
 			el('label', { class: 'askfirst' },

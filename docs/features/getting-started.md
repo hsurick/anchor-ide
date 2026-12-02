@@ -4,7 +4,7 @@
 
 1. **Open the Practice Project** copies the bundled sample (the calculator and an agent-style shopping cart, one failing test) to `~/Anchor IDE Practice`, commits it as a git repository, leaves one change uncommitted to explore (free shipping from 50, with its test), and opens it. An existing copy is opened as it is. Working on your own project? The step says to skip it and start at Ask.
 2. **Ask about the code:** the chat on the right (Cmd+L / Ctrl+L); the Guide on the left.
-3. **Build something with Claude:** opens Ask with "I want to build" typed in; the VibeWise checkpoints follow.
+3. **Build something with Claude:** opens Ask with "I want to build" typed in; the build checkpoints follow.
 4. **Practise debugging:** a bug hunt in the function at the cursor.
 5. **Replay a test and predict** (Python), with **Set Up Python** for a project without pytest: it makes `.venv`, installs pytest (output in the "Anchor IDE" channel) and sets `mentor.pythonPath`.
 6. **See what you know:** the map.

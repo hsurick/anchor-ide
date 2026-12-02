@@ -68,7 +68,7 @@ process.stdin.on('end', () => {
 		fs.writeFileSync(path.resolve('shipping.py'), content);
 		tool('Write', { file_path: path.resolve('shipping.py'), content });
 		text = say('**✦ Implementation report**\n\nAdded `shipping` in [[shipping.py:1-2]].\n\n**✦ Run tests:** `echo 1 passed`');
-	} else if (/Anchor IDE/.test(system) && /follow VibeWise/.test(system) && /Add shipping|no files/.test(prompt)) {
+	} else if (/Anchor IDE/.test(system) && /build it with them/.test(system) && /Add shipping|no files/.test(prompt)) {
 		text = say(/no files/.test(prompt) ? '---\n**✦ Implementation checkpoint: as in the diagram**\n\nI will make the changes shown.' : '---\n**✦ Implementation checkpoint: add shipping.py**\n\nI will add `shipping(total)` to shipping.py.');
 	} else if (/Anchor IDE/.test(system) && /diagram|how does .* move/i.test(prompt)) {
 		// A stepped diagram; with "both", a walkthrough too, which must not start by itself
